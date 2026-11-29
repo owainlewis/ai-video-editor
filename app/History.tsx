@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { stampMs } from "../engine/changes";
 import type { Resolved } from "../engine/schema";
 import { api, type HistoryEntry } from "./api";
 import { ChangeRow } from "./Chat";
@@ -9,11 +10,6 @@ import { ago, Menu } from "./ui";
 // version, so undo brings back what it replaced. From agentnativeinc/v2, where every version
 // carries the prompt that asked for it (2026-11-29).
 
-// "2026-11-13T074934319Z", as the history file names write it, in ms.
-export const stampMs = (at: string) => {
-  const m = /^(\d{4}-\d\d-\d\d)T(\d\d)(\d\d)(\d\d)(\d{3})Z$/.exec(at);
-  return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : NaN;
-};
 
 // What a version is, in a few words, when it has no note.
 const BY: Record<string, string> = {

@@ -494,7 +494,8 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
               at={noting}
               drawing={drawing}
               marks={strokes.length}
-              onDraw={() => (player.current?.pause(), setDrawing((d) => !d))}
+              // The marks go on the frame the note was written at, which is the frame the server draws under them.
+              onDraw={() => (player.current?.pause(), drawing || seek(noting), setDrawing((d) => !d))}
               onClear={() => setStrokes([])}
               onCancel={endNote}
               onSave={(text) =>
