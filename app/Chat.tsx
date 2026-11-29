@@ -24,7 +24,7 @@ function useNow(on: boolean) {
 }
 
 // One changed graphic or plan field. A graphic still in the plan opens it, on its settled frame.
-const ChangeRow: React.FC<{ c: Change; r: Resolved | null; onOpen: (id: string, t: number) => void }> = ({ c, r, onOpen }) => {
+export const ChangeRow: React.FC<{ c: Change; r: Resolved | null; onOpen: (id: string, t: number) => void }> = ({ c, r, onOpen }) => {
   if (c.type === "plan")
     return (
       <li className="plan">

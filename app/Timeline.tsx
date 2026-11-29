@@ -54,6 +54,8 @@ export const Timeline: React.FC<{
   onShotStart: (from: number, to: number) => Promise<unknown>;
   // The graphic open in the inspector, by its id.
   picked?: string | null;
+  // The graphics the newest version added or changed: a dot on each (app/History.tsx).
+  fresh?: Set<string>;
   onPick?: (id: string | null) => void;
   // A reel's beats (engine/beats.ts): a strip of markers, the current one lit; a click steps to it.
   beats?: Beat[];
@@ -70,7 +72,7 @@ export const Timeline: React.FC<{
   // Skimming (S): the viewer follows the pointer over the lanes (null when it leaves).
   skim?: boolean;
   onSkim?: (t: number | null) => void;
-}> = ({ r, words, selection, camera, music, onSeek, onSelect, onDropClip, drafts = [], cut, bin, clipWords, levels, segment, onSegment, onCut, onShotStart, picked = null, onPick, beats = [], onBeat, notes = [], previews = {}, rendering = false, onParts, onRender, strips = {}, skim = false, onSkim }) => {
+}> = ({ r, words, selection, camera, music, onSeek, onSelect, onDropClip, drafts = [], cut, bin, clipWords, levels, segment, onSegment, onCut, onShotStart, picked = null, fresh, onPick, beats = [], onBeat, notes = [], previews = {}, rendering = false, onParts, onRender, strips = {}, skim = false, onSkim }) => {
   // The timeline is redrawn when the playhead crosses into another beat, not on every frame; the
   // playhead line, the clock and the sentence being said redraw on their own.
   const beat = usePlayhead((t) => beatAt(beats, t));
@@ -263,7 +265,7 @@ export const Timeline: React.FC<{
     return (
     <div
       key={`${c.shot.start}`}
-      className={`clip ${cls} ${(picked !== null ? picked === c.shot.id : selection && Math.abs(selection.start - c.shot.start) < 0.01 && Math.abs(selection.end - c.end) < 0.01) ? "on" : ""}`}
+      className={`clip ${cls} ${c.shot.id && fresh?.has(c.shot.id) ? "fresh" : ""} ${(picked !== null ? picked === c.shot.id : selection && Math.abs(selection.start - c.shot.start) < 0.01 && Math.abs(selection.end - c.end) < 0.01) ? "on" : ""}`}
       style={{ left: a * pps, width: Math.max(3, (b - a) * pps - 2) }}
       title={`${clock(c.shot.start)} ${label} · "${c.shot.anchor}"`}
       onClick={() => {

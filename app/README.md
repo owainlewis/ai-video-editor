@@ -23,13 +23,14 @@ Routes are read from the hash in `main.tsx`:
 | `api.library()` | GET `/api/library` |
 | `api.effects(canvas)` | GET `/api/effects` |
 | `api.gallery()` | GET `/api/gallery` |
+| `api.history(slug)` | GET `/api/projects/<slug>/history` |
 | `api.project(slug, have?)` | GET `/api/projects/<slug>`, with `?have=<wordsKey>` to leave the words out when they have not changed |
 | `api.upload(file, onProgress, to?, params?)` | POST by XHR, default `/api/upload` |
 | `api.post(slug, action, payload?)` | POST `/api/projects/<slug>/<action>` |
 | `api.remove(slug)` | POST `/api/projects/<slug>/delete`. The caller asks first with `confirmIt` |
 | `api.events(on)` | EventSource on `/api/events`, returns a close function |
 
-Also `clock(t)` and the types `Approval`, `ApprovalState`, `Issue`, `ChatMessage`, `Status`, `Asset`, `LibraryClip`, `Suggestion`, `Effect`, `Version`, `Take`, `Variants`, `BinClip`, `ProjectSummary`, `Project`, `Event`.
+Also `clock(t)` and the types `Approval`, `ApprovalState`, `Issue`, `ChatMessage`, `Status`, `Asset`, `LibraryClip`, `Suggestion`, `Effect`, `Version`, `HistoryEntry`, `Take`, `Variants`, `BinClip`, `ProjectSummary`, `Project`, `Event`.
 
 The UI's `api.post` actions: `cut`, `shot`, `shot-start`, `shot-end`, `undo`, `redo`, `revert`, `render`, `parts`, `drop`, `place`, `chat`, `suggest`, `decide`, `stop`, `variants`, `variant-use`, `variant-clear`, `review`, `note`, `review-send`, `qc`, `mix`, `approve`, `unapprove`, `reveal`. `api.post` is typed by `engine/api.ts`: a wrong payload does not compile.
 
@@ -43,6 +44,7 @@ The UI's `api.post` actions: `cut`, `shot`, `shot-start`, `shot-end`, `undo`, `r
 - `Timeline`, `Inspector` and `Library`: props are in their files. `Editor` is the only parent. The inspector is drawn only while a graphic is picked.
 - `Transport.tsx`: `Transport`, the viewer's own controls (play, a frame back and forward, the time, Voice or Mix, the frame's shape, the safe area, full screen); `useFit(el, aspect, key)`, the largest box of that shape inside `el`; `SafeArea`, a box over the picture from `SAFE` in `engine/qc.ts`; `usePlaying(player, key)`.
 - `Chat.tsx`: `Chat`, the Claude panel. Each note is one run: the note, Claude's steps folded to one line (open, with the time so far, while it works), its answer, the graphics and plan fields it changed (click one to open it on its settled frame), and Revert, which puts the plan back to the version before the note as a new version, so undo brings the note back. Reverting past later changes asks first. `runs.ts`: `groupChat(messages, working)` turns the chat into runs, `took(ms)`, `fieldName(field)`.
+- `History.tsx`: `HistoryMenu` (`slug`, `list`, `count`, `r`, `onOpen`, `onError`), the version number in the header, which opens every version newest first with the note that made it, what it changed, and Restore (the `revert` action) on each older one; `useHistory(slug, count, onError)` reads the list again when a version is added; `freshIds(list)`, the graphics the newest version added or changed, drawn with a dot on the timeline; `stampMs`, `entryTitle`. `Chat.tsx` exports `ChangeRow`, the line for one change, used by both.
 - `film.ts`: the timeline's drawing maths and the `Strip` type. `stripTiles` (which frame of a clip's filmstrip each tile shows), `wavePath` (a waveform as an SVG path), `levelValue` (a clip's dB levels as 0 to 1).
 - Helpers: `previewShot`, `gist`, `toSentences`. Types: `PlanShot`, `Range`, `Item`.
 - Drag types: `CLIP` (`application/x-studio-clip`, a library or asset clip for the timeline) and `SOURCE` (`application/x-studio-source`, a bin clip for the cut).

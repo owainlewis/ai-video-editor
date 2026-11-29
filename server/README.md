@@ -10,7 +10,7 @@ The local API behind the editor. It serves the UI through Vite, serves project f
 
 - `index.ts`: `startServer(port = 4747)` returns `{ url, close }`. `serveFile(root, req, res, prefix = "")` serves a file with byte ranges and returns false if it did not. `media/qc.ts` uses it too.
 - `agent.ts`: `ask(projects, slug, note, selection, playhead, emit, onDone?, prompt?)`, `stop`, `isRunning`, `loadChat`, `promptFor`, types `ChatMessage` and `Selection`. `onDone(ok, from)` runs when Claude stops, given the version the note started on; what it returns goes on Claude's last message as `run` (`engine/changes.ts`, `Run`: time taken, versions `from` and `to`, and `planChanges` between them). Claude's answer is written when the run ends, not when its result arrives, so it carries the run.
-- `history.ts`: `snapshot(project, by)`, `undo`, `redo`, `versions`, `redoable`, `latest`, `readVersion(project, n)`, `revertTo(project, n, by)`, type `Version`.
+- `history.ts`: `snapshot(project, by)`, `undo`, `redo`, `versions`, `redoable`, `latest`, `readVersion(project, n)`, `revertTo(project, n, by)`, `notesByVersion(messages)` (the note behind each of Claude's versions), `story(project, notes)` (every version newest first with what it changed, for the History list), types `Version` and `Entry`.
 - `insert.ts`: plan edits that roll back on new errors: `insertAt`, `placeOver`, `dropBroll`, `moveShotStart`, `moveShotEnd`, `editShot`, `placeCard`.
 - `assets.ts`: `listAssets(dir, slug)`, `saveAsset(dir, name, req)`, type `Asset`.
 - `suggest.ts`: `loadSuggestions`, `checkSuggestions`, `decide`, `SUGGEST`, type `Suggestion`.
@@ -42,6 +42,7 @@ API paths are split on `/` and compared by position. Extra trailing segments are
 | POST | `/api/projects/<slug>/delete` | Moves the project to `projects/.trash/`. |
 | GET | `/api/projects/<slug>?have` | `{ slug, status }` until ready, then the full project state, with `review`, `qc`, `mix`, `exportCheck` and `approval` (reels only: `state`, `ready`, `reason`, `record`, `folder`, `reveal`). |
 | GET | `/api/projects/<slug>/clips` | The project's bin. |
+| GET | `/api/projects/<slug>/history` | Every version, newest first: `{ n, at, by, note?, changes }` (`story`). |
 | POST | `/api/projects/<slug>/clips?name` | Saves a clip to the bin, starts a clip job, returns `{ id }`. |
 | POST | `/api/projects/<slug>/assets?name` | Saves an asset, returns `{ path }`. |
 | POST | `/api/projects/<slug>/chat` | `{ note, selection?, playhead? }`. Starts Claude. Returns before it finishes. |

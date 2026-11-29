@@ -33,6 +33,7 @@ import { component } from "./Gallery";
 import { Inspector } from "./Inspector";
 import { SafeArea, Transport, useFit } from "./Transport";
 import { Library } from "./Library";
+import { freshIds, HistoryMenu, useHistory } from "./History";
 import { Chat } from "./Chat";
 import { type Range, Timeline } from "./Timeline";
 
@@ -91,6 +92,8 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   const [noting, setNoting] = useState<number | null>(null);
   const [preflight, setPreflight] = useState(false);
   const approve = useApproval(slug, setDropError);
+  const history = useHistory(slug, p?.versions?.at(-1)?.n ?? 0, setDropError);
+  const fresh = useMemo(() => freshIds(history), [history]);
   // The mix by default, so the sound effects are heard; the voice alone until a mix exists.
   const [mixed, setMixed] = useState(true);
   const mix = mixed && p?.mix ? p.mix.file : undefined;
@@ -363,6 +366,11 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
     );
 
   const comp = compositionFor(r.canvas);
+  // A graphic named in the chat or the history: open it, on its settled frame.
+  const openShot = (id: string, t: number) => {
+    if (r.shots.find((s) => s.id === id)?.visual) setPicked(id);
+    seek(t);
+  };
   const errors = p.issues?.filter((i) => i.level === "error") ?? [];
   const music = (() => {
     try {
@@ -399,7 +407,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
           <button className="icon" onClick={() => api.post(slug, "redo")} disabled={!p.redo} title="Redo: bring back what was undone (⇧⌘Z)" aria-label="Redo">
             <RedoIcon />
           </button>
-          <span className="version" title={`Version ${p.versions?.length ?? 1} of the plan. Every change is kept.`}>v{p.versions?.length ?? 1}</span>
+          <HistoryMenu slug={slug} list={history} count={p.versions?.at(-1)?.n ?? 1} r={r} onOpen={openShot} onError={setDropError} />
           <span className="gap" />
           {review && review.items.length > 0 && (
             <a className="button" href={`#/p/${slug}/review`} title="Look at every graphic before rendering: approve it, or ask for a change">
@@ -503,10 +511,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
           slug={slug}
           r={r}
           newest={p.versions?.at(-1)?.n ?? 0}
-          onOpen={(id, t) => {
-            if (r?.shots.find((s) => s.id === id)?.visual) setPicked(id);
-            seek(t);
-          }}
+          onOpen={openShot}
           messages={chat}
           working={working}
           selection={selection}
@@ -520,7 +525,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
         <section className="bottom">
           <Timeline r={r} words={p.words} selection={selection} camera={p.camera} music={music} onSeek={seek} onSelect={setSelection} drafts={(p.suggestions ?? []).filter((x) => x.status === "pending")} onDropClip={(ref, at, length) => api.post(slug, "drop", { ref, at, length }).then(() => setError("")).catch((e) => setDropError(String(e.message)))}
             cut={cut} bin={p.bin ?? []} clipWords={p.clipWords ?? {}} levels={levels} segment={segment} onSegment={setSegment} onCut={saveCut} onShotStart={shotStart}
-            picked={picked} onPick={(t) => (setPicked(t), setSegment(null))} beats={beats} onBeat={step} notes={notes}
+            picked={picked} fresh={fresh} onPick={(t) => (setPicked(t), setSegment(null))} beats={beats} onBeat={step} notes={notes}
             strips={p.strips ?? {}} skim={skim} onSkim={onSkim}
             previews={p.previews ?? {}} rendering={!!rendering} onParts={(change) => api.post(slug, "parts", change).catch((e) => setDropError(String(e.message)))} onRender={(ask) => api.post(slug, "render", ask).catch((e) => setDropError(String(e.message)))} />
         </section>
