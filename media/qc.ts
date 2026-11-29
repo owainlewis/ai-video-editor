@@ -441,7 +441,11 @@ export async function runQc(projects: string, slug: string, log?: Log, onStage?:
         ffmpeg(["-ss", String(s.start), "-t", String(s.end - s.start), "-i", join(dir, v.src), "-an", "-vf", `fps=30,scale=360:-2,format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${escapeFilterValue(stats)}`, "-f", "null", "-"], log);
         const diffs = [...readFileSync(stats, "utf8").matchAll(/YAVG=([\d.]+)/g)].map((m) => Number(m[1]));
         const still = longestStill(diffs, 30, (t) => (v.zooms ?? []).some((z) => s.start + t >= z.t && s.start + t < z.t + z.ms / 1000));
-        if (still.secs > STILL_LIMIT) other.push({ level: "error", message: `${shotLabel(s, i)}: the screen holds still for ${still.secs.toFixed(1)}s from ${(s.start + still.at).toFixed(1)}s; something should move at least every ${STILL_LIMIT}s` });
+        const stillLimit =
+          resolved.pack?.rules.maxStaticSeconds !== undefined && resolved.pack.rules.maxStaticSeconds !== DEFAULT_PACK.rules.maxStaticSeconds
+            ? resolved.pack.rules.maxStaticSeconds
+            : STILL_LIMIT;
+        if (still.secs > stillLimit) other.push({ level: "error", message: `${shotLabel(s, i)}: the screen holds still for ${still.secs.toFixed(1)}s from ${(s.start + still.at).toFixed(1)}s; something should move at least every ${stillLimit}s` });
       } finally {
         rmSync(stats, { force: true });
       }

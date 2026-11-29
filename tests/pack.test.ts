@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -146,5 +146,68 @@ describe("pack resolution in projects and large asset staging", () => {
     const staged = stagePackAssets(loaded, projDir, "demo");
     expect(staged.assetUrls["assets/backdrop.png"]).toBe("demo/assets/pack/big/assets/backdrop.png");
     expect(existsSync(join(projDir, "assets/pack/big/assets/backdrop.png"))).toBe(true);
+  });
+
+  it("applies pack music defaults to audio.json and enforces pack pacing rules", () => {
+    const projects = tempRoot();
+    const dir = join(projects, "p2");
+    mkdirSync(join(dir, "build"), { recursive: true });
+    writeFileSync(join(dir, "project.json"), JSON.stringify({ duration: 10, size: [1080, 1920] }));
+    writeFileSync(
+      join(dir, "transcript.json"),
+      JSON.stringify([
+        { text: "intro", start: 0.0, end: 0.4 },
+        { text: "next", start: 3.8, end: 4.2 },
+      ]),
+    );
+    // Warm editorial declares mood: uplift, under: 15, openingOnly: true; omit music in edit.json.
+    writeFileSync(
+      join(dir, "edit.json"),
+      JSON.stringify({
+        title: "Warm Test",
+        canvas: "reel",
+        style: "warm-editorial",
+        face: { x: 0.5, y: 0.3, h: 0.2 },
+        shots: [{ at: "intro", layout: "card", visual: { kind: "beats", items: [{ text: "intro" }] } }],
+      }),
+    );
+    resolveProject(projects, "p2");
+    const audio = JSON.parse(readFileSync(join(dir, "build/audio.json"), "utf8"));
+    expect(audio.music.mood).toBe("uplift");
+    expect(audio.music.under).toBe(15);
+    expect(audio.music.end).toBeGreaterThan(0);
+
+    // Explicit music: false overrides pack defaults.
+    writeFileSync(
+      join(dir, "edit.json"),
+      JSON.stringify({
+        title: "Warm Test",
+        canvas: "reel",
+        style: "warm-editorial",
+        music: false,
+        face: { x: 0.5, y: 0.3, h: 0.2 },
+        shots: [{ at: "intro", layout: "card", visual: { kind: "beats", items: [{ text: "intro" }] } }],
+      }),
+    );
+    resolveProject(projects, "p2");
+    expect(JSON.parse(readFileSync(join(dir, "build/audio.json"), "utf8")).music).toBe(false);
+
+    // Terminal dark enforces maxCardSeconds: 3.5 -> a 3.8s card warns (under ivory-clean's 4s it does not).
+    const cardPlan = {
+      title: "Card Limit Test",
+      canvas: "reel",
+      face: { x: 0.5, y: 0.3, h: 0.2 },
+      shots: [
+        { at: "intro", layout: "card" },
+        { at: "next", layout: "full" },
+      ],
+    };
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "ivory-clean" }));
+    const ivoryRes = resolveProject(projects, "p2");
+    expect(ivoryRes.issues.some((i) => i.message.includes("full-screen card holds"))).toBe(false);
+
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "terminal-dark" }));
+    const darkRes = resolveProject(projects, "p2");
+    expect(darkRes.issues.some((i) => i.message.includes("within 3.5 s"))).toBe(true);
   });
 });

@@ -507,19 +507,27 @@ export const hookLines = (text: string, size = HOOK.size, width = HOOK.width) =>
 
 // When the hook leaves: on its `until` words, else on the first cut after the first shot or 3 s,
 // whichever is later, so it leaves with the picture; never past 5 s.
-export const resolveHook = (hook: EditPlan["hook"], words: Word[], shots: ResolvedShot[], duration: number, fps = 30, cut = false): { hook?: { text: string; until: number }; issues: Issue[] } => {
+export const resolveHook = (
+  hook: EditPlan["hook"],
+  words: Word[],
+  shots: ResolvedShot[],
+  duration: number,
+  fps = 30,
+  cut = false,
+  maxSeconds = HOOK.max,
+): { hook?: { text: string; until: number }; issues: Issue[] } => {
   if (!hook) return { issues: [] };
   const issues: Issue[] = [];
   const from = Math.max(shots[0]?.end ?? HOOK.min, HOOK.min);
-  let until = from > HOOK.max ? HOOK.max : (shots.map((s) => s.start).find((t) => t >= from - 1e-6 && t <= HOOK.max) ?? from);
+  let until = from > maxSeconds ? maxSeconds : (shots.map((s) => s.start).find((t) => t >= from - 1e-6 && t <= maxSeconds) ?? from);
   if (hook.until) {
     const j = findPhrase(words, hook.until);
     if (j < 0) issues.push({ level: cut ? "warn" : "error", message: `hook end "${hook.until}" is not said` });
     else {
       until = snap(Math.max(0.5, words[j].start - CUT_LEAD), fps);
-      if (until > HOOK.max) {
-        issues.push({ level: "warn", message: `the hook holds until ${until.toFixed(2)}s ("${hook.until}"); it ends by ${HOOK.max}s, so it was cut there` });
-        until = HOOK.max;
+      if (until > maxSeconds) {
+        issues.push({ level: "warn", message: `the hook holds until ${until.toFixed(2)}s ("${hook.until}"); it ends by ${maxSeconds}s, so it was cut there` });
+        until = maxSeconds;
       }
     }
   }
@@ -693,8 +701,25 @@ export const cleanSfx = (shots: ResolvedShot[]): SfxEvent[] => {
 // The longest a full-screen text card holds before the reel feels slow.
 export const CARD_MAX = 4;
 
-export const lintClean = (shots: ResolvedShot[], duration: number, faceless: boolean, hook?: { text: string }, cover?: { title: string }): Issue[] => {
+export type PackPacingRules = {
+  maxStaticSeconds?: number;
+  maxCardSeconds?: number;
+  hookMaxSeconds?: number;
+  allowVisuals?: string[];
+  forbidVisuals?: string[];
+};
+
+export const lintClean = (
+  shots: ResolvedShot[],
+  duration: number,
+  faceless: boolean,
+  hook?: { text: string },
+  cover?: { title: string },
+  rules?: PackPacingRules,
+): Issue[] => {
   const issues: Issue[] = [...lintHook(hook), ...lintCover(cover)];
+  const cardMax = rules?.maxCardSeconds ?? CARD_MAX;
+  const staticMax = rules?.maxStaticSeconds ?? 2;
   shots.forEach((s, i) => {
     const len = s.end - s.start;
     const label = shotLabel(s, i);
@@ -702,6 +727,8 @@ export const lintClean = (shots: ResolvedShot[], duration: number, faceless: boo
     if (!(CLEAN_LAYOUTS as readonly string[]).includes(s.layout)) issues.push({ level: "error", message: `${label}: ${s.layout} is not a clean layout; use ${CLEAN_LAYOUTS.join(", ")}` });
     if ((s.layout === "split" || s.layout === "over" || s.layout === "diagram") && !v) issues.push({ level: "error", message: `${label} is ${s.layout} but has no visual` });
     if (s.layout === "card" && v && v.kind !== "beats" && v.kind !== "list") issues.push({ level: "warn", message: `${label}: a card holds beats, a bracketed list or the caption alone, not a ${v.kind}` });
+    if (v && rules?.forbidVisuals?.includes(v.kind)) issues.push({ level: "error", message: `${label}: visual kind "${v.kind}" is forbidden by the active style pack` });
+    if (v && rules?.allowVisuals?.length && !rules.allowVisuals.includes(v.kind)) issues.push({ level: "warn", message: `${label}: visual kind "${v.kind}" is outside the active style pack's allowVisuals list` });
     if (faceless && (s.layout === "full" || s.layout === "split" || s.layout === "over") && !s.picture)
       issues.push({ level: "error", message: `${label}: there is no footage of the speaker, so a ${s.layout} shot needs a picture (b-roll)` });
     if (len < 0.4) issues.push({ level: "warn", message: `${label} is only ${len.toFixed(2)}s` });
@@ -709,7 +736,7 @@ export const lintClean = (shots: ResolvedShot[], duration: number, faceless: boo
     const beatsMove = v?.kind === "beats" && [s.start, ...(v.times ?? []), s.end].every((t, k, a) => k === 0 || t - a[k - 1] <= 3);
     if (len > 7 && s.layout !== "split" && !beatsMove) issues.push({ level: "warn", message: `${label} holds ${len.toFixed(1)}s; the cinematic references cut about every 3 s` });
     // Owain, 2026-11-13: "our reels are a tiny bit slow... a long section with black screen and text".
-    if (s.layout === "card" && len > CARD_MAX) issues.push({ level: "warn", message: `${label}: a full-screen card holds ${len.toFixed(1)}s; cut back to the split within ${CARD_MAX} s` });
+    if (s.layout === "card" && len > cardMax) issues.push({ level: "warn", message: `${label}: a full-screen card holds ${len.toFixed(1)}s; cut back to the split within ${cardMax} s` });
     // A travelling camera's moves change the screen too (the split's panel size is close enough for times).
     const moves = v?.kind === "flow" && v.camera === "travel" ? cameraKeys(v, layoutFlow(v, 960, 724), 960, 724, s.start, s.end, v.times).map((c) => c.t + 0.4) : [];
     const moments = !s.keep ? (v?.kind === "custom" ? v.times : v?.kind === "flow" ? [...flowMoments(v, s.start, v.times), ...moves].sort((a, b) => a - b) : v?.kind === "code" ? codeMoments(v, s.start, v.times) : undefined) : undefined;
@@ -717,7 +744,7 @@ export const lintClean = (shots: ResolvedShot[], duration: number, faceless: boo
       const end = shots[lastKept(shots, i)].end;
       const beats = [s.start, ...moments.filter((t) => t > s.start && t < end), end];
       const hold = Math.max(...beats.slice(1).map((t, n) => t - beats[n]));
-      if (hold > 2) issues.push({ level: "warn", message: `${label}: the diagram holds still for ${hold.toFixed(1)}s; land a part or cut away within 2 s` });
+      if (hold > staticMax) issues.push({ level: "warn", message: `${label}: the diagram holds still for ${hold.toFixed(1)}s; land a part or cut away within ${staticMax} s` });
     }
     // The last card (the call to action) reads at the size of the cards before it, not as a footnote.
     if (s.layout === "card" && v?.kind === "beats" && !shots.slice(i + 1).some((o) => o.layout === "card")) {

@@ -95,11 +95,19 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   if (effectiveTheme === "dark" || effectiveTheme === "black") for (const s of shots) s.tone ??= "dark";
   // Every reel is a clean reel; YouTube has its own checks.
   const clean = !youtube;
-  const { hook, issues: hookIssues } = clean ? resolveHook(plan.hook, words, shots, meta.duration, FPS, explicit) : { hook: undefined, issues: [] };
+  const { hook, issues: hookIssues } = clean ? resolveHook(plan.hook, words, shots, meta.duration, FPS, explicit, pack.rules.hookMaxSeconds) : { hook: undefined, issues: [] };
   issues.push(...hookIssues);
   const { cta, issues: ctaIssues } = clean ? resolveCta(plan.cta, words, FPS) : { cta: undefined, issues: [] };
   issues.push(...ctaIssues);
-  issues.push(...(clean ? lintClean(shots, meta.duration, !!meta.script, hook, plan.cover) : lintWide(shots, meta.duration)));
+  issues.push(...(clean ? lintClean(shots, meta.duration, !!meta.script, hook, plan.cover, pack.rules) : lintWide(shots, meta.duration)));
+  if (!clean && (pack.rules.forbidVisuals.length || pack.rules.allowVisuals?.length)) {
+    shots.forEach((s, i) => {
+      const v = s.visual;
+      if (!v) return;
+      if (pack.rules.forbidVisuals.includes(v.kind)) issues.push({ level: "error", message: `${shotLabel(s, i)}: visual kind "${v.kind}" is forbidden by the active style pack` });
+      if (pack.rules.allowVisuals?.length && !pack.rules.allowVisuals.includes(v.kind)) issues.push({ level: "warn", message: `${shotLabel(s, i)}: visual kind "${v.kind}" is outside the active style pack's allowVisuals list` });
+    });
+  }
   // The cover is its own image, made in Higgsfield and uploaded apart from the video (2026-11-13).
   // The Instagram caption, posted with the reel; approval copies it beside the video.
   if (clean && !existsSync(join(dir, "caption.txt"))) issues.push({ level: "warn", message: `no caption: write projects/${slug}/caption.txt, the Instagram text posted with the reel` });
@@ -311,13 +319,28 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
       seen.add(v.src);
     }
   }
-  if (plan.music) {
-    if (plan.music.track) {
-      const track = safePath(join(LIBRARY, "music"), plan.music.track);
-      if (!track) issues.push({ level: "error", message: `invalid music track ${plan.music.track}` });
-      else if (!existsSync(track)) issues.push({ level: "warn", message: `no music found at library/music/${plan.music.track}; the mix and export fail until it is there; add it, or take "track" out to use any track in library/music` });
+  // Resolve effective music: explicit `music: false` disables it; omitted `music` inherits the
+  // active style pack's audio.music defaults (mood, track, start, under, openingOnly).
+  let effectiveMusic: typeof plan.music & { end?: number } =
+    rawObj.music !== undefined
+      ? plan.music
+      : {
+          mood: pack.audio.music.mood,
+          ...(pack.audio.music.track ? { track: pack.audio.music.track } : {}),
+          level: -20,
+          under: pack.audio.music.under,
+          start: pack.audio.music.start,
+          fade: 3,
+          ...(pack.audio.music.openingOnly ? { end: Math.min(30, +(meta.duration * 0.4).toFixed(2)) } : {}),
+        };
+  if (effectiveMusic) {
+    const musicRoots = [...loadedPack.musicDirs, join(LIBRARY, "music")];
+    if (effectiveMusic.track) {
+      const foundTrack = musicRoots.map((r) => safePath(r, effectiveMusic!.track!)).find((p): p is string => !!p && existsSync(p));
+      if (!safePath(join(LIBRARY, "music"), effectiveMusic.track)) issues.push({ level: "error", message: `invalid music track ${effectiveMusic.track}` });
+      else if (!foundTrack) issues.push({ level: "warn", message: `no music found at library/music/${effectiveMusic.track}; the mix and export fail until it is there; add it, or take "track" out to use any track in library/music` });
     } else {
-      const any = existsSync(join(LIBRARY, "music")) && readdirSync(join(LIBRARY, "music"), { recursive: true }).some((f) => /\.(mp3|wav|m4a|flac|aiff?)$/i.test(String(f)));
+      const any = musicRoots.some((r) => existsSync(r) && readdirSync(r, { recursive: true }).some((f) => /\.(mp3|wav|m4a|flac|aiff?)$/i.test(String(f))));
       if (!any) issues.push({ level: "warn", message: "no music found in library/music; the video will have no bed" });
     }
   }
@@ -393,11 +416,11 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   const name = exportCut ? "export" : "resolved";
   writeJson(join(dir, `build/edit.${name}.json`), resolved);
   // Music under the opening only: the time its `until` words start, for the mix to fade out by.
-  let music = plan.music;
+  let music = effectiveMusic;
   if (music && music.until) {
     const i = findAnchor(words, music.until, 0, new Set(), explicit);
     if (i < 0) issues.push({ level: "error", message: `music: "${music.until}" is not said, so the music has nowhere to stop` });
-    else music = { ...music, end: words[i].start } as typeof music;
+    else music = { ...music, end: words[i].start };
   }
   writeJson(join(dir, exportCut ? "build/audio.export.json" : "build/audio.json"), {
     duration: meta.duration,
