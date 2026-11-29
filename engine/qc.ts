@@ -361,8 +361,8 @@ export const qcHook = (m: Measure, size: [number, number], where: string, bg?: n
 };
 
 // The clean style's cover on frame 0: its title inside the 3:4 band Instagram's grid shows (`band`:
-// top and height in frame pixels), on two lines at most.
-export const qcCover = (m: Measure, size: [number, number], band: { top: number; height: number }, where = "the cover"): Issue[] => {
+// top and height in frame pixels), on its layout's lines at most.
+export const qcCover = (m: Measure, size: [number, number], band: { top: number; height: number }, most: number = COVER.portrait.lines, where = "the cover"): Issue[] => {
   const [W] = size;
   const issues: Issue[] = [];
   const title = m.texts.filter((t) => t.cover && visible(t.opacity));
@@ -380,6 +380,6 @@ export const qcCover = (m: Measure, size: [number, number], band: { top: number;
   const lh = Math.max(...ws.map((w) => w.h), 1);
   const lines: number[] = [];
   for (const top of ws.map((w) => w.top).sort((a, b) => a - b)) if (!lines.length || top - lines[lines.length - 1] > lh * 0.6) lines.push(top);
-  if (lines.length > COVER.lines) issues.push({ level: "warn", message: `${where}: the title wraps to ${lines.length} lines; keep it to ${COVER.lines}` });
+  if (lines.length > most) issues.push({ level: "warn", message: `${where}: the title wraps to ${lines.length} lines; keep it to ${most}` });
   return issues;
 };

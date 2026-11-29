@@ -1,17 +1,126 @@
 # Studio
 
-An AI-native video editor. Drop in a clip, then edit it by talking to Claude: select a section on the timeline and say what should change. Claude edits the plan, the editor shows it live, and the video is rendered once when you export.
+An AI video editor for short-form reels and YouTube videos. You drop in a clip, then edit it by talking to Claude: select a section on the timeline and say what should change. Claude edits the plan, the editor shows it live, and the video is rendered once when you export.
+
+Every graphic is anchored to a spoken word, so it lands on what you say and follows your words through any re-cut. The graphics come from a kit of real components: Claude Code and Codex windows, real web pages, diagrams, code, charts and text cards.
+
+## Quick start
+
+You need an Apple Silicon Mac (M1 or later). Transcription runs on the Mac with mlx-whisper.
+
+1. Install the tools, if you don't have them:
+
+   ```bash
+   brew install node ffmpeg uv
+   ```
+
+   ```bash
+   npm install -g @anthropic-ai/claude-code
+   ```
+
+   Then run `claude` once and sign in. Studio uses your Claude Code login to make edits.
+
+2. Get the code and its packages:
+
+   ```bash
+   git clone https://github.com/owainlewis/ai-video-editor.git
+   ```
+
+   ```bash
+   cd ai-video-editor && npm install
+   ```
+
+3. Check your setup. It lists anything missing and how to fix it:
+
+   ```bash
+   npm run studio -- doctor
+   ```
+
+4. Make the sample reel. Your Mac reads a short script aloud and Studio builds a 20-second reel from the kit. The first run downloads the Whisper model (about 1.6 GB), so allow a few minutes:
+
+   ```bash
+   npm run studio -- demo
+   ```
+
+5. Start the editor and open the sample:
+
+   ```bash
+   npm run dev
+   ```
+
+   Then go to <http://localhost:4747/#/p/demo>. Press space to play.
+
+## Your first edit
+
+In the editor, select a few words on the timeline, type a note in the chat panel ("put a diagram here showing the three steps") and send it. Claude changes `projects/demo/edit.json`, runs the checks, and the editor reloads with the change. Every change is saved as a version, so you can undo.
+
+You can also edit from a terminal. Run `claude` in this folder and ask it to change a project. It reads `CLAUDE.md`, which tells it how plans work.
+
+## Your own video
+
+On the projects page, click New project and drop in a clip. Or run:
 
 ```bash
-npm install
-npm run dev        # http://localhost:4747
+npm run studio -- ingest ~/Movies/my-take.mp4
 ```
 
-Needs ffmpeg, [uv](https://docs.astral.sh/uv/) (for mlx-whisper and the audio mix) and the `claude` CLI, signed in. Put music and sound effects in `library/` (see `library/README.md`).
+Portrait footage becomes a reel (9:16); landscape becomes a YouTube video (16:9). Studio transcribes it and writes a starter plan in `projects/<name>/`. Then ask Claude for an edit.
+
+When you're happy, press Export in the editor. It checks every graphic first and writes `renders/final.mp4`.
+
+## Make it yours
+
+Studio ships with Owain Lewis's house style. Change these to make it yours:
+
+- `CLAUDE.md`: how Claude edits, the look of a reel and the rules it holds to. It mentions Owain's own folders and accounts in places; change them to yours.
+- `docs/RULES.md`: dated notes from real edits. They win over everything else, so replace them with your own as you go.
+- `library/music/`: add your own licensed tracks. The repo ships none, so reels have no music until you do. See `library/music/README.md`.
+- `library/sounds/`: sound effects, one folder per kind (whoosh, pop, key). None ship; reels are silent apart from the voice and music until you add some.
+- `library/covers/`: a blank portrait card of yourself for reel covers. Name it in `studio.yaml` (`cover: me`).
+- `library/logos/`: the official logos the graphics use (`"logo:claude"`). Add more as SVGs.
+
+## Settings
+
+Your settings go in `studio.yaml`. Copy the example and change what you like; every setting is optional:
+
+```bash
+cp studio.example.yaml studio.yaml
+```
+
+- `music`: the track a new reel starts with, where in it to begin, and how far under the voice it sits.
+- `broll`: a folder of your own b-roll, shared by every project.
+- `approved`: where `approve` copies finished reels.
+- `cover`: your blank portrait card in `library/covers`, for reel covers.
+
+Secrets go in `.env` instead (copy `.env.example`). Today that is only `AUPHONIC_API_KEY`, to clean up the voice with [Auphonic](https://auphonic.com) (`npm run studio -- auphonic <slug>`).
+
+`npm run studio -- doctor` checks `studio.yaml` and names any setting that is wrong.
+
+Google Chrome is only needed to film pages behind a login (`signin`).
+
+## The Mac app
+
+`npm run app` opens Studio in its own window, with no server to start. `npm run app:build -- --install` puts `Studio.app` in Applications. See `electron/README.md`.
+
+## Troubleshooting
+
+- **Something is missing.** Run `npm run studio -- doctor`. It names each missing tool and the command that installs it.
+- **Import hangs on "transcribing".** The first import downloads the Whisper model. Later imports start in seconds.
+- **Claude doesn't answer in the chat panel.** Run `claude` in a terminal and sign in again.
+- **Port 4747 is busy.** Run `npm run studio -- serve --port 4760`.
+- **A check fails.** `npm run studio -- check <slug>` lists every problem in the plan, with what to change.
+
+## Reference
 
 - `CLAUDE.md`: how Claude edits a project.
 - `docs/ARCHITECTURE.md`: how it fits together.
+- `docs/FORMATS.md` and `docs/HOOKS.md`: reel formats and hooks that work.
 - `docs/RULES.md`: the house rules, learned from notes.
+- `CONTRIBUTING.md`: working on Studio itself.
+
+## License
+
+The code is MIT licensed (`LICENSE`). The logos in `library/logos/` belong to their companies and are included only to show their products.
 
 ## System Overview
 

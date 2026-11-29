@@ -583,6 +583,21 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 .tiles.reel { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .tile { flex-direction: column; align-items: stretch; gap: 0; padding: 0 0 12px; text-align: left; white-space: normal; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); overflow: hidden; box-shadow: 0 1px 2px rgba(20, 20, 30, 0.05); transition: border-color 0.12s; }
 .tile:hover:not(:disabled) { background: var(--panel); border-color: var(--faint); }
+/* The library review: marks under each card, Claude's take in a line, the verdict tinting the card. */
+.reviewed { display: flex; flex-direction: column; gap: 8px; }
+.reviewed.keep .tile { border-color: var(--accent); }
+.reviewed.remove .tile { opacity: 0.55; }
+.marks { display: flex; flex-direction: column; gap: 6px; }
+.marks .seg { align-self: flex-start; }
+.marks .seg button.keep.on { color: var(--accent); }
+.marks .seg button.remove.on { color: var(--error); }
+.marks .seg button.improve.on { color: var(--warn); }
+.marks .take { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.marks .take b { color: var(--ink); font-weight: 600; }
+.marks .take.mine { color: var(--ink); }
+.big-review { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.big-review .take { -webkit-line-clamp: unset; }
+.big-review textarea { width: 100%; resize: vertical; font: inherit; font-size: 13px; }
 .tile .view { position: relative; display: block; background: var(--stage); overflow: hidden; border-bottom: 1px solid var(--line); }
 .tile b { padding: 10px 12px 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 .tile span { padding: 2px 12px 0; font-size: 12px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

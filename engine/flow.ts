@@ -354,9 +354,11 @@ const cycleWith = (nodes: NodeContent[], W: number, H: number, s: number, maxW: 
   if (fitted.some((x) => !x)) return undefined;
   const ch = Math.max(...fitted.map((x) => x!.h));
   const ang = (k: number) => -Math.PI / 2 + (2 * Math.PI * k) / m;
-  // The ring fills the box's height exactly: the first step at the top, the lowest step at the bottom.
+  // The ring fills the box's height: the first step at the top, the lowest step at the bottom. With an
+  // odd number of steps no card sits at the bottom, and the arrow between the two lowest runs round the
+  // ellipse's foot, so the ellipse also leaves room for that arc and its stroke below.
   const low = Math.max(...ring.map((_, k) => Math.sin(ang(k))));
-  const rx = W / 2 - cw / 2, ry = (H - ch) / (1 + low);
+  const rx = W / 2 - cw / 2, ry = Math.min((H - ch) / (1 + low), (H - ch / 2 - FLOW.head) / 2);
   if (rx <= 0 || ry <= 0) return undefined;
   const cx = W / 2, cy = ch / 2 + ry;
   const cards: FlowCard[] = [];
@@ -383,7 +385,18 @@ const cycleWith = (nodes: NodeContent[], W: number, H: number, s: number, maxW: 
     return { ...e, points: pts.length >= 2 ? pts : [[cx, cy], [cx, cy]] };
   });
   if (arrows.some((a) => a.points.length < 3)) return undefined;
-  const parts = [...cards];
+  // The arrows count as part of the drawing: the ring sits in the middle of the box, lines included,
+  // and no line may leave it (2026-11-27: the arc under three steps ran into the caption band).
+  const stroke = FLOW.head / 2;
+  const ys = arrows.flatMap((a) => a.points.map((p) => p[1]));
+  const xs = arrows.flatMap((a) => a.points.map((p) => p[0]));
+  const lines: Box = { x: Math.min(...xs) - stroke, y: Math.min(...ys) - stroke, w: Math.max(...xs) - Math.min(...xs) + 2 * stroke, h: Math.max(...ys) - Math.min(...ys) + 2 * stroke };
+  const whole = boundsOf([...cards, lines]);
+  const dy = H / 2 - (whole.y + whole.h / 2);
+  for (const c of cards) c.y += dy;
+  for (const a of arrows) a.points = a.points.map(([x, y]) => [x, y + dy] as [number, number]);
+  lines.y += dy;
+  const parts = [...cards, lines];
   if (parts.some((b) => b.x < -0.5 || b.y < -0.5 || b.x + b.w > W + 0.5 || b.y + b.h > H + 0.5)) return undefined;
   return { axis: "x", size: s, sub: z.sub, icon: z.icon, pad: z.pad, radius: z.radius, cards, arrows, items: [], itemSize: 0, bounds: boundsOf(parts), fits: true };
 };

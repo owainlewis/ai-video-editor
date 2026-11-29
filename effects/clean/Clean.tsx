@@ -13,31 +13,57 @@
 // video in effects/custom/ with the parts in ./kit.
 import React, { useMemo } from "react";
 import { Video } from "@remotion/media";
-import { AbsoluteFill, Sequence, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import type { Resolved, ResolvedShot } from "../../engine/schema";
-import { lastKept } from "../../engine/resolve";
+import { beatSize, lastKept } from "../../engine/resolve";
 import { shotAt } from "../canvas";
 import { Soundtrack } from "../cut";
 import { CUSTOM } from "../custom";
 import { DEFAULT_SOFT_THEME, SoftThemeContext } from "../soft";
 import { Speaker } from "../Speaker";
-import { BAND } from "../theme";
+import { bandFor } from "../theme";
 import { VisualView } from "../Visuals";
 import { C, H, lerp, move, type Palette, PALETTES, PaletteContext, usePalette, W } from "./kit";
 import { blurIn, Center, Chip, chunkClean, display, GREEN, INK, Typed, WHITE } from "./text";
-import { HOOK_BAND } from "../../engine/resolve";
+import { HOOK, HOOK_BAND } from "../../engine/resolve";
 import { Hook, underHook } from "./hook";
 import { isLaid, LaidView } from "./laid";
 
-// The split's panel ends where the caption band starts; the footage starts below the band.
-export const PANEL = BAND.top;
-const FOOT = BAND.top + BAND.height;
-// A chip's top on a split: below Instagram's top bar (QC's safe area starts at y 96).
-export const CHIP_Y = 120;
-export const GLASS = { left: 60, top: 380, width: W - 120, height: 880 };
+// The frame's geometry. A reel is 1080x1920; the feed version (LinkedIn, 4:5, 1080x1350; prototype
+// 2026-11-26) keeps the width and the 45 / 10 / 45 split, so every visual keeps its width and only
+// loses height. Heights scale with the frame; type shrinks less than the frame, so it still reads on a
+// phone. There is no Instagram top bar on the feed, so the safe top is lower.
+export const geom = (h: number = H) => {
+  const reel = h === H;
+  const k = h / H;
+  const y = (v: number) => (reel ? v : Math.round(v * k));
+  const size = (v: number) => (reel ? v : Math.round(v * 0.84));
+  const band = bandFor(h);
+  const hook = reel ? { top: HOOK.top, size: HOOK.size, band: HOOK_BAND } : { top: 56, size: 64, band: Math.round(56 + 64 * HOOK.lineHeight * HOOK.lines + 28) };
+  return {
+    h, reel, y, size, band, hook,
+    // The split's panel ends where the caption band starts; the footage starts below the band.
+    panel: band.top,
+    foot: band.top + band.height,
+    // The top of a visual on a split, below Instagram's top bar (QC's safe area starts at y 96).
+    safe: reel ? 100 : 48,
+    // A chip's top on a split.
+    chip: reel ? 120 : 48,
+    glass: { left: 60, top: y(380), width: W - 120, height: y(880) },
+    // Words over full-frame footage: below the chin. At 4:5 the face is as big as on the reel (the
+    // footage is scaled by width) but the frame is shorter, so the reel's line would sit on the mouth.
+    low: reel ? 880 : Math.round(h * 0.74),
+  };
+};
+export type Geom = ReturnType<typeof geom>;
+const REEL = geom();
+export const PANEL = REEL.panel;
+export const CHIP_Y = REEL.chip;
+export const GLASS = REEL.glass;
 // The box each layout draws its visual in, in frame pixels.
-export const box = (layout: ResolvedShot["layout"]) =>
-  layout === "split" ? { left: 0, top: 0, width: W, height: PANEL } : layout === "over" ? GLASS : { left: 0, top: 0, width: W, height: H };
+export const box = (layout: ResolvedShot["layout"], g: Geom = REEL) => boxIn(layout, g);
+const boxIn = (layout: ResolvedShot["layout"], g: Geom) =>
+  layout === "split" ? { left: 0, top: 0, width: W, height: g.panel } : layout === "over" ? g.glass : { left: 0, top: 0, width: W, height: g.h };
 
 // A screen recording or frameless image on a split fills the whole panel, edge to edge, down to the band.
 export const fillsPanel = (s: ResolvedShot) =>
@@ -59,7 +85,7 @@ const grid = (p: Palette, s: ResolvedShot): React.CSSProperties =>
 const speakerLayout = (s: ResolvedShot): ResolvedShot["layout"] => (s.picture ? "media" : s.layout === "split" ? "split" : s.layout === "full" || s.layout === "over" ? "full" : "media");
 
 // A b-roll shot for this shot's picture, looped, cropped to its box.
-const Picture: React.FC<{ r: Resolved; s: ResolvedShot; first: boolean; time: number }> = ({ r, s, first, time }) => {
+const Picture: React.FC<{ r: Resolved; s: ResolvedShot; first: boolean; time: number; g: Geom }> = ({ r, s, first, time, g }) => {
   if (!s.picture) return null;
   const split = s.layout === "split";
   // Dimmed under big centre words; lighter under the glass, whose panel carries the contrast.
@@ -67,7 +93,7 @@ const Picture: React.FC<{ r: Resolved; s: ResolvedShot; first: boolean; time: nu
   // The opening push: the one eased move a reel gets (1.3x to 1x).
   const push = first ? lerp(1.3, 1, move(time, s.start, 0.7)) : 1;
   return (
-    <div style={{ position: "absolute", left: 0, top: split ? FOOT : 0, width: W, height: split ? H - FOOT : H, overflow: "hidden" }}>
+    <div style={{ position: "absolute", left: 0, top: split ? g.foot : 0, width: W, height: split ? g.h - g.foot : g.h, overflow: "hidden" }}>
       <Video src={staticFile(`${r.slug}/${s.picture.src}`)} muted loop playbackRate={s.picture.rate} trimBefore={Math.round(s.picture.start * r.fps)} objectFit="cover" style={{ width: "100%", height: "100%", filter, scale: String(push) }} />
     </div>
   );
@@ -76,7 +102,7 @@ const Picture: React.FC<{ r: Resolved; s: ResolvedShot; first: boolean; time: nu
 // The shot's visual in its layout's box: a custom diagram, or any other kind through the house view.
 // Under the text hook a split's panel starts below the hook's band (a recording keeps its place and
 // the band covers its top).
-const Visual: React.FC<{ r: Resolved; s: ResolvedShot; time: number; hooked: boolean }> = ({ r, s, time, hooked }) => {
+const Visual: React.FC<{ r: Resolved; s: ResolvedShot; time: number; hooked: boolean; g: Geom }> = ({ r, s, time, hooked, g }) => {
   const v = s.visual;
   const pal = usePalette();
   // A card draws its beats or list itself; a custom visual on a card is a designed card (egm-reel-v3's end).
@@ -87,13 +113,15 @@ const Visual: React.FC<{ r: Resolved; s: ResolvedShot; time: number; hooked: boo
   // Any other library kind (the house graphics, windows) gets the same safe panel on a split; a custom
   // diagram is drawn for the whole panel and keeps its own margins.
   // A synced screen recording fills the top half edge to edge, down to the seam.
-  const top = hooked && s.layout === "split" ? HOOK_BAND : 100;
+  const top = hooked && s.layout === "split" ? g.hook.band : g.safe;
+  const PANEL = g.panel, GLASS = g.glass, HB = g.hook.band;
+  const box = (l: ResolvedShot["layout"]) => boxIn(l, g);
   // The kit's laid-out kinds (code, flow) size themselves to the box: on a split the safe panel, under
   // the glass its inside, full frame the middle of the frame clear of the caption.
   const laid = isLaid(v);
   const b = laid && !bleeds(s)
-    ? s.layout === "split" ? { left: 60, top, width: W - 120, height: PANEL - 40 - top } : s.layout === "over" ? { left: GLASS.left + 48, top: GLASS.top + 48, width: GLASS.width - 96, height: GLASS.height - 96 } : { left: 60, top: 220, width: W - 120, height: 1180 }
-    : bleeds(s) ? { left: 0, top: hooked ? HOOK_BAND : 0, width: W, height: PANEL - (hooked ? HOOK_BAND : 0) } : fillsPanel(s) ? box(s.layout) : v.kind === "image" ? { ...box(s.layout), left: 48, width: W - 96, ...(s.layout === "split" ? { top, height: PANEL - 40 - top } : {}) } : v.kind !== "custom" && s.layout === "split" ? { left: 60, top, width: W - 120, height: PANEL - 40 - top } : hooked && s.layout === "split" ? { left: 0, top, width: W, height: PANEL - top } : box(s.layout);
+    ? s.layout === "split" ? { left: 60, top, width: W - 120, height: PANEL - 40 - top } : s.layout === "over" ? { left: GLASS.left + 48, top: GLASS.top + 48, width: GLASS.width - 96, height: GLASS.height - 96 } : { left: 60, top: g.y(220), width: W - 120, height: g.y(1180) }
+    : bleeds(s) ? { left: 0, top: hooked ? HB : 0, width: W, height: PANEL - (hooked ? HB : 0) } : fillsPanel(s) ? box(s.layout) : v.kind === "image" ? { ...box(s.layout), left: 48, width: W - 96, ...(s.layout === "split" ? { top, height: PANEL - 40 - top } : {}) } : v.kind !== "custom" && s.layout === "split" ? { left: 60, top, width: W - 120, height: PANEL - 40 - top } : hooked && s.layout === "split" ? { left: 0, top, width: W, height: PANEL - top } : box(s.layout);
   const Custom = v.kind === "custom" ? CUSTOM[v.name] : undefined;
   return (
     <div style={{ position: "absolute", ...b, overflow: "visible" }}>
@@ -113,6 +141,9 @@ const Visual: React.FC<{ r: Resolved; s: ResolvedShot; time: number; hooked: boo
 
 export const Clean: React.FC<Resolved> = (r) => {
   const time = useCurrentFrame() / r.fps;
+  const g = geom(useVideoConfig().height);
+  const { y, size: sz } = g;
+  const GLASS = g.glass, BAND = g.band;
   const { shot } = shotAt(r.shots, time);
   const words = useMemo(() => r.chunks.flatMap((c) => c.words), [r.chunks]);
   const chunks = useMemo(() => chunkClean(words), [words]);
@@ -147,33 +178,33 @@ export const Clean: React.FC<Resolved> = (r) => {
   const cp = (() => {
     switch (shot.layout) {
       // In the band, centred: on the stage colour, clear of the panel and the footage.
-      case "split": return { y: BAND.top + (BAND.height - 100) / 2, size: 100 };
-      case "over": return { y: GLASS.top + GLASS.height + 120, size: 92 };
-      case "diagram": return shot.inside ? { y: 960 - 52, size: 76 } : { y: 1520, size: 84 };
-      case "card": return { y: 900, size: 120 };
+      case "split": return { y: BAND.top + (BAND.height - sz(100)) / 2, size: sz(100) };
+      case "over": return { y: GLASS.top + GLASS.height + y(120), size: sz(92) };
+      case "diagram": return shot.inside ? { y: y(960) - sz(52), size: sz(76) } : { y: y(1520), size: sz(84) };
+      case "card": return { y: y(900), size: sz(120) };
       // In the middle of the frame, where a hit lands.
-      default: return { y: 880, size: 130 };
+      default: return { y: g.low, size: sz(130) };
     }
   })();
   // On a split the hit sits on the seam like the caption, and a tag stacks it upward: nothing but the
   // seam word crosses onto the speaker's panel.
   // On a split the hit sits in the band, a little smaller, with its tag above it in the panel.
   const split = shot.layout === "split";
-  const hitSize = split ? 150 : 176;
-  const hitY = glass ? GLASS.top + GLASS.height + 90 : shot.layout === "diagram" ? 1560 : split ? BAND.top + (BAND.height - hitSize) / 2 : 870;
+  const hitSize = sz(split ? 150 : 176);
+  const hitY = glass ? GLASS.top + GLASS.height + y(90) : shot.layout === "diagram" ? y(1560) : split ? BAND.top + (BAND.height - hitSize) / 2 : g.low - 10;
 
   return (
     <SoftThemeContext.Provider value={DEFAULT_SOFT_THEME}>
     <PaletteContext.Provider value={pal}>
     <AbsoluteFill style={{ background: bgOf(shot, pal), ...grid(pal, shot) }}>
       {/* One continuous speaker video, never unmounted; hidden where a picture or card covers it. */}
-      {!faceless && <Speaker r={{ ...r, split: "half" }} shot={{ ...shot, layout: speakerLayout(shot) }} time={time} />}
+      {!faceless && <Speaker r={{ ...r, split: "half" }} shot={{ ...shot, layout: speakerLayout(shot) }} time={time} frameH={g.h} />}
       {shot.layout === "full" && !shot.picture && !faceless && <AbsoluteFill style={{ background: "linear-gradient(transparent 50%, rgba(0,0,0,0.3) 75%, rgba(0,0,0,0.45))" }} />}
 
       {r.shots.map((s, i) =>
         s.picture ? (
           <Sequence key={`p${i}`} from={Math.round(s.start * r.fps)} durationInFrames={Math.max(1, Math.round((s.end - s.start) * r.fps))} premountFor={15} name={`${i + 1} picture`}>
-            <Picture r={r} s={s} first={i === 0} time={time} />
+            <Picture r={r} s={s} first={i === 0} time={time} g={g} />
           </Sequence>
         ) : null,
       )}
@@ -185,15 +216,15 @@ export const Clean: React.FC<Resolved> = (r) => {
         const from = Math.round(s.start * r.fps);
         return (
           <Sequence key={`v${i}`} from={from} durationInFrames={Math.max(1, Math.round(r.shots[last].end * r.fps) - from)} premountFor={15} name={`${i + 1} ${s.layout} ${s.visual.kind}`}>
-            <Visual r={r} s={{ ...s, end: r.shots[last].end }} time={time} hooked={underHook(r, s)} />
+            <Visual r={r} s={{ ...s, end: r.shots[last].end }} time={time} hooked={underHook(r, s)} g={g} />
           </Sequence>
         );
       })}
 
-      {shot.chip && <Chip t={time} at={shot.chip.at} name={shot.chip.name} y={glass ? GLASS.top + 36 : underHook(r, shot) ? HOOK_BAND : CHIP_Y} />}
+      {shot.chip && <Chip t={time} at={shot.chip.at} name={shot.chip.name} y={glass ? GLASS.top + 36 : underHook(r, shot) ? g.hook.band : g.chip} />}
 
       {shot.title && (
-        <div style={{ position: "absolute", left: 0, right: 0, top: 300, ...display(104), color: ink }}>
+        <div style={{ position: "absolute", left: 0, right: 0, top: y(300), ...display(sz(104)), color: ink }}>
           <div style={{ textAlign: "center" }}><Typed s={shot.title.lines[0]} t={time} at={shot.title.at} per={0.05} /></div>
           <div style={{ textAlign: "center" }}><Typed s={shot.title.lines[1]} t={time} at={shot.title.at + shot.title.lines[0].length * 0.05 + 0.1} per={0.045} /></div>
         </div>
@@ -201,22 +232,22 @@ export const Clean: React.FC<Resolved> = (r) => {
 
       {list && (
         <>
-          {list.title && <Center y={640} style={{ ...display(96), color: ink, ...blurIn(time, shot.start) }}>{list.title}</Center>}
+          {list.title && <Center y={y(640)} style={{ ...display(sz(96)), color: ink, ...blurIn(time, shot.start) }}>{list.title}</Center>}
           {list.items.map((it, i) => (
-            <Center key={i} y={800 + i * 150} style={{ ...display(110), color: ink, ...blurIn(time, list.times?.[i] ?? shot.start + i * 0.12) }}>{it.text}</Center>
+            <Center key={i} y={y(800) + i * sz(150)} style={{ ...display(sz(110)), color: ink, ...blurIn(time, list.times?.[i] ?? shot.start + i * 0.12) }}>{it.text}</Center>
           ))}
         </>
       )}
 
       {beat && (() => {
-        const size = beat.size === "huge" ? 250 : beat.size === "mid" ? 150 : 76;
+        const size = sz(beatSize(beat));
         return (
-          <Center y={960 - size * 0.62} style={{ ...display(size), color: ink, ...(beat.cased ? { textTransform: "none" as const } : {}) }}>
+          <Center y={g.h / 2 - size * 0.62} style={{ ...display(size), color: ink, ...(beat.cased ? { textTransform: "none" as const } : {}) }}>
             {beat.typed ? <Typed s={beat.text} t={time} at={beat.at} per={0.05} /> : beat.text}
           </Center>
         );
       })()}
-      {beats?.line && time >= lineAt && <Center y={1150} style={{ ...display(64), color: ink, ...blurIn(time, lineAt) }}>{beats.line.text}</Center>}
+      {beats?.line && time >= lineAt && <Center y={y(1150)} style={{ ...display(sz(64)), color: ink, ...blurIn(time, lineAt) }}>{beats.line.text}</Center>}
 
       {hit && (
         <>
@@ -224,7 +255,7 @@ export const Clean: React.FC<Resolved> = (r) => {
             <Typed s={hit.text} t={time} at={hit.at} per={0.045} />
           </Center>
           {hit.tag && (
-            <Center y={split ? hitY - 104 : hitY + 150} style={{ ...display(84), color: ink }}>
+            <Center y={split ? hitY - sz(104) : hitY + sz(150)} style={{ ...display(sz(84)), color: ink }}>
               <Typed s={hit.tag} t={time} at={hit.at + hit.text.length * 0.045 + 0.05} per={0.04} />
             </Center>
           )}
@@ -234,7 +265,7 @@ export const Clean: React.FC<Resolved> = (r) => {
       {/* The caption band: the stage colour, no grid, a hairline at its top edge. */}
       {split && <div data-qc="band" style={{ position: "absolute", left: 0, top: BAND.top, width: W, height: BAND.height, background: pal.stage, borderTop: `2px solid ${pal.faint}` }} />}
 
-      <Hook r={r} shot={shot} time={time} faceless={faceless} />
+      <Hook r={r} shot={shot} time={time} faceless={faceless} g={g.reel ? undefined : { ...g.hook, h: g.h }} />
 
       {capOn && ch && (() => {
         const size = ch.small ? cp.size * 0.6 : cp.size;

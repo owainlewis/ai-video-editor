@@ -29,7 +29,8 @@ type V<K extends ResolvedVisual["kind"]> = Extract<ResolvedVisual, { kind: K }> 
 // canvas's own (as they always were); on graphite everything comes from the dark tone.
 const useSurface = (tone?: "light" | "dark") => {
   const c = usePal(tone);
-  return { ...c, canvas: c.bg, line: tone === "dark" ? c.line : t.line, shadow: tone === "dark" ? c.shadow : t.shadow };
+  const own = tone === "dark" || !!useSoftTheme().brand;
+  return { ...c, canvas: c.bg, line: own ? c.line : t.line, shadow: own ? c.shadow : t.shadow };
 };
 
 // Text with *one accent* set in Signifier italic. `lift` sets the accent larger than the line around
@@ -258,19 +259,22 @@ const VideoVisual: React.FC<Props & { v: V<"video"> }> = ({ slug, shot, time, w,
 // Official logos on white tiles. Each one lands on its spoken word.
 const LogosVisual: React.FC<Props & { v: V<"logos"> }> = ({ slug, shot, time, w, h, v }) => {
   const c = useSurface(shot.tone);
+  const theme = useSoftTheme();
   const n = v.items.length;
   // Tiles grow with the panel so logos never float small in empty space.
-  const tile = n === 1 ? Math.min(460, h * 0.55) : n === 2 ? Math.min(400, h * 0.42, (w - 48) / 2) : n === 3 ? Math.min(290, (w - 96) / 3) : 210;
+  // Up to three sit on one row, sized with room to spare: a row filled to the exact pixel wrapped the
+  // third tile onto a second row and pushed the first out of the top of a 16:9 card (2026-11-27).
+  const tile = n === 1 ? Math.min(460, h * 0.55) : n === 2 ? Math.min(400, h * 0.42, (w - 48) / 2 - 8) : n === 3 ? Math.min(290, h * 0.4, (w - 96) / 3 - 8) : 210;
   return (
     <div style={{ width: w, height: h, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 46 }}>
-      <div style={{ display: "flex", gap: n > 3 ? 30 : 48, flexWrap: "wrap", justifyContent: "center", maxWidth: w }}>
+      <div style={{ display: "flex", gap: n > 3 ? 30 : 48, flexWrap: n > 3 ? "wrap" : "nowrap", justifyContent: "center", maxWidth: w }}>
         {v.items.map((it, i) => {
           const at = v.times?.[i] ?? shot.start + i * 0.12;
           const p = prog(time, at, 0.5);
           const settle = interpolate(time, [at, at + 0.5], [1.12, 1], { ...clamp, easing: ease });
           return (
             <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 22, opacity: p, translate: `0 ${(1 - p) * 40}px` }}>
-              <div style={{ width: tile, height: tile, borderRadius: tile * 0.22, background: t.card, boxShadow: c.shadow, border: `1px solid ${c.line}`, display: "flex", alignItems: "center", justifyContent: "center", scale: String(settle) }}>
+              <div style={{ width: tile, height: tile, borderRadius: tile * 0.22, background: theme.brand ? c.card : t.card, boxShadow: c.shadow, border: `1px solid ${c.line}`, display: "flex", alignItems: "center", justifyContent: "center", scale: String(settle) }}>
                 <Img src={src(slug, it.src)} style={{ width: tile * 0.58, height: tile * 0.58, objectFit: "contain" }} />
               </div>
               {it.name && <div style={{ fontFamily: t.sans, fontWeight: 700, fontSize: Math.max(40, tile * 0.15), letterSpacing: -1, color: c.ink }}>{it.name}</div>}
@@ -340,7 +344,11 @@ const TitleVisual: React.FC<Props & { v: V<"title"> }> = ({ shot, time, w, h, v 
   const len = v.text.replace(/\*/g, "").length;
   // "//" in the text is a line break the plan chose; the type is then sized to the longest line.
   const lines = v.text.replace(/\*/g, "").split("//").map((l) => l.trim().length);
-  const size = lines.length > 1 ? Math.min(132, Math.floor((w - 40) / (Math.max(1, ...lines) * 0.56))) : len > 40 ? 78 : len > 34 ? 92 : len > 20 ? 112 : 132;
+  const house = lines.length > 1 ? Math.min(132, Math.floor((w - 40) / (Math.max(1, ...lines) * 0.56))) : len > 40 ? 78 : len > 34 ? 92 : len > 20 ? 112 : 132;
+  // A client brand sets its titles a size down, as its chapter cards are: Inter runs wider than
+  // Helvetica, and at the house size a next-lesson line broke over three lines (Owain, 2026-11-28:
+  // "text overflows across lines").
+  const size = theme.brand ? Math.round(house * 0.72) : house;
   let k = 0;
   return (
     <div style={{ width: w, height: h, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 36 }}>
@@ -353,21 +361,27 @@ const TitleVisual: React.FC<Props & { v: V<"title"> }> = ({ shot, time, w, h, v 
           // Kinetic type is all Helvetica: no serif accent (Owain, 2026-10-25: "keep it all sans serif").
           // Its *marked* words get the highlighter instead, sweeping word by word after the line lands.
           // On black there is no highlighter: marked words take the Signifier italic accent instead.
-          const accent = word.startsWith("*") && (!v.words || theme.black);
-          const marked = !!v.words && !theme.black && markedAt(words, i);
+          // Every word of a *marked phrase* takes the accent, not only its first.
+          // A client brand marks its titles with the highlighter too, as its chapter cards do: a big
+          // word in the brand's violet looked cheap (Owain, 2026-11-28).
+          const lit = !!v.words || !!theme.brand;
+          const accent = (!lit || theme.black) && markedAt(words, i);
+          const marked = lit && !theme.black && markedAt(words, i);
           const m = marked ? markIndex(words, i) : { n: 0, of: 1 };
           const idx = k++;
           const at = v.words?.[i];
           const wordAt = at ?? shot.start + 0.06 * idx;
           // Each marked word is swept as it is said, so the beat lands even when the card cuts away
           // right after the line.
-          const sweep = marked && v.words ? prog(time, wordAt + 0.1, 0.3) : 0;
+          const sweep = marked ? prog(time, wordAt + (v.words ? 0.1 : 0.5), 0.3) : 0;
           // Synced: each word lands as it is said (kinetic type, after the product promos Owain sent).
           const p = at !== undefined ? prog(time, at, 0.3) : prog(time, wordAt, 0.4);
           const bare = word.replace(/\*/g, "");
           const stop = v.words && /[.!?]$/.test(bare);
           return (
-            <span key={i} style={{ position: "relative", display: "inline-block", overflowX: "visible", overflowY: "clip", paddingBottom: size * 0.12 }}>
+            // The italic accent is set 8% larger, so its descenders need more room under the clip; the
+            // negative margin keeps every word on one baseline.
+            <span key={i} style={{ position: "relative", display: "inline-block", overflowX: "visible", overflowY: "clip", paddingBottom: size * (accent ? 0.24 : 0.12), marginBottom: accent ? -size * 0.12 : 0 }}>
               {marked && (
                 <span
                   style={{
@@ -392,7 +406,8 @@ const TitleVisual: React.FC<Props & { v: V<"title"> }> = ({ shot, time, w, h, v 
                   filter: `blur(${(1 - p) * 12}px)`,
                   // The style's accent: Ivory sets the accent word in Signifier italic; a colour-only
                   // style keeps one face and recolours it.
-                  ...(accent && style.type.accent === "italic"
+                  // A client brand has no serif: its accent keeps the line's face and weight, in colour.
+                  ...(accent && style.type.accent === "italic" && !theme.brand
                     ? { fontFamily: t.serif, fontStyle: "italic" as const, fontWeight: 400, fontSize: size * 1.08, letterSpacing: -size * 0.01 }
                     : { fontFamily: t.display, fontWeight: style.type.display.weight, fontSize: size, letterSpacing: size * style.type.display.tracking }),
                   lineHeight: 1,
@@ -401,7 +416,8 @@ const TitleVisual: React.FC<Props & { v: V<"title"> }> = ({ shot, time, w, h, v 
               >
                 {stop ? bare.slice(0, -1) : bare}
                 {/* A synced line ends on a full stop in the accent colour. */}
-                {stop && <span style={{ color: c.accent, fontFamily: t.display, fontStyle: "normal", fontWeight: style.type.display.weight }}>{bare.slice(-1)}</span>}
+                {/* Its own span loses the font's kerning, so a "?" after "r" touched it: a hair of space. */}
+                {stop && <span style={{ color: c.accent, fontFamily: t.display, fontStyle: "normal", fontWeight: style.type.display.weight, marginLeft: size * 0.03 }}>{bare.slice(-1)}</span>}
               </span>
             </span>
           );
@@ -784,8 +800,9 @@ const ChapterGlow: React.FC<Props & { v: V<"chapter"> }> = ({ shot, time, w, h, 
 // a clean reel they take the shot's tone: the light palette, or on dark the video's own dark. On
 // YouTube that is Graphite or Black, never the reels' forest green (Owain: YouTube is "never dark green").
 const laidPalette = (tone: Tone | undefined, theme: SoftTheme): Palette => {
+  if (theme.brand && tone !== "dark") return { name: "light", ...theme.brand.kit };
   if (tone !== "dark") return PALETTES.light;
-  if (!theme.graphite) return PALETTES.forest;
+  if (!theme.graphite && !theme.brand) return PALETTES.forest;
   const c = pal("dark", theme);
   return { name: "forest", stage: c.bg, diagram: c.card, card: c.bg, text: c.ink, line: c.ink, accent: c.accent, dim: c.muted, faint: c.faint, node: { fill: c.card, sub: c.muted, accentFill: c.chip } };
 };

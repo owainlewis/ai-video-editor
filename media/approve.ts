@@ -11,6 +11,7 @@ import { isExportLocked } from "./lock.ts";
 import { NO_CTA } from "./nocta.ts";
 import { handCover } from "./project.ts";
 import { coverStill } from "./render.ts";
+import { folderSetting } from "./config.ts";
 import { envValue, expandHome, type Log, readJson, writeJson } from "./tools.ts";
 
 export { handCover };
@@ -20,8 +21,8 @@ export type { ApprovalRecord, ApprovalState };
 
 const home = expandHome;
 
-// Where approved reels go: STUDIO_APPROVED (environment or .env), else ~/Reels/Approved.
-export const approvedFolder = () => home(envValue("STUDIO_APPROVED") ?? "~/Reels/Approved");
+// Where approved reels go: STUDIO_APPROVED, else `approved` in studio.yaml, else ~/Reels/Approved.
+export const approvedFolder = () => folderSetting("STUDIO_APPROVED", "approved", "~/Reels/Approved");
 // The approved folder as the editor and the CLI show it: Google Drive's synced folder as
 // "Google Drive/...", the home folder as "~".
 export const folderLabel = (folder = approvedFolder()) => {
@@ -39,10 +40,10 @@ export type Options = {
   trash?: string;
   now?: Date;
   log?: Log;
-  // Draws the plain cover card into `file` when the reel has no cover.png; tests pass their own.
+  // Draws the plan's cover into `file` when the reel has no cover.png; tests pass their own.
   cover?: (projects: string, slug: string, file: string) => Promise<void>;
-  // Approve with the plain card when there is no cover.png. Off by default: a reel went out with its
-  // first frame as the cover (Owain, 2026-11-23: "didn't have a correct cover").
+  // Approve with a drawn card even when the plan has no `cover`. Off by default: a reel went out with
+  // its first frame as the cover (Owain, 2026-11-23: "didn't have a correct cover").
   plainCover?: boolean;
 };
 
@@ -121,18 +122,19 @@ export async function approve(projects: string, slug: string, opts: Options = {}
   const cover = join(into, "image.jpg");
 
   // The cover is made in the project first, then each file is copied in under a hidden name and
-  // renamed, so the folder never shows half a file. A cover Owain made (Higgsfield, 2026-11-13: "Use
-  // Higgsfield") and dropped in as projects/<slug>/cover.png or .jpg wins; else the plain card is drawn.
+  // renamed, so the folder never shows half a file. A cover Owain made and dropped in as
+  // projects/<slug>/cover.png or .jpg wins; else the plan's designed cover is drawn (2026-11-26).
   const drawn = join(dir, "build/cover.jpg");
   mkdirSync(join(dir, "build"), { recursive: true });
   rmSync(drawn, { force: true });
   const made = handCover(dir);
-  if (!made && !opts.plainCover) throw fail(`cannot approve ${slug}: no cover yet. Run \`cover ${slug} --prompt\`, make it in Higgsfield and save it as projects/${slug}/cover.png`);
+  const planned = !!readJson<{ cover?: unknown }>(join(dir, "edit.json")).cover;
+  if (!made && !planned && !opts.plainCover) throw fail(`cannot approve ${slug}: no cover yet. Add "cover": { "title": "...", "logos": [...] } to the plan, or save one as projects/${slug}/cover.png`);
   if (made) {
     opts.log?.(`Using the cover ${basename(made)}`);
     uploadCover(made, drawn, opts.log);
   } else {
-    opts.log?.("Drawing the plain cover card (no cover.png)");
+    opts.log?.("Drawing the cover (no cover.png)");
     await (opts.cover ?? ((p, s, f) => coverStill(p, s, f, opts.log)))(projects, slug, drawn);
   }
   if (!existsSync(drawn)) throw fail("the cover was not drawn", 500);

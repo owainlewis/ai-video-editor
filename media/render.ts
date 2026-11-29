@@ -25,12 +25,14 @@ const ensureResolved = (projects: string, slug: string, flat?: FlatCut) => {
 };
 
 // One still per moment, for checking a change without a render. Writes checks/stills/<t>.jpg.
-export function stills(projects: string, slug: string, times: number[], log?: Log): string[] {
+// `feed` draws a reel in its 4:5 feed version (the "Feed" composition) to checks/stills-feed/ instead.
+export function stills(projects: string, slug: string, times: number[], log?: Log, opts: { feed?: boolean } = {}): string[] {
   const resolved = ensureResolved(projects, slug);
-  const out = join(projects, slug, "checks/stills");
+  const feed = !!opts.feed && resolved.canvas !== "youtube";
+  const out = join(projects, slug, feed ? "checks/stills-feed" : "checks/stills");
   mkdirSync(out, { recursive: true });
   for (const f of readdirSync(out)) rmSync(join(out, f));
-  const comp = compositionFor(resolved.canvas).id;
+  const comp = feed ? "Feed" : compositionFor(resolved.canvas).id;
   return times.map((t) => {
     const file = join(out, `${t.toFixed(2)}.jpg`);
     run("npx", ["remotion", "still", "effects/index.ts", comp, file, `--props=${join(projects, slug, "build/edit.resolved.json")}`,
@@ -67,10 +69,12 @@ export async function noteFrame(projects: string, slug: string, t: number, marks
 // The plain cover card as an image (a .jpg), drawn from the plan's `cover`: the stand-in when a reel
 // has no cover.png from Higgsfield. It is not part of the reel. Async, so the server stays
 // responsive while Remotion bundles and draws it.
-export function coverStill(projects: string, slug: string, file: string, log?: Log): Promise<void> {
+// `layout` draws it in that layout whatever the plan says (`cover <slug>` draws both to choose from).
+export function coverStill(projects: string, slug: string, file: string, log?: Log, layout?: "portrait" | "photo"): Promise<void> {
   const resolved = ensureResolved(projects, slug);
-  const props = join(projects, slug, "build/cover.props.json");
-  writeJson(props, { ...resolved, asCover: true });
+  const props = join(projects, slug, `build/cover${layout ? `-${layout}` : ""}.props.json`);
+  const cover = resolved.cover && layout ? { ...resolved.cover, layout } : resolved.cover;
+  writeJson(props, { ...resolved, cover, asCover: true });
   const argv = ["remotion", "still", "effects/index.ts", compositionFor(resolved.canvas).id, file, `--props=${props}`,
     "--frame=0", "--scale=1", "--image-format=jpeg", "--jpeg-quality=95", "--log=error"];
   log?.(`$ npx ${argv.join(" ")}`.slice(0, 200));

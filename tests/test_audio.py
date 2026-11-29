@@ -241,6 +241,17 @@ class TestLibraryEdgeCases(unittest.TestCase):
                 picked = lib.pick("pop", 0)
             self.assertEqual(picked.shape, (0, 2))
 
+    def test_opening_only_fades_to_silence_by_its_end(self) -> None:
+        from audio.mix import SR, opening_only
+
+        bed = np.ones((SR * 10, 2), dtype=np.float32)
+        out = opening_only(bed, 6.0, 2.0)
+        self.assertEqual(out[SR * 3, 0], 1.0)  # full level before the fade
+        self.assertTrue(0.5 < out[int(SR * 5), 0] < 0.8)  # halfway down, equal power
+        self.assertTrue(np.all(out[SR * 6 :] == 0))  # silent from the end words on
+        self.assertEqual(bed[SR * 8, 0], 1.0)  # the input is left alone
+        self.assertTrue(np.all(opening_only(bed, 20.0, 2.0)[SR * 9 :] < 1.0))  # an end past the bed fades its tail
+
     def test_music_bed_edge_lengths_start_and_crossfade_zero(self) -> None:
         t = np.arange(dsp.SR, dtype=np.float32) / dsp.SR  # 1.0s track
         tone = np.stack([np.sin(2 * np.pi * 220 * t) * 0.2] * 2, axis=1).astype(np.float32)

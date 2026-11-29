@@ -19,7 +19,9 @@ export const underHook = (r: Resolved, s: ResolvedShot) => !!r.hook && s.start <
 // The part of the head the hook keeps off: the brow down to the chin.
 const BROW = 0.3;
 
-export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; faceless: boolean }> = ({ r, shot, time, faceless }) => {
+// `g` is the hook's geometry in a frame other than the reel's (the 4:5 feed version).
+export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; faceless: boolean; g?: { top: number; size: number; band: number; h: number } }> = ({ r, shot, time, faceless, g }) => {
+  const top = g?.top ?? HOOK.top, band = g?.band ?? HOOK_BAND, max = g?.size ?? HOOK.size;
   if (!r.hook || time >= r.hook.until) return null;
   const footage = shot.layout === "full" || shot.layout === "over" || shot.layout === "cutaway";
   const paper = shot.layout === "card" && shot.bg === "paper";
@@ -29,14 +31,14 @@ export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; fac
   const pal = PALETTES[r.palette ?? "light"];
   const dark = footage || (shot.layout === "card" && !paper) || pal.name === "forest";
   const [color, accent] = dark ? [HOOK_TONE.dark.words, HOOK_TONE.dark.phrase] : [HOOK_TONE.light.words, HOOK_TONE.light.phrase];
-  const head = shot.layout === "full" && !shot.picture && !faceless ? faceRect({ ...r, split: "half" }, shot, time) : undefined;
+  const head = shot.layout === "full" && !shot.picture && !faceless ? faceRect({ ...r, split: "half" }, shot, time, g?.h) : undefined;
   const face = head && { left: head.left, top: head.top + head.height * BROW, width: head.width, height: head.height * (1 - BROW) };
-  const room = face ? face.top - 24 - HOOK.top : Infinity;
-  const size = Math.max(56, Math.min(HOOK.size, room / (HOOK.lines * HOOK.lineHeight)));
+  const room = face ? face.top - 24 - top : Infinity;
+  const size = Math.max(Math.min(56, max), Math.min(max, room / (HOOK.lines * HOOK.lineHeight)));
   return (
     <>
-      {shot.layout === "split" && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: HOOK_BAND, background: pal.stage }} />}
-      {footage && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: HOOK_BAND + 260, background: "linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.38) 55%, rgba(0,0,0,0))" }} />}
+      {shot.layout === "split" && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: band, background: pal.stage }} />}
+      {footage && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: band + 260, background: "linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.38) 55%, rgba(0,0,0,0))" }} />}
       {face && <div data-qc="face" style={{ position: "absolute", ...face }} />}
       <div
         data-qc="hook"
@@ -44,7 +46,7 @@ export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; fac
           position: "absolute",
           left: (W - HOOK.width) / 2,
           width: HOOK.width,
-          top: HOOK.top,
+          top,
           ...display(size),
           lineHeight: HOOK.lineHeight,
           textTransform: "none",

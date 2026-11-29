@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -58,6 +58,20 @@ describe("a project's bin and cut", () => {
     // "one two" was cut out, so its shot is left out; the rest follow their words.
     expect(resolved!.shots.map((s) => [s.anchor, +s.start.toFixed(2)])).toEqual([["five six", 0], ["beta gamma", 2.8]]);
     expect(resolved!.cut!.map((c) => [c.video, c.start, c.in])).toEqual([["p/build/preview.mp4", 0, 1.55], ["p/clips/b/build/preview.mp4", 2.45, 0]]);
+    rmSync(projects, { recursive: true });
+  });
+
+  it("removes a stretch through a graphic's still tail, never through its build", () => {
+    const { projects, dir } = project();
+    const plan = JSON.parse(readFileSync(join(dir, "edit.json"), "utf8"));
+    const errors = (remove: [number, number][]) => {
+      write(join(dir, "edit.json"), { ...plan, remove });
+      return resolveProject(projects, "p").issues.filter((i) => i.level === "error" && i.message.startsWith("removing")).length;
+    };
+    // The title starts on "five" (1.6 s) and holds to the end. "nine ten" is its tail.
+    expect(errors([[3.15, 4]])).toBe(0);
+    // "seven eight" has "nine ten" after it under the same graphic.
+    expect(errors([[2.35, 3.15]])).toBe(1);
     rmSync(projects, { recursive: true });
   });
 

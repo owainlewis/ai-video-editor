@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Edit, type Resolved, type Word } from "../engine/schema.ts";
-import { type Issue, type ScreenZoom, zoomClashes, chunkWords, cleanSfx, lintClean, lintLeave, lintOnCamera, lintWide, resolveHook, resolveShots, sfxEvents, shotLabel } from "../engine/resolve.ts";
+import { type Issue, type ScreenZoom, findAnchor, zoomClashes, chunkWords, cleanSfx, lintClean, lintLeave, lintOnCamera, lintWide, resolveHook, resolveShots, sfxEvents, shotLabel } from "../engine/resolve.ts";
 import { qcPlan, saidTwice } from "../engine/qc.ts";
 import { frameRect, rectOf } from "../effects/camera.ts";
 import { type Page, placePhrases } from "../engine/page.ts";
@@ -17,6 +17,7 @@ import { clippedWords, joins, loudJoins, mapTimes, placed } from "../engine/cut.
 import { resolveParts } from "../engine/parts.ts";
 import { resolveCta } from "../engine/cta.ts";
 import { MAIN } from "../engine/schema.ts";
+import { configProblem, coverCard } from "./config.ts";
 import { ffmpeg, FPS, imageSize, isSafeName, mediaProbe, readJson, ROOT, safePath, writeJson } from "./tools.ts";
 
 // Where the placeholder speaker's face sits in its 1080x1920 frame (see effects/Speaker.tsx).
@@ -84,33 +85,59 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   // The cover is its own image, made in Higgsfield and uploaded apart from the video (2026-11-13).
   // The Instagram caption, posted with the reel; approval copies it beside the video.
   if (clean && !existsSync(join(dir, "caption.txt"))) issues.push({ level: "warn", message: `no caption: write projects/${slug}/caption.txt, the Instagram text posted with the reel` });
-  if (clean && plan.cover && !handCover(dir)) issues.push({ level: "warn", message: `no cover image yet: run \`cover ${slug} --prompt\`, make it in Higgsfield and save it as projects/${slug}/cover.png; until then approval uses the plain card` });
-  // The cover's card comes in from the library at the size it is drawn (1080 x 1680, the grid's band to the
-  // frame's foot, top aligned), so the renderer can serve it, it loads at once and it is never scaled up; a
-  // full-size photo is several megabytes.
+  // The cover is drawn in code (effects/clean/cover.tsx); a cover.png in the project wins over it.
+  // The card comes in from the library at the frame's size (1080 x 1920), and the photo at most 2160
+  // tall, so the renderer can serve them, they load at once and are never scaled up; a full-size
+  // photo is several megabytes.
   let cover: Resolved["cover"];
-  if (clean && plan.cover) {
-    const coverImage = plan.cover.image;
+  const problem = configProblem();
+  if (problem) issues.push({ level: "error", message: problem });
+  if (clean && plan.cover && !coverCard(plan.cover.image)) {
+    issues.push({ level: "error", message: `no cover card: set "cover" in studio.yaml to a blank portrait card of yourself in library/covers (9:16, room above the shoulders for the title), or take "cover" out of the plan until you have one` });
+  } else if (clean && plan.cover) {
+    const coverImage = coverCard(plan.cover.image)!;
     const coversDir = join(LIBRARY, "covers");
     const from = isSafeName(coverImage)
       ? ["png", "jpg"].map((x) => safePath(coversDir, `${coverImage}.${x}`)).find((f): f is string => !!f && existsSync(f))
       : undefined;
     if (!isSafeName(coverImage)) issues.push({ level: "error", message: `invalid cover image "${coverImage}"` });
-    else if (!from) issues.push({ level: "error", message: `no cover card library/covers/${coverImage}.png; drop Owain's blank card there` });
+    else if (!from) issues.push({ level: "error", message: `no cover card library/covers/${coverImage}.png; put a blank portrait card of yourself there (9:16, room above the shoulders for the title), or take \"cover\" out until you have one` });
     else {
-      const rel = `assets/cover-${coverImage}.jpg`;
+      const rel = `assets/cover-${coverImage}-1080.jpg`;
       const dest = safePath(dir, rel);
       if (!dest) issues.push({ level: "error", message: `invalid cover image "${coverImage}"` });
       else {
         if (!existsSync(dest) || statSync(dest).mtimeMs < statSync(from).mtimeMs)
-          mkdirSync(join(dir, "assets"), { recursive: true }), ffmpeg(["-i", from, "-vf", "scale=1080:1680:force_original_aspect_ratio=increase,crop=1080:1680:(iw-1080)/2:0", "-q:v", "2", dest]);
+          mkdirSync(join(dir, "assets"), { recursive: true }), ffmpeg(["-i", from, "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:(iw-1080)/2:0", "-q:v", "2", dest]);
+        // The photo layout's picture: the plan's own, else the library's (library/covers/photo.jpg), so
+        // every reel can be drawn in both layouts for Owain to choose (2026-11-26).
+        let photo: string | undefined;
+        const fallback = join(coversDir, "photo.jpg");
+        if (plan.cover.photo || existsSync(fallback)) {
+          const src = plan.cover.photo ? safePath(dir, plan.cover.photo) : fallback;
+          if (!src || !existsSync(src)) issues.push({ level: "error", message: `the cover's photo ${plan.cover.photo} is not in the project` });
+          else {
+            const small = "assets/cover-photo-sized.jpg";
+            const out = join(dir, small);
+            if (src !== out && (!existsSync(out) || statSync(out).mtimeMs < statSync(src).mtimeMs)) ffmpeg(["-i", src, "-vf", "scale=-2:'min(2160,ih)'", "-q:v", "2", out]);
+            photo = `${slug}/${small}`;
+          }
+        }
         const logos = plan.cover.logos.flatMap((l) => {
           const name = typeof l === "string" ? l : l.logo;
           const src = useLogo(name);
           if (!src) issues.push({ level: "error", message: `the cover's logo "${name}" is not in library/logos` });
-          return src ? [{ src, name: typeof l === "string" ? undefined : l.name }] : [];
+          return src ? [{ src, name: typeof l === "string" ? undefined : l.name, ...(LIGHT_MARKS.has(name) ? { dark: true } : {}) }] : [];
         });
-        cover = { title: plan.cover.title, image: `${slug}/${rel}`, ...(logos.length ? { logos } : {}) };
+        cover = {
+          title: plan.cover.title,
+          layout: plan.cover.layout,
+          image: `${slug}/${rel}`,
+          ...(photo ? { photo } : {}),
+          ...(plan.cover.mono ? { mono: true } : {}),
+          ...(plan.cover.kicker ? { kicker: plan.cover.kicker } : {}),
+          ...(logos.length ? { logos } : {}),
+        };
       }
     }
   }
@@ -118,12 +145,22 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   if (onCamera) issues.push(...lintOnCamera(shots, onCamera));
   else if (youtube && !meta.script && shots.some((s) => s.visual)) issues.push({ level: "warn", message: "no camera scan, so graphics cannot be checked against where you are on camera; run frames, then scan" });
   if (youtube) issues.push(...lintLeave(shots, plan.leave));
-  // A removed stretch must start and end between words, and must not cut through a graphic.
+  // A removed stretch must start and end between words, and must not cut through a graphic. It may
+  // run through a graphic's tail, after the last word said under it: every reveal lands on a word,
+  // so by then the graphic holds still and the join cannot be seen. Not a camera that travels: it
+  // keeps moving to the shot's end. (A stray "So" under a lesson's last card, 2026-11-28.)
+  // Whisper's word times run into the pauses around them, so an edge the voice is silent at is
+  // between words whatever the transcript says.
+  const levels = plan.remove.length ? clipLevels(dir, MAIN) : null;
+  const silent = (t: number) => !!levels && (levels.db[Math.round(t * levels.rate)] ?? 0) < levels.quiet;
   for (const [a, b] of plan.remove) {
-    const cut = words.find((w) => (w.start < a && w.end > a + 0.02) || (w.start < b - 0.02 && w.end > b));
+    const cut = words.find((w) => (w.start < a && w.end > a + 0.02 && !silent(a)) || (w.start < b - 0.02 && w.end > b && !silent(b)));
     if (cut) issues.push({ level: "error", message: `removing ${a}-${b}s cuts through the word "${cut.text}" (${cut.start.toFixed(2)}-${cut.end.toFixed(2)}s)` });
     shots.forEach((s, i) => {
-      if (s.layout !== "full" && s.start < b && s.end > a) issues.push({ level: "error", message: `removing ${a}-${b}s cuts through ${shotLabel(s, i)}` });
+      if (s.layout === "full" || s.start >= b || s.end <= a) return;
+      const kept = words.filter((w) => w.start >= s.start && w.start < s.end && (w.end <= a || w.start >= b));
+      const still = s.start < a && !kept.some((w) => w.start >= b) && (s.visual as { camera?: string } | undefined)?.camera !== "travel";
+      if (!still) issues.push({ level: "error", message: `removing ${a}-${b}s cuts through ${shotLabel(s, i)}` });
     });
   }
   if (youtube && meta.size && meta.size[0] < meta.size[1]) issues.push({ level: "error", message: "youtube canvas needs landscape footage" });
@@ -260,7 +297,7 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
     if (plan.music.track) {
       const track = safePath(join(LIBRARY, "music"), plan.music.track);
       if (!track) issues.push({ level: "error", message: `invalid music track ${plan.music.track}` });
-      else if (!existsSync(track)) issues.push({ level: "warn", message: `no music found at library/music/${plan.music.track}; the video will have no bed` });
+      else if (!existsSync(track)) issues.push({ level: "warn", message: `no music found at library/music/${plan.music.track}; the mix and export fail until it is there; add it, or take "track" out to use any track in library/music` });
     } else {
       const any = existsSync(join(LIBRARY, "music")) && readdirSync(join(LIBRARY, "music"), { recursive: true }).some((f) => /\.(mp3|wav|m4a|flac|aiff?)$/i.test(String(f)));
       if (!any) issues.push({ level: "warn", message: "no music found in library/music; the video will have no bed" });
@@ -290,6 +327,7 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
     captions: plan.captions ?? !youtube,
     theme: plan.theme,
     palette: plan.palette,
+    brand: plan.brand,
     preview: explicit
       ? {}
       : {
@@ -334,9 +372,19 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   // and must not swap the flattened cut out from under a running export.
   const name = exportCut ? "export" : "resolved";
   writeJson(join(dir, `build/edit.${name}.json`), resolved);
-  writeJson(join(dir, exportCut ? "build/audio.export.json" : "build/audio.json"), { duration: meta.duration, canvas: plan.canvas, music: plan.music, voiceGain: plan.voiceGain, mixed: plan.mixed, sfx: resolved.sfx, ...(exportCut ? { voice: exportCut.voice } : {}) });
+  // Music under the opening only: the time its `until` words start, for the mix to fade out by.
+  let music = plan.music;
+  if (music && music.until) {
+    const i = findAnchor(words, music.until, 0, new Set(), explicit);
+    if (i < 0) issues.push({ level: "error", message: `music: "${music.until}" is not said, so the music has nowhere to stop` });
+    else music = { ...music, end: words[i].start } as typeof music;
+  }
+  writeJson(join(dir, exportCut ? "build/audio.export.json" : "build/audio.json"), { duration: meta.duration, canvas: plan.canvas, music, voiceGain: plan.voiceGain, mixed: plan.mixed, sfx: resolved.sfx, ...(exportCut ? { voice: exportCut.voice } : {}) });
   return { resolved, issues };
 }
+
+// The library's logos drawn in white, which go on a dark tile on the cover (effects/clean/cover.tsx).
+const LIGHT_MARKS = new Set(["grok", "gradient-bot"]);
 
 // The reel's cover image, made in Higgsfield and saved in the project, if there is one.
 export const handCover = (dir: string): string | undefined =>

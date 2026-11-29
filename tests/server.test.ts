@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Actions } from "../engine/api.ts";
 import { safeAuphonicFilename } from "../media/auphonic.ts";
-import { cleanWords, liveStatus, starterPlan } from "../media/ingest.ts";
+import { cleanWords, liveStatus, reelMusic, starterPlan } from "../media/ingest.ts";
 import { resolveProject, useLogo } from "../media/project.ts";
 import { Edit } from "../engine/schema.ts";
 import { ask, promptFor } from "../server/agent.ts";
@@ -167,11 +167,18 @@ describe("import", () => {
     const raw = [{ text: "from", start: 0, end: 0.3 }, { text: "2", start: 0.3, end: 0.5 }, { text: ",500", start: 0.5, end: 0.8 }, { text: "ship.", start: 0.9, end: 1.2 }, { text: "Ship.", start: 1.4, end: 1.41 }];
     expect(cleanWords(raw, 1.3).map((w) => w.text)).toEqual(["from", "2,500", "ship."]);
   });
+  const B2B = { track: "reels/ES_B2B - Rocket Jr.mp3", mood: "focus" as const, start: 60, under: 11 };
   it("starts landscape footage as a YouTube video and portrait as a reel", () => {
     expect(Edit.parse(starterPlan("demo", words, [3840, 2160]))).toMatchObject({ canvas: "youtube" });
     expect(Edit.parse(starterPlan("demo", words, [1080, 1920]))).toMatchObject({ canvas: "reel" });
-    // A new reel gets the B2B bed; YouTube comes without music.
-    expect(Edit.parse(starterPlan("demo", words, [1080, 1920])).music).toMatchObject({ track: "reels/ES_B2B - Rocket Jr.mp3", start: 60, under: 11 });
+    // A new reel gets the B2B bed when the library has it; YouTube comes without music.
+    expect(Edit.parse(starterPlan("demo", words, [1080, 1920], {}, reelMusic(B2B, () => true))).music).toMatchObject({ track: "reels/ES_B2B - Rocket Jr.mp3", start: 60, under: 11 });
+    // A fresh clone has no B2B: the plan names only the mood, so the mix uses what the library holds.
+    const fresh = Edit.parse(starterPlan("demo", words, [1080, 1920], {}, reelMusic(B2B, () => false))).music;
+    expect(fresh).toMatchObject({ mood: "focus", under: 11 });
+    expect(fresh && fresh.track).toBeFalsy();
+    // No music setting at all: the mood alone, 11 LU under.
+    expect(reelMusic(null)).toEqual({ mood: "focus", under: 11 });
     expect(Edit.parse(starterPlan("demo", words, [3840, 2160])).music).toBe(false);
   });
   it("starts a valid plan anchored on the opening words", () => {

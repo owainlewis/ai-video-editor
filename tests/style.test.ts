@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ACCENT, funnelLayout, odometerColumns, pal } from "../effects/soft.tsx";
+import { ACCENT, DEFAULT_SOFT_THEME, funnelLayout, odometerColumns, pal } from "../effects/soft.tsx";
+import { markColor } from "../effects/motion.tsx";
+import { BRANDS } from "../styles/brands.ts";
 
 // Owain, 2026-10-21: "I wasn't keen on the blue gradient on soft tech as it looked quite cheap."
 describe("soft tech look", () => {
@@ -12,6 +14,20 @@ describe("soft tech look", () => {
     expect(pal("light").accent).toBe(ACCENT);
     expect(pal("light").accent).toBe("#213B34");
     expect(pal("dark").accent).toBe("#B7CDBF");
+  });
+});
+
+// Owain, 2026-11-28: a client's brand sits beside the house look, never in place of it.
+describe("client brands", () => {
+  const brand = { ...DEFAULT_SOFT_THEME, graphite: true, brand: BRANDS.emaccelerator };
+  it("takes both tones from the brand only when a plan opts in", () => {
+    expect(pal("light", brand).accent).toBe("#8604E1");
+    expect(pal("dark", brand).bg).toBe("#35174D");
+    expect(pal("light").accent).toBe("#213B34");
+  });
+  it("tints the highlighter with a violet accent, and keeps sage for the house greens", () => {
+    expect(markColor("#8604E1")).toBe("rgba(134,4,225,0.2)");
+    expect(markColor("#213B34")).toBe("rgba(183,205,191,0.6)");
   });
 });
 

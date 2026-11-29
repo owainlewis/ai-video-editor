@@ -5,6 +5,8 @@ import type { Issue } from "../engine/resolve";
 import type { Strip } from "./film";
 import type { Item, Review } from "../engine/review";
 import type { CutPlan, Resolved, Word } from "../engine/schema";
+import type { CardReview, Verdict } from "../media/cardreview";
+export type { CardReview, Verdict };
 
 export type { ApprovalState, Issue };
 // Claude's last message on a note carries `run`: its time and what it changed (engine/changes.ts).
@@ -134,6 +136,10 @@ export const api = {
   // Take a card out of the library, or add it back (media/cardlibrary.ts).
   setInLibrary: (id: string, inLibrary: boolean) =>
     fetch("/api/cards", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, inLibrary }) }).then((r) => json<{ cards: string[]; removed: string[] }>(r)),
+  // The library review (media/cardreview.ts): Owain's marks and Claude's take on each card.
+  cardReview: () => fetch("/api/card-review").then((r) => json<CardReview>(r)),
+  mark: (id: string, change: { verdict?: Verdict | null; note?: string }) =>
+    fetch("/api/card-review", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...change }) }).then((r) => json<CardReview>(r)),
   gallery: () => fetch("/api/gallery").then((r) => json<{ slug: string; resolved: Resolved }[]>(r)),
   history: (slug: string) => fetch(`/api/projects/${slug}/history`).then((r) => json<HistoryEntry[]>(r)),
   project: (slug: string, have?: string) => fetch(`/api/projects/${slug}${have ? `?have=${have}` : ""}`).then((r) => json<Project>(r)),

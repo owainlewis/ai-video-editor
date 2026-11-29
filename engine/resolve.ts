@@ -483,7 +483,16 @@ const BOLD: Record<string, number> = Object.fromEntries(
   ["278 .,:;!il'|ijft ", "333 frt-()[]", "389 r", "500 z", "556 acesvxyk0123456789J", "611 bdghnopquFLTZ?", "667 ESPVXY", "722 ABCDHKNRU", "778 GOQw", "833 M", "889 m", "944 W"]
     .flatMap((row) => { const [n, cs] = [Number(row.slice(0, 3)), row.slice(4)]; return [...cs].map((c) => [c, n]); }),
 );
-const ems = (s: string) => [...s].reduce((w, c) => w + (BOLD[c] ?? 600) / 1000 - 0.0625, 0);
+const ems = (s: string) => [...s].reduce((w, c) => w + (BOLD[c] ?? (/[“”‘’"]/.test(c) ? 500 : 600)) / 1000 - 0.0625, 0);
+
+// A card beat's type size in a 1920-tall frame: its nominal size, shrunk only as far as it must be to
+// fit one line in the frame's width less 60 px a side. Upper case where `cased` keeps it, so it is
+// measured as set. (Owain, 2026-11-27: "Comment AGENT" set small looked smaller than the card before.)
+export const BEAT_SIZE = { huge: 250, mid: 150, small: 76 } as const;
+export const beatSize = (b: { text: string; size?: keyof typeof BEAT_SIZE; cased?: boolean }) => {
+  const text = b.cased ? b.text : b.text.toLowerCase();
+  return Math.min(BEAT_SIZE[b.size ?? "huge"], Math.floor(960 / Math.max(0.1, ems(text) * 1.04)));
+};
 // Lines the hook wraps to at `size` in `width`, filled greedily as a browser does.
 export const hookLines = (text: string, size = HOOK.size, width = HOOK.width) => {
   const words = text.replace(/\*/g, "").split(/\s+/).filter(Boolean);
@@ -518,7 +527,23 @@ export const resolveHook = (hook: EditPlan["hook"], words: Word[], shots: Resolv
 };
 
 // The cover's title: two lines of big type in the 3:4 band Instagram's grid shows (effects/clean/cover.tsx).
-export const COVER = { size: 96, width: 1000, words: 7, lines: 2 };
+// The designed cover's title, per layout (effects/clean/cover.tsx): its size and measure in frame
+// pixels, and how many lines it may take. Lowercase Helvetica Bold (Owain, 2026-11-26).
+export const COVER = {
+  words: 7,
+  // The column stops short of his head (effects/clean/cover.tsx: the card at x 330, his ear at 586).
+  portrait: { size: 108, width: 480, lines: 4 },
+  photo: { size: 136, width: 892, lines: 3 },
+} as const;
+export type CoverLayout = "portrait" | "photo";
+
+// The cover title's size: the layout's size, stepped down until the title fits its lines (a long
+// title on the portrait's narrow column), never under three quarters of it.
+export const coverSize = (title: string, layout: CoverLayout): number => {
+  const { size, width, lines } = COVER[layout];
+  for (let s = size; s >= size * 0.75; s -= 4) if (hookLines(title.toLowerCase(), s, width) <= lines) return s;
+  return Math.ceil(size * 0.75);
+};
 
 // Instagram's profile grid shows the middle 3:4 of a 9:16 cover and draws the reel icon in the tile's
 // top-right corner, over its top 8% or so. The cover's title starts at least this far down the 3:4
@@ -526,13 +551,15 @@ export const COVER = { size: 96, width: 1000, words: 7, lines: 2 };
 // started 3% down and its first line ran under it).
 export const GRID = { titleTop: 0.12 };
 
-export const lintCover = (cover: { title: string } | undefined): Issue[] => {
-  if (!cover) return [{ level: "warn", message: `no cover: every reel has a cover image, uploaded apart from the video (Owain, 2026-11-13). Add "cover": { "title": "..." }, the title in Owain's words, then make the image with \`cover <slug> --prompt\`` }];
+export const lintCover = (cover: { title: string; layout?: CoverLayout; photo?: string } | undefined): Issue[] => {
+  if (!cover) return [{ level: "warn", message: `no cover: every reel has a cover image, uploaded apart from the video (Owain, 2026-11-13). Add "cover": { "title": "...", "logos": [...] }, the title in Owain's words; \`cover <slug>\` draws it` }];
   const issues: Issue[] = [];
+  const layout = cover.layout ?? "portrait";
   const n = cover.title.split(/\s+/).filter(Boolean).length;
   if (n > COVER.words) issues.push({ level: "warn", message: `cover title "${cover.title}" is ${n} words; keep it to ${COVER.words}` });
-  const lines = hookLines(cover.title, COVER.size, COVER.width);
-  if (lines > COVER.lines) issues.push({ level: "warn", message: `cover title "${cover.title}" wraps to about ${lines} lines; keep it to ${COVER.lines}` });
+  const { width, lines: most } = COVER[layout];
+  const lines = hookLines(cover.title.toLowerCase(), coverSize(cover.title, layout), width);
+  if (lines > most) issues.push({ level: "warn", message: `cover title "${cover.title}" wraps to about ${lines} lines; keep it to ${most}` });
   return issues;
 };
 
@@ -692,6 +719,15 @@ export const lintClean = (shots: ResolvedShot[], duration: number, faceless: boo
       const hold = Math.max(...beats.slice(1).map((t, n) => t - beats[n]));
       if (hold > 2) issues.push({ level: "warn", message: `${label}: the diagram holds still for ${hold.toFixed(1)}s; land a part or cut away within 2 s` });
     }
+    // The last card (the call to action) reads at the size of the cards before it, not as a footnote.
+    if (s.layout === "card" && v?.kind === "beats" && !shots.slice(i + 1).some((o) => o.layout === "card")) {
+      const before = shots.slice(0, i).flatMap((o) => (o.layout === "card" && o.visual?.kind === "beats" ? o.visual.items.map(beatSize) : []));
+      const big = Math.max(0, ...before);
+      for (const b of v.items) {
+        const now = beatSize(b), could = beatSize({ ...b, size: "mid" });
+        if (big && now < big * 0.7 && could > now * 1.2) issues.push({ level: "warn", message: `${label}: "${b.text}" sets at ${now}px, smaller than the cards before it (${big}px); use "size": "mid" (it fits at ${could}px)` });
+      }
+    }
     if (s.hit) {
       if (s.hit.text.length > 12) issues.push({ level: "warn", message: `${label}: hit "${s.hit.text}" is long; a hit is one to three short words (12 letters at most)` });
       // A hit wraps at spaces, so one long word runs off the frame: "SLOW DOWN" (9) already fills 85% of it.
@@ -703,8 +739,8 @@ export const lintClean = (shots: ResolvedShot[], duration: number, faceless: boo
     if (s.title && s.layout !== "diagram") issues.push({ level: "warn", message: `${label}: a title names a full-screen diagram; put it on a diagram shot` });
     if (s.inside && s.layout !== "diagram") issues.push({ level: "warn", message: `${label}: inside puts the caption in a diagram; it only applies to diagram shots` });
     if (v?.kind === "beats") {
-      const max = { huge: 7, mid: 10, small: 16 };
-      for (const b of v.items) if (b.text.length > max[b.size]) issues.push({ level: "warn", message: `${label}: beat "${b.text}" is long for ${b.size}; keep it under ${max[b.size]} letters` });
+      // A beat shrinks to fit the frame (beatSize); it is too long once it has to drop below 70% of its size.
+      for (const b of v.items) if (beatSize(b) < BEAT_SIZE[b.size] * 0.7) issues.push({ level: "warn", message: `${label}: beat "${b.text}" is long for ${b.size} (it shrinks to ${beatSize(b)}px of ${BEAT_SIZE[b.size]}); shorten it` });
     }
     if (s.layout === "diagram" && shots[i + 1]?.layout === "diagram" && !shots[i + 1].keep) issues.push({ level: "warn", message: `${label}: two diagrams back to back; cut to a split or the picture between them` });
   });

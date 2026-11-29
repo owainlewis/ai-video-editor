@@ -132,7 +132,7 @@ describe("coverkit empty logos and ffmpeg error paths", () => {
       throw new Error("should not open Chrome when logos is empty");
     });
 
-    const out = await coverKit(projectDir, { title: "No Logos Here", image: cardName, logos: [] });
+    const out = await coverKit(projectDir, { title: "No Logos Here", image: cardName, logos: [], layout: "portrait", mono: false });
     expect(openBrowserMock).not.toHaveBeenCalled();
     expect(existsSync(join(out, "portrait.png"))).toBe(true);
     expect(readFileSync(join(out, "prompt.txt"), "utf8")).toContain("No Logos Here");

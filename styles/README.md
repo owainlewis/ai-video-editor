@@ -18,6 +18,7 @@ styles/
     DESIGN.md      the spec, card picking table, what not to do
     samples.ts     inline, clearly labelled stand-ins for captures, logos and thumbnails
   ivory/           style 02, the house style
+  brands.ts        client brands over the house look (YouTube, opt in with `"brand"`): colours and type only
     tokens.ts      palette, type, spacing, motion, look switches (StyleTokens)
     DESIGN.md      the spec
 ```

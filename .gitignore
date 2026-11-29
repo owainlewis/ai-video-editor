@@ -3,10 +3,21 @@ projects/*
 !projects/.gitkeep
 library/*
 !library/README.md
+# The official logos ship with the repo; Owain's own marks stay local.
+!library/logos/
+library/logos/egm-*
+library/logos/gradient-bot.png
+!library/music/
+library/music/*
+!library/music/README.md
+!library/sounds/
+library/sounds/*
+!library/sounds/README.md
 .cache/
 *.log
 .DS_Store
 __pycache__/
 /dist/
 .env
+studio.yaml
 .sessions/
