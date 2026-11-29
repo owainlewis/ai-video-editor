@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_PACK } from "../engine/pack.ts";
+import { itemHash } from "../engine/review.ts";
 import { packToBrand, packToCleanPalette } from "../effects/pack.tsx";
 import { cloneStylePack, listStylePacks, loadStylePack, scaffoldStyleFromImages, stagePackAssets, validateStylePack } from "../media/packs.ts";
 import { resolveProject } from "../media/project.ts";
@@ -209,5 +210,14 @@ describe("pack resolution in projects and large asset staging", () => {
     writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "terminal-dark" }));
     const darkRes = resolveProject(projects, "p2");
     expect(darkRes.issues.some((i) => i.message.includes("within 3.5 s"))).toBe(true);
+
+    // Switching packs changes itemHash even when style/palette/layout match, invalidating review/QC cache.
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "ivory-clean", palette: "light" }));
+    const a = resolveProject(projects, "p2").resolved!;
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "warm-editorial", palette: "light" }));
+    const b = resolveProject(projects, "p2").resolved!;
+    expect(a.style).toBe(b.style);
+    expect(a.palette).toBe(b.palette);
+    expect(itemHash(a, 0, "intro")).not.toBe(itemHash(b, 0, "intro"));
   });
 });

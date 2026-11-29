@@ -25,7 +25,7 @@ import { bandFor } from "../theme";
 import { VisualView } from "../Visuals";
 import { DEFAULT_PACK } from "../../engine/pack";
 import { packToBrand, packToCleanPalette, ShotTransition, StageSurface, StylePackProvider } from "../pack";
-import { C, H, lerp, move, type Palette, PALETTES, PaletteContext, usePalette, W } from "./kit";
+import { C, H, lerp, move, type Palette, PaletteContext, usePalette, W } from "./kit";
 import { blurIn, Center, Chip, chunkClean, display, GREEN, INK, Typed, WHITE } from "./text";
 import { HOOK, HOOK_BAND } from "../../engine/resolve";
 import { Hook, underHook } from "./hook";
@@ -128,8 +128,8 @@ const Visual: React.FC<{ r: Resolved; s: ResolvedShot; time: number; hooked: boo
   return (
     <div style={{ position: "absolute", ...b, overflow: "visible" }}>
       {laid ? (
-        // Under the dark glass the diagram takes the forest colours, whatever the reel's palette.
-        <PaletteContext.Provider value={s.layout === "over" ? PALETTES.forest : pal}>
+        // Inherit the active pack palette from Clean (already switched to the pack's dark palette on `over` shots).
+        <PaletteContext.Provider value={pal}>
           <LaidView v={v} time={time} start={s.start} end={s.end} w={b.width} h={b.height} slug={r.slug} />
         </PaletteContext.Provider>
       ) : Custom && v.kind === "custom" ? (
