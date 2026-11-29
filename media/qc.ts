@@ -6,6 +6,9 @@
 // reveal landing, settled, and the picture after it. Nothing is rendered to video.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { DEFAULT_PACK } from "../engine/pack.ts";
+import { packToCleanPalette } from "../effects/pack.tsx";
+import { stylesDir } from "./packs.ts";
 import { C, PALETTES } from "../effects/clean/kit.tsx";
 import { underHook } from "../effects/clean/hook.tsx";
 import { BAND as SPLIT_BAND } from "../effects/theme.ts";
@@ -62,8 +65,16 @@ const framesFor = (s: ResolvedShot, duration: number) => {
 // glass and full shots sit on footage.
 // The stage a clean graphic sits on, in the reel's palette (light by default).
 const cleanBg = (r: Resolved, s: ResolvedShot) => {
-  const p = PALETTES[r.palette ?? "light"];
-  return s.layout === "split" ? p.stage : s.layout === "card" ? { ink: p.card, paper: C.paper, green: GREEN }[s.bg ?? "ink"] : s.layout === "diagram" ? p.diagram : undefined;
+  const pack = r.pack ?? DEFAULT_PACK;
+  const isCustom = !!r.pack && (JSON.stringify(pack.colors) !== JSON.stringify(DEFAULT_PACK.colors) || pack.typography.sans !== DEFAULT_PACK.typography.sans);
+  const p = r.pack ? packToCleanPalette(pack, r.palette ?? pack.layout.defaultPalette) : PALETTES[r.palette ?? "light"];
+  return s.layout === "split"
+    ? p.stage
+    : s.layout === "card"
+      ? { ink: p.card, paper: isCustom ? pack.colors.light.bg : C.paper, green: isCustom ? pack.colors.dark.bg : GREEN }[s.bg ?? "ink"]
+      : s.layout === "diagram"
+        ? p.diagram
+        : undefined;
 };
 // A clean split's panel, for balance: below the hook while it shows, down to the caption band.
 // Only drawn graphics (diagrams and app windows) are judged; a capture is framed by its plan.
@@ -74,20 +85,22 @@ const panelFor = (r: Resolved, s: ResolvedShot): [number, number, number, number
 };
 
 // The background a graphic's text sits on, for contrast: the canvas for designed frames, nothing on footage.
-const bgFor = (r: Resolved, s: ResolvedShot) =>
-  r.style === "clean"
-    ? cleanBg(r, s)
-    : s.layout === "half"
-    ? tokens.color.light.bg
-    : s.layout === "side" || s.layout === "media" || s.layout === "scene" || s.layout === "split"
-    ? s.tone === "dark"
+const bgFor = (r: Resolved, s: ResolvedShot) => {
+  if (r.style === "clean") return cleanBg(r, s);
+  const customPack = r.pack && r.pack.id !== DEFAULT_PACK.id ? r.pack : undefined;
+  if (s.layout === "half") return customPack ? customPack.colors.light.bg : tokens.color.light.bg;
+  if (s.layout === "side" || s.layout === "media" || s.layout === "scene" || s.layout === "split") {
+    if (customPack) return s.tone === "dark" ? customPack.colors.dark.bg : customPack.colors.light.bg;
+    return s.tone === "dark"
       ? r.canvas === "youtube"
         ? r.theme === "dark"
           ? GRAPHITE.bg
           : BLACK.bg
         : tokens.color.dark.bg
-      : tokens.color.light.bg
-    : undefined;
+      : tokens.color.light.bg;
+  }
+  return undefined;
+};
 
 // Two-level ffmpeg filtergraph escaping: option value (`\`, `'`, `:`), then filtergraph (`\`, `'`, `,`, `;`, `[`, `]`).
 export const escapeFilterValue = (s: string) =>
@@ -104,6 +117,7 @@ async function qcServer(projects: string) {
     optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-runtime", "remotion", "@remotion/player", "@remotion/media"] },
   });
   server.on("request", (req, res) => {
+    if (serveFile(stylesDir(), req, res, "/style-assets")) return;
     if (serveFile(projects, req, res)) return;
     vite.middlewares(req, res);
   });
@@ -434,7 +448,11 @@ export async function runQc(projects: string, slug: string, log?: Log, onStage?:
         ffmpeg(["-ss", String(s.start), "-t", String(s.end - s.start), "-i", join(dir, v.src), "-an", "-vf", `fps=30,scale=360:-2,format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${escapeFilterValue(stats)}`, "-f", "null", "-"], log);
         const diffs = [...readFileSync(stats, "utf8").matchAll(/YAVG=([\d.]+)/g)].map((m) => Number(m[1]));
         const still = longestStill(diffs, 30, (t) => (v.zooms ?? []).some((z) => s.start + t >= z.t && s.start + t < z.t + z.ms / 1000));
-        if (still.secs > STILL_LIMIT) other.push({ level: "error", message: `${shotLabel(s, i)}: the screen holds still for ${still.secs.toFixed(1)}s from ${(s.start + still.at).toFixed(1)}s; something should move at least every ${STILL_LIMIT}s` });
+        const stillLimit =
+          resolved.pack?.rules.maxStaticSeconds !== undefined && resolved.pack.rules.maxStaticSeconds !== DEFAULT_PACK.rules.maxStaticSeconds
+            ? resolved.pack.rules.maxStaticSeconds
+            : STILL_LIMIT;
+        if (still.secs > stillLimit) other.push({ level: "error", message: `${shotLabel(s, i)}: the screen holds still for ${still.secs.toFixed(1)}s from ${(s.start + still.at).toFixed(1)}s; something should move at least every ${stillLimit}s` });
       } finally {
         rmSync(stats, { force: true });
       }

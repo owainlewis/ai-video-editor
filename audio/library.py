@@ -62,9 +62,18 @@ def decode(path: Path, cache: Path) -> np.ndarray:
 
 
 class SoundLibrary:
-    def __init__(self, root: Path | None, cache: Path):
+    def __init__(self, root: Path | list[Path] | None, cache: Path):
         self.cache = cache
-        self.files = {kind: _files(root / kind) if root else [] for kind in KINDS}
+        roots = [r for r in (root if isinstance(root, list) else [root]) if r is not None]
+        self.files: dict[str, list[Path]] = {}
+        for kind in KINDS:
+            picked: list[Path] = []
+            for r in roots:
+                found = _files(r / kind)
+                if found:
+                    picked = found
+                    break
+            self.files[kind] = picked
         self._decoded: dict[Path, np.ndarray] = {}
 
     def has(self, kind: str) -> bool:
@@ -85,10 +94,23 @@ class SoundLibrary:
         return self._decoded[path]
 
 
-def music_files(root: Path | None, mood: str) -> list[Path]:
+def music_files(root: Path | list[Path] | None, mood: str) -> list[Path]:
     if not root:
         return []
-    return _files(root / mood) or _files(root)
+    roots = [r for r in (root if isinstance(root, list) else [root]) if r is not None]
+    for r in roots:
+        found = _files(r / mood) or _files(r)
+        if found:
+            return found
+    return []
+
+
+def resolve_music_track(roots: list[Path], track: str) -> Path | None:
+    for r in roots:
+        candidate = r / track
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def music_bed(path: Path, seconds: float, cache: Path, crossfade: float = 2.0, start: float = 0.0) -> np.ndarray:

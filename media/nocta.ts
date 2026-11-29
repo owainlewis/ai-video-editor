@@ -9,14 +9,31 @@ import type { Resolved } from "../engine/schema.ts";
 import { verifyReel } from "./render.ts";
 import { ffmpeg, type Log, readJson, run, tempSibling, writeJson } from "./tools.ts";
 
+// High-quality Rec.709 H.264 delivery settings for Instagram Reels and Shorts.
+// Encoded once from the ProRes HQ master: High Profile, CRF 14, slow preset, strict bt709 tags.
+export const REEL_H264_FLAGS = (is4k = false): string[] => [
+  "-c:v", "libx264",
+  "-profile:v", "high",
+  "-level:v", is4k ? "5.1" : "4.2",
+  "-crf", "14",
+  "-preset", "slow",
+  "-pix_fmt", "yuv420p",
+  "-colorspace", "bt709",
+  "-color_primaries", "bt709",
+  "-color_trc", "bt709",
+  "-color_range", "tv",
+  "-x264-params",
+  `colorprim=bt709:transfer=bt709:colormatrix=bt709:vbv-maxrate=${is4k ? 45000 : 20000}:vbv-bufsize=${is4k ? 90000 : 40000}`,
+];
+
 // Hold a video's last frame `seconds` longer, in silence: how every reel ends (END_HOLD).
-export function holdEnd(from: string, out: string, length: number, seconds: number, log?: Log) {
+export function holdEnd(from: string, out: string, length: number, seconds: number, log?: Log, is4k = false) {
   mkdirSync(dirname(out), { recursive: true });
   const tmp = tempSibling(out);
   try {
     ffmpeg([
       "-i", from, "-filter_complex", `[0:v]tpad=stop_mode=clone:stop_duration=${seconds}[v];[0:a]apad[a]`,
-      "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p",
+      "-map", "[v]", "-map", "[a]", ...REEL_H264_FLAGS(is4k),
       "-c:a", "aac", "-b:a", "320k", "-t", (length + seconds).toFixed(4), "-movflags", "+faststart", tmp,
     ], log);
     renameSync(tmp, out);
@@ -47,11 +64,12 @@ export function renderNoCta(dir: string, r: Resolved, final: string, config: str
   mkdirSync(join(dir, "renders"), { recursive: true });
   const tmp = tempSibling(out);
   try {
+    const is4k = size[0] * size[1] > 1920 * 1080;
     ffmpeg([
       // Cut on the input, not with trim: tpad after trim never sees the end, so no frame was held.
       "-t", end.toFixed(4), "-i", final, "-i", join(dir, "build/mix-nocta.wav"),
       "-filter_complex", `[0:v]tpad=stop_mode=clone:stop_duration=${CTA_TAIL}[v]`,
-      "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p",
+      "-map", "[v]", "-map", "1:a", ...REEL_H264_FLAGS(is4k),
       "-c:a", "aac", "-b:a", "320k", "-t", length.toFixed(4), "-movflags", "+faststart", tmp,
     ], log);
     if (!existsSync(tmp)) throw new Error("the version without the call to action was not written");

@@ -1,9 +1,13 @@
 import { Config } from "@remotion/cli/config";
 
-Config.setVideoImageFormat("jpeg");
-Config.setJpegQuality(95);
+// Lossless PNG frames prevent JPEG chroma subsampling from blurring UI text, hairlines, and captures.
+Config.setVideoImageFormat("png");
+Config.setColorSpace("bt709");
 Config.setCodec("h264");
-// ProRes (reel export) takes no CRF, so it is set only when exporting H.264.
-if (!process.env.REEL_PRORES) Config.setCrf(17);
+// ProRes (YouTube graphic sections and reel masters) takes its own pixel format and no CRF.
+if (!process.env.REEL_PRORES) {
+  Config.setPixelFormat("yuv420p");
+  Config.setCrf(14);
+}
 Config.setPublicDir("projects");
 Config.setEntryPoint("effects/index.ts");

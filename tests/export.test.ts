@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { exportOverOriginal, keptRanges, verifyExport } from "../media/export.ts";
-import { holdEnd, NO_CTA, renderNoCta } from "../media/nocta.ts";
+import { holdEnd, NO_CTA, REEL_H264_FLAGS, renderNoCta } from "../media/nocta.ts";
 import { previewMix } from "../media/previewmix.ts";
 import { coverStill, renderFinal, verifyReel } from "../media/render.ts";
 
@@ -256,5 +256,22 @@ describe("atomic exports preserve last good output on failure", () => {
     await expect(renderFinal(projects, slug, () => {}, undefined, () => {}, { range: { start: 0, end: 2 }, file: "part-intro.mp4" })).rejects.toThrow(/ENOENT/);
     expect(readFileSync(partFile, "utf8")).toBe("previous-good-part");
     expect(readdirSync(join(dir, "renders"))).toEqual(["part-intro.mp4"]);
+  });
+});
+
+describe("high-quality Rec.709 delivery encoding", () => {
+  it("uses H.264 High Profile, CRF 14, slow preset, and explicit bt709 tags", () => {
+    const hd = REEL_H264_FLAGS(false);
+    expect(hd).toContain("high");
+    expect(hd).toContain("4.2");
+    expect(hd).toContain("14");
+    expect(hd).toContain("slow");
+    expect(hd).toContain("yuv420p");
+    expect(hd).toContain("bt709");
+    expect(hd.join(" ")).toContain("vbv-maxrate=20000");
+
+    const uhd = REEL_H264_FLAGS(true);
+    expect(uhd).toContain("5.1");
+    expect(uhd.join(" ")).toContain("vbv-maxrate=45000");
   });
 });

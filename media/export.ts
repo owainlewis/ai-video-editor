@@ -84,10 +84,10 @@ export async function exportOverOriginal(projects: string, slug: string, onStage
       const props = join(work, `props-${k}.json`);
       writeJson(props, { ...r, fps, alpha: s.alpha, ...(win && flat ? { pictureFrom: win.a } : {}) });
       const file = join(work, `${String(k).padStart(2, "0")}.mov`);
-      run("npx", ["remotion", "render", "effects/index.ts", comp.id, file, `--props=${props}`, `--frames=${from}-${to}`, `--scale=${scale}`, "--muted", "--codec=prores", "--log=error",
+      run("npx", ["remotion", "render", "effects/index.ts", comp.id, file, `--props=${props}`, `--frames=${from}-${to}`, `--scale=${scale}`, "--muted", "--codec=prores", "--image-format=png", "--color-space=bt709", "--log=error",
         // Seeking deep into a long 4K working copy can take longer than Remotion's 30 s default (2026-10-30).
         "--timeout=180000",
-        ...(s.alpha ? ["--prores-profile=4444", "--pixel-format=yuva444p10le", "--image-format=png"] : ["--prores-profile=hq"])], { env: { REEL_PRORES: "1" }, log });
+        ...(s.alpha ? ["--prores-profile=4444", "--pixel-format=yuva444p10le"] : ["--prores-profile=hq"])], { env: { REEL_PRORES: "1" }, log });
       files.push({ file, s: { ...s, start: from / fps - base, end: win ? (to + 1) / fps - base : s.end } });
     }
 
@@ -119,13 +119,16 @@ export async function exportOverOriginal(projects: string, slug: string, onStage
     mkdirSync(join(dir, "renders"), { recursive: true });
     const hw = hasHardwareH264();
     let last = -1;
+    const rec709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"];
     const tmp = tempSibling(out);
     try {
       await ffmpegProgress([
         ...(flat ? [] : stretch), "-i", original, ...inputs, ...stretch, "-i", audio,
         "-filter_complex", graphFull, "-map", vOut, "-map", aOut,
-        ...(hw ? ["-c:v", "h264_videotoolbox", "-b:v", w >= 3840 ? "45M" : "16M"] : ["-c:v", "libx264", "-crf", "17", "-preset", "fast"]),
-        "-pix_fmt", "yuv420p", "-r", `${num}/${den}`, "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", "-shortest", tmp,
+        ...(hw
+          ? ["-c:v", "h264_videotoolbox", "-profile:v", "high", "-b:v", w >= 3840 ? "68M" : "24M"]
+          : ["-c:v", "libx264", "-profile:v", "high", "-crf", "14", "-preset", "medium"]),
+        "-pix_fmt", "yuv420p", ...rec709, "-r", `${num}/${den}`, "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", "-shortest", tmp,
       ], total, (f) => {
         const pct = Math.floor(f * 100);
         if (pct !== last) onStage(`Finishing ${pct}%`), (last = pct);

@@ -12,7 +12,9 @@ import { createServer as createVite } from "vite";
 import { resolveProject } from "../media/project.ts";
 import { liveStatus, slugFor } from "../media/ingest.ts";
 import { readJson, ROOT, safePath, writeJson } from "../media/tools.ts";
-import { ask, isRunning, loadChat, markReverted, runningNotes, stop, stopAll } from "./agent.ts";
+import { activeAgent, ask, buildContextPacket, isRunning, loadChat, markReverted, runningNotes, stop, stopAll } from "./agent.ts";
+import { defaultStylePack } from "../media/config.ts";
+import { cloneStylePack, listStylePacks, loadStylePack, stylesDir } from "../media/packs.ts";
 import { latest, notesByVersion, readVersion, redo, redoable, revertTo, snapshot, story, undo, versions } from "./history.ts";
 import { planChanges } from "../engine/changes.ts";
 import { type ActionData, type ActionName, Actions, isAction } from "../engine/api.ts";
@@ -39,6 +41,7 @@ import { lastKept } from "../engine/resolve.ts";
 const TYPES: Record<string, string> = {
   ".mp4": "video/mp4", ".m4a": "audio/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".png": "image/png",
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json",
+  ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
 };
 
 const send = (res: ServerResponse, code: number, data: unknown) => {
@@ -218,6 +221,20 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
     pw.on("error", () => {});
     watchers.push(pw);
   } catch {}
+  try {
+    const stylesRoot = stylesDir();
+    if (existsSync(stylesRoot)) {
+      const sw = watch(stylesRoot, { recursive: true }, () => {
+        clearTimeout(timers.get("__styles__"));
+        timers.set("__styles__", setTimeout(() => {
+          timers.delete("__styles__");
+          broadcast({ type: "styles" });
+        }, 150));
+      });
+      sw.on("error", () => {});
+      watchers.push(sw);
+    }
+  } catch {}
 
   // Long jobs (ingest, render) run as CLI processes so the server stays responsive. They report
   // through the project's status.json.
@@ -343,6 +360,32 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       // The library's cards, or with `removed=1` the ones taken out of it (to add back).
       const list = effectList(url.searchParams.get("canvas") === "reel" ? "reel" : "youtube", readCardLibrary());
       return send(res, 200, url.searchParams.get("removed") === "1" ? list.filter((e) => e.removed) : list.filter((e) => e.approved));
+    }
+
+    if (parts[0] === "styles") {
+      if (parts[1] === "clone" && req.method === "POST") {
+        const { base, id, name, description, inherit } = await body(req);
+        if (typeof base !== "string" || typeof id !== "string") return send(res, 400, { error: "needs { base, id }" });
+        try {
+          const loaded = cloneStylePack(base, id, {
+            ...(typeof name === "string" ? { name } : {}),
+            ...(typeof description === "string" ? { description } : {}),
+            inherit: inherit === true,
+          });
+          broadcast({ type: "styles" });
+          return send(res, 200, { ok: true, pack: loaded.pack });
+        } catch (e) {
+          return send(res, 400, { error: (e as Error).message });
+        }
+      }
+      if (parts[1] && req.method === "GET") {
+        try {
+          return send(res, 200, loadStylePack(parts[1]).pack);
+        } catch (e) {
+          return send(res, 404, { error: (e as Error).message });
+        }
+      }
+      return send(res, 200, { packs: listStylePacks(), default: defaultStylePack(), agent: activeAgent() });
     }
 
     // Take a card out of the library, or add it back: { id, inLibrary }. Every open editor reloads it.
@@ -588,6 +631,14 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       });
     }
     if (action === "clips" && req.method === "GET") return send(res, 200, clips(dir));
+    if (action === "context" && req.method === "GET") {
+      const start = url.searchParams.get("start");
+      const end = url.searchParams.get("end");
+      const at = url.searchParams.get("at");
+      const note = url.searchParams.get("note") ?? undefined;
+      const selection = start !== null && end !== null && Number(end) > Number(start) ? { start: Number(start), end: Number(end) } : undefined;
+      return send(res, 200, { context: buildContextPacket(projects, slug, { note, selection, playhead: at ? Number(at) : 0 }) });
+    }
     // Every version, newest first: the note that made it and what it changed (app/History.tsx).
     if (action === "history" && req.method === "GET") return send(res, 200, story(dir, notesByVersion(loadChat(dir).messages)));
     if (req.method !== "POST") return send(res, 405, { error: "method" });
@@ -651,8 +702,17 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
     };
     // Each action's work. What it returns is the response; nothing means { ok: true }.
     const handlers: { [K in ActionName]: (input: ActionData<K>) => unknown } = {
-      chat: ({ note, selection, playhead }) => {
-        ask(projects, slug, note, selection && selection.end > selection.start ? selection : undefined, playhead, emit, (_ok, from) => settle(from));
+      chat: ({ note, selection, playhead, provider }) => {
+        ask(projects, slug, note, selection && selection.end > selection.start ? selection : undefined, playhead, emit, (_ok, from) => settle(from), undefined, provider);
+      },
+      style: ({ style }) => {
+        // Validate the pack before writing to edit.json so a missing pack never breaks the project.
+        loadStylePack(style);
+        const editFile = join(dir, "edit.json");
+        const current = readJson<Record<string, unknown>>(editFile);
+        writeJson(editFile, { ...current, style });
+        snapshot(dir, "edit");
+        planChanged(slug);
       },
       suggest: () => {
         ask(projects, slug, "Suggest graphics for this video", undefined, 0, emit, changed, SUGGEST(slug));
@@ -817,6 +877,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
         send(res, typeof e.code === "number" ? e.code : 500, { error: String(e.message ?? e) });
       });
     if (serveFile(clipsFolder(), req, res, "/library")) return;
+    if (serveFile(stylesDir(), req, res, "/style-assets")) return;
     if (serveFile(projects, req, res)) return;
     vite.middlewares(req, res);
   });

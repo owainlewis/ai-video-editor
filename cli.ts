@@ -50,6 +50,8 @@ import { day } from "./engine/approve.ts";
 import { startServer } from "./server/index.ts";
 import { report, runChecks } from "./media/doctor.ts";
 import { makeDemo } from "./media/demo.ts";
+import { cloneStylePack, listStylePacks, loadStylePack, scaffoldStyleFromImages, validateStylePack } from "./media/packs.ts";
+import { buildContextPacket } from "./server/agent.ts";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -253,13 +255,14 @@ async function main() {
         // YouTube videos keep the original picture and only render the graphic sections; reels are
         // short and graphics-heavy, so every frame is rendered.
         const youtube = readJson<{ canvas?: string }>(join(dir, "edit.json")).canvas === "youtube";
+        const scaleArg = args.includes("--4k") || flag("scale") === "2" ? 2 : flag("scale") === "1" ? 1 : undefined;
         let last = -1;
         const out = youtube
           ? await exportOverOriginal(projects, slug, (stage) => setStatus(dir, stage), log, preview)
           : await renderFinal(projects, slug, (done, total) => {
               const pct = Math.floor((100 * done) / total);
               if (pct !== last && pct % 2 === 0) setStatus(dir, `Rendering ${pct}%`), (last = pct);
-            }, log, (stage) => setStatus(dir, stage), preview);
+            }, log, (stage) => setStatus(dir, stage), preview, scaleArg);
         writeJson(join(dir, "status.json"), { stage: "Rendered", done: true, at: new Date().toISOString() });
         console.log(`Rendered ${out}`);
       } catch (e) {
@@ -320,8 +323,79 @@ async function main() {
       console.log(`\nThis week: ${w.count} of ${w.target} approved.`);
       return;
     }
+    case "style": {
+      const sub = target ?? "list";
+      if (sub === "list") {
+        const packs = listStylePacks();
+        if (!packs.length) console.log("No style packs found in styles/.");
+        for (const p of packs) {
+          const tags = [p.extends ? `extends ${p.extends}` : "", p.refs.length ? `${p.refs.length} ref(s)` : "", p.hasSfx ? "sfx" : "", p.hasMusic ? "music" : ""].filter(Boolean);
+          console.log(`  ${p.id.padEnd(18)} ${p.name}${tags.length ? `  [${tags.join(", ")}]` : ""}`);
+          if (p.description) console.log(`  ${"".padEnd(18)} ${p.description}`);
+        }
+        return;
+      }
+      if (sub === "show") {
+        const id = args[2];
+        if (!id) throw new Error("style show needs a pack id");
+        const { pack, sfxDirs, musicDirs } = loadStylePack(id);
+        console.log(JSON.stringify({ ...pack, sfxDirs, musicDirs }, null, 2));
+        return;
+      }
+      if (sub === "validate") {
+        const ids = args[2] ? [args[2]] : listStylePacks().map((p) => p.id);
+        let bad = 0;
+        for (const id of ids) {
+          const errs = validateStylePack(id);
+          if (errs.length) {
+            bad += errs.length;
+            console.log(`  FAIL  ${id}`);
+            for (const e of errs) console.log(`        ${e}`);
+          } else {
+            console.log(`  ok    ${id}`);
+          }
+        }
+        if (bad) process.exitCode = 1;
+        return;
+      }
+      if (sub === "clone") {
+        const [base, newId] = [args[2], args[3]];
+        if (!base || !newId) throw new Error("Usage: npm run studio -- style clone <base> <new-id> [--name \"Name\"] [--inherit]");
+        const loaded = cloneStylePack(base, newId, { name: flag("name"), inherit: args.includes("--inherit") });
+        console.log(`Created style pack styles/${loaded.pack.id}/pack.yaml (${loaded.pack.name}).`);
+        console.log(`Use it in studio.yaml (\`style: ${loaded.pack.id}\`) or in any project's edit.json.`);
+        return;
+      }
+      if (sub === "from-image") {
+        const name = flag("name");
+        if (!name) throw new Error("Usage: npm run studio -- style from-image <img1> [img2...] --name <new-id> [--base ivory-clean]");
+        const images: string[] = [];
+        for (let i = 2; i < args.length; i++) {
+          if (args[i] === "--name" || args[i] === "--base") {
+            i++;
+            continue;
+          }
+          if (!args[i].startsWith("--")) images.push(args[i]);
+        }
+        if (!images.length) throw new Error("style from-image needs at least one image path");
+        const { loaded, copiedRefs, agentPrompt } = scaffoldStyleFromImages(name, images, { base: flag("base"), name: flag("title") ?? name });
+        console.log(`Scaffolded style pack styles/${loaded.pack.id}/ with ${copiedRefs.length} reference image(s):\n  ${copiedRefs.join("\n  ")}`);
+        console.log(`\nRun this prompt with agy, claude, or codex to extract the full style:\n\n${agentPrompt}`);
+        return;
+      }
+      throw new Error("Usage: npm run studio -- style <list|show|clone|validate|from-image>");
+    }
+    case "context": {
+      const slug = need(target);
+      const at = flag("at");
+      const from = flag("from");
+      const to = flag("to");
+      const selection = from !== undefined && to !== undefined ? { start: Number(from), end: Number(to) } : undefined;
+      console.log(buildContextPacket(projects, slug, { note: flag("note"), selection, playhead: at ? Number(at) : 0 }));
+      return;
+    }
     default:
-      console.log("Commands: doctor, demo, serve, ingest <file>, check <slug>, qc <slug>, stills <slug> --at <s>, frames <slug>, scan <slug> --ref <s>, capture <slug> <url>, signin <name> <url>, render <slug> [--part <name> | --from <s> --to <s>] [--force], approve <slug>, unapprove <slug>, approved");
+      console.log("Commands: doctor, demo, serve, style <list|show|clone|validate|from-image>, context <slug>, ingest <file>, check <slug>, qc <slug>, stills <slug> --at <s>, frames <slug>, scan <slug> --ref <s>, capture <slug> <url>, signin <name> <url>, render <slug> [--part <name> | --from <s> --to <s>] [--force], approve <slug>, unapprove <slug>, approved");
   }
 }
 

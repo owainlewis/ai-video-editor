@@ -10,8 +10,35 @@ import { envValue, expandHome, ROOT } from "./tools.ts";
 
 export const CONFIG_FILE = "studio.yaml";
 
+export const AgentProvider = z.enum(["claude", "codex", "agy", "custom", "external"]);
+export type AgentProvider = z.infer<typeof AgentProvider>;
+
+export const TranscribeProvider = z.enum(["auto", "mlx", "faster-whisper", "whisper-cpp", "openai"]);
+export type TranscribeProvider = z.infer<typeof TranscribeProvider>;
+
 export const Config = z
   .object({
+    // Default Edit Style Pack id in styles/<id>/pack.yaml. Default: ivory-clean.
+    style: z.string().min(1).optional(),
+    // Which coding agent runs edits from the chat panel and CLI.
+    agent: z
+      .object({
+        provider: AgentProvider.default("claude"),
+        model: z.string().min(1).optional(),
+        // For provider: "custom": shell template with {prompt} and optional {slug}.
+        command: z.string().min(1).optional(),
+      })
+      .strict()
+      .optional(),
+    // Speech-to-text backend and optional domain vocabulary hint.
+    transcribe: z
+      .object({
+        provider: TranscribeProvider.default("auto"),
+        model: z.string().min(1).optional(),
+        vocab: z.string().optional(),
+      })
+      .strict()
+      .optional(),
     // The music a new reel starts with. `track`: a file under library/music; `start`: seconds into it
     // to begin; `under`: LU under the voice. With no track, the mix picks from the mood's folder.
     music: z
@@ -29,6 +56,13 @@ export const Config = z
     approved: z.string().min(1).optional(),
     // The blank portrait card a reel's cover is drawn on: a name in library/covers (no extension).
     cover: z.string().min(1).optional(),
+    // Export settings: reelScale 1 = 1080x1920 (Instagram native), 2 = 2160x3840 (4K).
+    export: z
+      .object({
+        reelScale: z.union([z.literal(1), z.literal(2)]).default(1),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type Config = z.infer<typeof Config>;
@@ -81,3 +115,31 @@ export function folderSetting(env: string, key: "broll" | "approved", fallback: 
 
 // The blank card a reel's cover is drawn on: the plan's own, else `cover` in studio.yaml.
 export const coverCard = (image: string | undefined, root = ROOT) => image ?? safeConfig(root).cover;
+
+// Default style pack id: STUDIO_STYLE env var, then studio.yaml `style`, then "ivory-clean".
+export const defaultStylePack = (root = ROOT): string => process.env.STUDIO_STYLE || safeConfig(root).style || "ivory-clean";
+
+// Configured agent runner: STUDIO_AGENT env var overrides studio.yaml's agent.provider.
+export function agentSetting(root = ROOT): { provider: AgentProvider; model?: string; command?: string } {
+  const cfg = safeConfig(root).agent;
+  const envProv = process.env.STUDIO_AGENT;
+  const parsed = envProv ? AgentProvider.safeParse(envProv) : undefined;
+  return {
+    provider: parsed?.success ? parsed.data : (cfg?.provider ?? "claude"),
+    model: process.env.STUDIO_AGENT_MODEL || cfg?.model,
+    command: cfg?.command,
+  };
+}
+
+// Default reel export scale: 1 = 1080x1920 (Instagram native), 2 = 2160x3840 (4K).
+export const reelExportScale = (root = ROOT): 1 | 2 => (safeConfig(root).export?.reelScale === 2 ? 2 : 1);
+export function transcribeSetting(root = ROOT): { provider: TranscribeProvider; model?: string; vocab?: string } {
+  const cfg = safeConfig(root).transcribe;
+  const envProv = process.env.STUDIO_TRANSCRIBE;
+  const parsed = envProv ? TranscribeProvider.safeParse(envProv) : undefined;
+  return {
+    provider: parsed?.success ? parsed.data : (cfg?.provider ?? "auto"),
+    model: cfg?.model,
+    vocab: cfg?.vocab,
+  };
+}

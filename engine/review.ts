@@ -95,7 +95,18 @@ export const itemHash = (r: Resolved, index: number, said: string) => {
     title: s.title && { ...s.title, at: rel(s.title.at) },
     chip: s.chip && { ...s.chip, at: rel(s.chip.at) },
   }));
-  const look = { canvas: r.canvas, style: r.style, theme: r.theme, palette: r.palette, brand: r.brand, hook: r.hook, split: r.split, captions: r.captions, face: r.face, grade: r.grade };
+  const pack = r.pack
+    ? {
+        id: r.pack.id,
+        colors: r.pack.colors,
+        typography: r.pack.typography,
+        surface: r.pack.surface,
+        layout: r.pack.layout,
+        motion: r.pack.motion,
+        assetUrls: r.pack.assetUrls,
+      }
+    : undefined;
+  const look = { canvas: r.canvas, style: r.style, pack, theme: r.theme, palette: r.palette, brand: r.brand, hook: r.hook, split: r.split, captions: r.captions, face: r.face, grade: r.grade };
   return hash(stable({ look, run, visual: times(first.visual), said }));
 };
 

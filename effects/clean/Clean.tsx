@@ -23,7 +23,9 @@ import { DEFAULT_SOFT_THEME, SoftThemeContext } from "../soft";
 import { Speaker } from "../Speaker";
 import { bandFor } from "../theme";
 import { VisualView } from "../Visuals";
-import { C, H, lerp, move, type Palette, PALETTES, PaletteContext, usePalette, W } from "./kit";
+import { DEFAULT_PACK, type ResolvedStylePack } from "../../engine/pack";
+import { packToBrand, packToCleanPalette, ShotTransition, StageSurface, StylePackProvider } from "../pack";
+import { C, H, lerp, move, type Palette, PaletteContext, usePalette, W } from "./kit";
 import { blurIn, Center, Chip, chunkClean, display, GREEN, INK, Typed, WHITE } from "./text";
 import { HOOK, HOOK_BAND } from "../../engine/resolve";
 import { Hook, underHook } from "./hook";
@@ -76,11 +78,13 @@ export const fillsPanel = (s: ResolvedShot) =>
 const bleeds = (s: ResolvedShot) => s.layout === "split" && ((s.visual?.kind === "image" && s.visual.frame === "none") || s.visual?.kind === "gallery" || s.visual?.kind === "float");
 
 // A card's colour; on the light palette an ink card is black (Owain, 2026-11-13: "occasional black screens").
-const bgOf = (s: ResolvedShot, p: Palette) => (s.layout === "diagram" ? p.diagram : s.layout === "card" ? { ink: p.card, paper: C.paper, green: GREEN }[s.bg ?? "ink"] : p.stage);
-// The light stage carries a faint grid, as in the clean references Owain sent (2026-11-13).
-const grid = (p: Palette, s: ResolvedShot): React.CSSProperties =>
-  p.name === "light" && s.layout !== "card" ? { backgroundImage: `linear-gradient(${p.faint} 1px, transparent 1px), linear-gradient(90deg, ${p.faint} 1px, transparent 1px)`, backgroundSize: "72px 72px", backgroundPosition: "36px 36px" } : {};
-
+// On custom packs, `paper` pairs with `pack.colors.light.bg` so foreground (`pack.colors.light.ink`) always contrasts.
+const bgOf = (s: ResolvedShot, p: Palette, pack: ResolvedStylePack, isCustom: boolean) =>
+  s.layout === "diagram"
+    ? p.diagram
+    : s.layout === "card"
+      ? { ink: p.card, paper: isCustom ? pack.colors.light.bg : C.paper, green: isCustom ? pack.colors.dark.bg : GREEN }[s.bg ?? "ink"]
+      : p.stage;
 // The speaker's layout in the house Speaker: split is the bottom half, over and full the whole frame.
 const speakerLayout = (s: ResolvedShot): ResolvedShot["layout"] => (s.picture ? "media" : s.layout === "split" ? "split" : s.layout === "full" || s.layout === "over" ? "full" : "media");
 
@@ -126,8 +130,8 @@ const Visual: React.FC<{ r: Resolved; s: ResolvedShot; time: number; hooked: boo
   return (
     <div style={{ position: "absolute", ...b, overflow: "visible" }}>
       {laid ? (
-        // Under the dark glass the diagram takes the forest colours, whatever the reel's palette.
-        <PaletteContext.Provider value={s.layout === "over" ? PALETTES.forest : pal}>
+        // Inherit the active pack palette from Clean (already switched to the pack's dark palette on `over` shots).
+        <PaletteContext.Provider value={pal}>
           <LaidView v={v} time={time} start={s.start} end={s.end} w={b.width} h={b.height} slug={r.slug} />
         </PaletteContext.Provider>
       ) : Custom && v.kind === "custom" ? (
@@ -140,6 +144,7 @@ const Visual: React.FC<{ r: Resolved; s: ResolvedShot; time: number; hooked: boo
 };
 
 export const Clean: React.FC<Resolved> = (r) => {
+  const pack = r.pack ?? DEFAULT_PACK;
   const time = useCurrentFrame() / r.fps;
   const g = geom(useVideoConfig().height);
   const { y, size: sz } = g;
@@ -148,14 +153,35 @@ export const Clean: React.FC<Resolved> = (r) => {
   const words = useMemo(() => r.chunks.flatMap((c) => c.words), [r.chunks]);
   const chunks = useMemo(() => chunkClean(words), [words]);
   const faceless = !r.video && !r.cut && !r.standIn;
-  const pal = PALETTES[r.palette ?? "light"];
+  const palMode = r.palette ?? pack.layout.defaultPalette;
+  const pal = packToCleanPalette(pack, palMode);
+  const darkPal = packToCleanPalette(pack, "forest");
+  const packBrand = packToBrand(pack);
+  const soft = packBrand ? { ...DEFAULT_SOFT_THEME, brand: packBrand } : DEFAULT_SOFT_THEME;
+  const isCustomColors = !!packBrand;
+  const disp = (size: number): React.CSSProperties => ({
+    ...display(size),
+    fontFamily: pack.typography.displayFamily,
+    fontWeight: pack.typography.displayWeight,
+    textTransform: pack.typography.displayCase,
+  });
   if (!shot) return <AbsoluteFill style={{ background: pal.stage }} />;
 
   const paper = shot.layout === "card" && shot.bg === "paper";
-  // Type on the light stage and on paper is neutral black (2026-11-26); on the forest stage it takes
-  // the palette; over footage and on dark cards it stays white.
+  // Type on the light stage and on paper is neutral black (2026-11-26); on dark/custom packs it reads
+  // the pack's own text ink; over footage and on dark cards it stays white.
   const onStage = shot.layout === "split" || shot.layout === "diagram";
-  const ink = paper || (onStage && pal.name === "light") ? INK : onStage ? pal.text : WHITE;
+  const ink = isCustomColors
+    ? onStage
+      ? pal.text
+      : paper
+        ? pack.colors.light.ink
+        : pack.colors.dark.ink
+    : paper || (onStage && pal.name === "light")
+      ? INK
+      : onStage
+        ? pal.text
+        : WHITE;
   const glass = shot.layout === "over";
   const v = shot.visual;
 
@@ -194,9 +220,11 @@ export const Clean: React.FC<Resolved> = (r) => {
   const hitY = glass ? GLASS.top + GLASS.height + y(90) : shot.layout === "diagram" ? y(1560) : split ? BAND.top + (BAND.height - hitSize) / 2 : g.low - 10;
 
   return (
-    <SoftThemeContext.Provider value={DEFAULT_SOFT_THEME}>
+    <StylePackProvider pack={pack}>
+    <SoftThemeContext.Provider value={soft}>
     <PaletteContext.Provider value={pal}>
-    <AbsoluteFill style={{ background: bgOf(shot, pal), ...grid(pal, shot) }}>
+    <AbsoluteFill className={`pack-${pack.id}`} style={{ background: bgOf(shot, pal, pack, isCustomColors) }}>
+      <StageSurface pack={pack} tone={pal.name === "forest" ? "dark" : "light"} faint={pal.faint} isCard={shot.layout === "card"} />
       {/* One continuous speaker video, never unmounted; hidden where a picture or card covers it. */}
       {!faceless && <Speaker r={{ ...r, split: "half" }} shot={{ ...shot, layout: speakerLayout(shot) }} time={time} frameH={g.h} />}
       {shot.layout === "full" && !shot.picture && !faceless && <AbsoluteFill style={{ background: "linear-gradient(transparent 50%, rgba(0,0,0,0.3) 75%, rgba(0,0,0,0.45))" }} />}
@@ -214,9 +242,14 @@ export const Clean: React.FC<Resolved> = (r) => {
         if (!s.visual || s.keep || (s.layout === "card" && s.visual.kind !== "custom")) return null;
         const last = lastKept(r.shots, i);
         const from = Math.round(s.start * r.fps);
+        const end = r.shots[last].end;
         return (
-          <Sequence key={`v${i}`} from={from} durationInFrames={Math.max(1, Math.round(r.shots[last].end * r.fps) - from)} premountFor={15} name={`${i + 1} ${s.layout} ${s.visual.kind}`}>
-            <Visual r={r} s={{ ...s, end: r.shots[last].end }} time={time} hooked={underHook(r, s)} g={g} />
+          <Sequence key={`v${i}`} from={from} durationInFrames={Math.max(1, Math.round(end * r.fps) - from)} premountFor={15} name={`${i + 1} ${s.layout} ${s.visual.kind}`}>
+            <ShotTransition time={time} start={s.start} end={end} pack={pack}>
+              <PaletteContext.Provider value={s.layout === "over" ? darkPal : pal}>
+                <Visual r={r} s={{ ...s, end }} time={time} hooked={underHook(r, s)} g={g} />
+              </PaletteContext.Provider>
+            </ShotTransition>
           </Sequence>
         );
       })}
@@ -224,7 +257,7 @@ export const Clean: React.FC<Resolved> = (r) => {
       {shot.chip && <Chip t={time} at={shot.chip.at} name={shot.chip.name} y={glass ? GLASS.top + 36 : underHook(r, shot) ? g.hook.band : g.chip} />}
 
       {shot.title && (
-        <div style={{ position: "absolute", left: 0, right: 0, top: y(300), ...display(sz(104)), color: ink }}>
+        <div style={{ position: "absolute", left: 0, right: 0, top: y(300), ...disp(sz(104)), color: ink }}>
           <div style={{ textAlign: "center" }}><Typed s={shot.title.lines[0]} t={time} at={shot.title.at} per={0.05} /></div>
           <div style={{ textAlign: "center" }}><Typed s={shot.title.lines[1]} t={time} at={shot.title.at + shot.title.lines[0].length * 0.05 + 0.1} per={0.045} /></div>
         </div>
@@ -232,9 +265,9 @@ export const Clean: React.FC<Resolved> = (r) => {
 
       {list && (
         <>
-          {list.title && <Center y={y(640)} style={{ ...display(sz(96)), color: ink, ...blurIn(time, shot.start) }}>{list.title}</Center>}
+          {list.title && <Center y={y(640)} style={{ ...disp(sz(96)), color: ink, ...blurIn(time, shot.start) }}>{list.title}</Center>}
           {list.items.map((it, i) => (
-            <Center key={i} y={y(800) + i * sz(150)} style={{ ...display(sz(110)), color: ink, ...blurIn(time, list.times?.[i] ?? shot.start + i * 0.12) }}>{it.text}</Center>
+            <Center key={i} y={y(800) + i * sz(150)} style={{ ...disp(sz(110)), color: ink, ...blurIn(time, list.times?.[i] ?? shot.start + i * 0.12) }}>{it.text}</Center>
           ))}
         </>
       )}
@@ -242,20 +275,20 @@ export const Clean: React.FC<Resolved> = (r) => {
       {beat && (() => {
         const size = sz(beatSize(beat));
         return (
-          <Center y={g.h / 2 - size * 0.62} style={{ ...display(size), color: ink, ...(beat.cased ? { textTransform: "none" as const } : {}) }}>
+          <Center y={g.h / 2 - size * 0.62} style={{ ...disp(size), color: ink, ...(beat.cased ? { textTransform: "none" as const } : {}) }}>
             {beat.typed ? <Typed s={beat.text} t={time} at={beat.at} per={0.05} /> : beat.text}
           </Center>
         );
       })()}
-      {beats?.line && time >= lineAt && <Center y={y(1150)} style={{ ...display(sz(64)), color: ink, ...blurIn(time, lineAt) }}>{beats.line.text}</Center>}
+      {beats?.line && time >= lineAt && <Center y={y(1150)} style={{ ...disp(sz(64)), color: ink, ...blurIn(time, lineAt) }}>{beats.line.text}</Center>}
 
       {hit && (
         <>
-          <Center y={hitY} style={{ ...display(hitSize), color: ink }}>
+          <Center y={hitY} style={{ ...disp(hitSize), color: ink }}>
             <Typed s={hit.text} t={time} at={hit.at} per={0.045} />
           </Center>
           {hit.tag && (
-            <Center y={split ? hitY - sz(104) : hitY + sz(150)} style={{ ...display(sz(84)), color: ink }}>
+            <Center y={split ? hitY - sz(104) : hitY + sz(150)} style={{ ...disp(sz(84)), color: ink }}>
               <Typed s={hit.tag} t={time} at={hit.at + hit.text.length * 0.045 + 0.05} per={0.04} />
             </Center>
           )}
@@ -270,7 +303,7 @@ export const Clean: React.FC<Resolved> = (r) => {
       {capOn && ch && (() => {
         const size = ch.small ? cp.size * 0.6 : cp.size;
         return (
-          <Center y={cp.y} style={{ ...display(size), color: ink, marginTop: ch.small ? cp.size * 0.25 : 0 }}>
+          <Center y={cp.y} style={{ ...disp(size), color: ink, marginTop: ch.small ? cp.size * 0.25 : 0 }}>
             {ch.text}
           </Center>
         );
@@ -281,5 +314,6 @@ export const Clean: React.FC<Resolved> = (r) => {
     </AbsoluteFill>
     </PaletteContext.Provider>
     </SoftThemeContext.Provider>
+    </StylePackProvider>
   );
 };

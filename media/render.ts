@@ -10,6 +10,8 @@ import { type FlatCut, hasCut, renderCut } from "./cutrender.ts";
 import { holdEnd, renderNoCta } from "./nocta.ts";
 import { END_HOLD } from "../engine/cta.ts";
 import type { Issue } from "../engine/resolve.ts";
+import { reelExportScale } from "./config.ts";
+import { packFingerprint } from "./packs.ts";
 import { FPS, type Log, loudness, probeAudioDuration, probeDuration, probeSize, probeVideoDuration, ROOT, run, tempSibling, writeJson } from "./tools.ts";
 
 // `flat`: mix the flattened cut's voice, with the settings its export wrote.
@@ -129,20 +131,47 @@ export async function prepareExport(projects: string, slug: string, onStage: (st
   return { flat, resolved: ensureResolved(projects, slug, flat) };
 }
 
-// The finished video: mix the audio, then render every frame. Progress comes from Remotion's
-// "Rendered n/total" lines. `preview`: one part only, to its own file; a reel is short, so its cut is
-// flattened whole and Remotion draws just those frames, with the mix's sound at those frames.
-export async function renderFinal(projects: string, slug: string, onProgress: (done: number, total: number) => void, log?: Log, onStage: (stage: string) => void = () => {}, preview?: Preview): Promise<string> {
+// The finished video: mix the audio, then render every frame. Full reel exports render to a
+// near-lossless ProRes 422 HQ master from lossless PNG frames (`build/render.mov`), then encode
+// final.mp4 and final-no-cta.mp4 ONCE to Rec.709 High Profile H.264 so there is zero double-lossy
+// compression. `scale` 1 = 1080x1920 (Instagram native), 2 = 2160x3840 (4K).
+export async function renderFinal(
+  projects: string,
+  slug: string,
+  onProgress: (done: number, total: number) => void,
+  log?: Log,
+  onStage: (stage: string) => void = () => {},
+  preview?: Preview,
+  scaleOverride?: 1 | 2,
+): Promise<string> {
   const { flat, resolved } = await prepareExport(projects, slug, onStage, log);
+  const scale: 1 | 2 = scaleOverride ?? reelExportScale();
+  const is4k = scale === 2;
   const out = join(projects, slug, "renders", preview?.file ?? "final.mp4");
   mkdirSync(join(projects, slug, "renders"), { recursive: true });
   const win = preview && frameWindow(preview.range, resolved.fps);
-  // A whole reel renders to build/ first, then gets its end hold (END_HOLD) on the way to renders/.
-  // A part preview renders to a sibling temp file in renders/ and renames into place on success.
-  const drawn = preview ? tempSibling(out) : join(projects, slug, "build/render.mp4");
+  // Full reels render to a ProRes HQ master first so holdEnd and renderNoCta encode H.264 only once.
+  const drawn = preview ? tempSibling(out) : join(projects, slug, "build/render.mov");
+  const renderArgs = preview
+    ? ["--image-format=png", "--color-space=bt709", "--pixel-format=yuv420p", "--codec=h264", "--crf=14"]
+    : ["--image-format=png", "--color-space=bt709", "--codec=prores", "--prores-profile=hq"];
   try {
     await new Promise<void>((ok, fail) => {
-      const p = spawn("npx", ["remotion", "render", "effects/index.ts", compositionFor(resolved.canvas).id, drawn, `--props=${join(projects, slug, flat ? "build/edit.export.json" : "build/edit.resolved.json")}`, ...(win ? [`--frames=${win.a}-${win.b - 1}`] : [])], { cwd: ROOT });
+      const p = spawn(
+        "npx",
+        [
+          "remotion",
+          "render",
+          "effects/index.ts",
+          compositionFor(resolved.canvas).id,
+          drawn,
+          `--props=${join(projects, slug, flat ? "build/edit.export.json" : "build/edit.resolved.json")}`,
+          ...(scale > 1 ? [`--scale=${scale}`] : []),
+          ...renderArgs,
+          ...(win ? [`--frames=${win.a}-${win.b - 1}`] : []),
+        ],
+        { cwd: ROOT, env: preview ? process.env : { ...process.env, REEL_PRORES: "1" } },
+      );
       let tail = "";
       const read = (chunk: Buffer) => {
         const s = chunk.toString();
@@ -156,28 +185,43 @@ export async function renderFinal(projects: string, slug: string, onProgress: (d
       p.on("close", (code, signal) => (code === 0 ? ok() : fail(new Error(`render failed:\n${tail || (signal ? `signal ${signal}` : `exit ${code}`)}`))));
     });
     if (preview) renameSync(drawn, out);
-    else holdEnd(drawn, out, resolved.duration, END_HOLD, log);
+    else holdEnd(drawn, out, resolved.duration, END_HOLD, log, is4k);
   } catch (e) {
-    if (preview) rmSync(drawn, { force: true });
+    rmSync(drawn, { force: true });
     throw e;
   }
   const file = out;
   onStage("Checking the export");
   const comp = compositionFor(resolved.canvas);
-  const size: [number, number] = [comp.width, comp.height];
+  const size: [number, number] = [comp.width * scale, comp.height * scale];
   const check = verifyReel(file, win ? (win.b - win.a) / resolved.fps : resolved.duration + END_HOLD, size);
-  // A whole export also makes the version without the call to action (engine/cta.ts), and the
-  // export check covers both, so approval never copies one that failed.
+  // A whole export also makes the version without the call to action from the ProRes HQ master,
+  // avoiding a second H.264 generation loss on final-no-cta.mp4.
   let noCta: { length: number; lufs: number } | undefined;
-  if (!preview) {
-    if (resolved.cta) onStage("Making the version without the call to action");
-    const made = renderNoCta(join(projects, slug), resolved, file, flat ? "build/audio.export.json" : "build/audio.json", size, log);
-    if (made) {
-      check.issues.push(...made.check.issues.map((i) => ({ ...i, message: `without the call to action: ${i.message}` })));
-      noCta = { length: made.check.length, lufs: made.check.lufs };
+  try {
+    if (!preview) {
+      if (resolved.cta) onStage("Making the version without the call to action");
+      const made = renderNoCta(join(projects, slug), resolved, drawn, flat ? "build/audio.export.json" : "build/audio.json", size, log);
+      if (made) {
+        check.issues.push(...made.check.issues.map((i) => ({ ...i, message: `without the call to action: ${i.message}` })));
+        noCta = { length: made.check.length, lufs: made.check.lufs };
+      }
     }
+  } finally {
+    if (!preview) rmSync(drawn, { force: true });
   }
-  writeJson(join(projects, slug, preview ? `checks/${preview.file.replace(/\.mp4$/, "")}-check.json` : "checks/export-check.json"), { at: new Date().toISOString(), ...check, ...(noCta ? { noCta } : {}) });
+  let packHash: string | undefined;
+  if (resolved.pack?.id) {
+    try {
+      packHash = packFingerprint(resolved.pack.id);
+    } catch {}
+  }
+  writeJson(join(projects, slug, preview ? `checks/${preview.file.replace(/\.mp4$/, "")}-check.json` : "checks/export-check.json"), {
+    at: new Date().toISOString(),
+    ...check,
+    ...(packHash ? { packHash } : {}),
+    ...(noCta ? { noCta } : {}),
+  });
   for (const i of check.issues) log?.(`${i.level === "error" ? "ERROR" : "warn "}  ${i.message}`);
   return file;
 }

@@ -46,6 +46,7 @@ export function useProject(slug: string) {
   useEffect(() => {
     load();
     return api.events((e) => {
+      if (e.type === "styles") return void load();
       if (e.slug !== slug) return;
       if (e.type === "plan" || e.type === "status") load();
       if (e.type === "chat") {
