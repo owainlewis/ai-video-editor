@@ -130,8 +130,9 @@ Owain's own shots live in one library for every project, in the folder `broll` n
 
 ## Review before render
 
-Owain reviews every graphic in the editor before he exports (`#/p/<slug>/review`): approve or change, with a note, plus notes pinned to moments on the timeline. It all lives in `projects/<slug>/review.json`.
+Owain reviews the video in the editor before he exports (`#/p/<slug>/review`): he approves the whole thing in one go (Approve all), and asks for a change on a graphic or pins a note to a moment only where something is wrong. Graphics need no approval one by one: only changes asked for and open notes hold an export. It all lives in `projects/<slug>/review.json`.
 
+- A note can carry a drawing on the frame. The prompt then names `checks/notes/<id>-<stamp>.jpg`, the frame with his marks on it: look at it before you change anything. Until that frame exists it names the marks alone (the `.png`) and the time; render a still there and look at both.
 - Each graphic is known by its shot `id` (made from its anchor; the editor writes `"id"` into the shot when it moves the anchor, so keep any `id` you find). A graphic that changes after he approved it goes back to waiting, so change only what a note asks for.
 - "Send to Claude" gives you every open note and change in one prompt, each with a key (`[item:<id>]`, `[note:<id>]`). Make the changes, run `check`, then write `projects/<slug>/review-replies.json`: `{"item:<id>": "one plain sentence: what you changed, or why not", "note:<id>": "..."}`.
 - QC in the editor is `qc <slug> --cached`: unchanged graphics keep their last result. Exports always measure afresh. `checks/qc/report.json` lists every graphic's issues under its id.

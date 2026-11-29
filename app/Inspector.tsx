@@ -267,14 +267,3 @@ const Takes: React.FC<{
     </div>
   );
 };
-
-// The inspector with nothing picked.
-export const NoInspector: React.FC = () => (
-  <aside className="inspector">
-    <div className="panel-bar"><b>Inspector</b></div>
-    <div className="panel-empty">
-      <b>Nothing selected</b>
-      Click a graphic on the timeline or in the Graphics tab to edit it here.
-    </div>
-  </aside>
-);

@@ -4,7 +4,8 @@ import { api, type Issue, type Project } from "./api";
 import { ApprovalLine } from "./Approval";
 
 // What stands between the plan and an export, on one sheet: the plan's checks, QC on every graphic,
-// the review and the open notes. Green on every line means go. Owain can export anyway; nothing
+// changes asked for in the review, and the open notes. Graphics nobody looked at one by one do not
+// hold an export: exporting approves the whole video. Green on every line means go. Owain can export anyway; nothing
 // else can (Claude is told not to render at all).
 export type Line = { name: string; state: "ok" | "todo" | "bad"; text: string; issues?: Issue[]; action?: React.ReactNode };
 
@@ -35,9 +36,9 @@ export function preflight(p: Project): { lines: Line[]; ready: boolean; blocked:
             : { name: "QC", state: "ok", text: qcWarns.length ? `No errors. ${s(qcWarns.length, "warning")} to read.` : `All ${s(graphics, "graphic")} pass.`, issues: qcWarns },
     !review?.items.length
       ? { name: "Review", state: "ok", text: "Nothing to review." }
-      : review.counts.waiting || review.counts.change
-        ? { name: "Review", state: "todo", text: `${review.counts.approved} of ${review.items.length} approved. ${review.counts.waiting} waiting, ${review.counts.change} to change.` }
-        : { name: "Review", state: "ok", text: `All ${review.items.length} approved.` },
+      : review.counts.change
+        ? { name: "Review", state: "todo", text: `${s(review.counts.change, "graphic")} asked to change.` }
+        : { name: "Review", state: "ok", text: review.counts.waiting ? "Nothing asked to change." : `All ${review.items.length} approved.` },
     notes.length ? { name: "Notes", state: "todo", text: `${s(notes.length, "note")} not closed.` } : { name: "Notes", state: "ok", text: "No open notes." },
   ];
   return { lines, ready: lines.every((l) => l.state === "ok"), blocked: errors.length > 0, qcErrors: !!qc && !qc.stale.length && qcErrors.length > 0 };

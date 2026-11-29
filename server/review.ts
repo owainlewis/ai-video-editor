@@ -1,7 +1,7 @@
 // The review's file (projects/<slug>/review.json) and what the server does with it: bring it up to
 // date with the plan, save a decision or a note, and send the open ones to Claude as one run. The
 // rules are in engine/review.ts.
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { phraseAt, wordAt } from "../engine/insert.ts";
 import { counts, emptyReview, formatFeedback, type Item, mergeReview, type Note, openChanges, openNotes, type Review, reviewItems, seenPath, type Status } from "../engine/review.ts";
@@ -54,9 +54,35 @@ export function setItem(dir: string, r: Resolved, words: Word[], id: string, has
   }
 }
 
+// Approve the whole video: every graphic still waiting is approved in one go. Graphics asked to
+// change keep that until Owain clears them. Returns how many it approved.
+export function approveAll(dir: string, r: Resolved, words: Word[]): number {
+  const { review, items } = loadReview(dir, r, words);
+  const at = new Date().toISOString();
+  let n = 0;
+  for (const item of items) {
+    const rv = review.items[item.id];
+    if (!rv || rv.status !== "waiting") continue;
+    review.items[item.id] = { ...rv, status: "approved", reply: undefined, at };
+    const seen = join(dir, seenPath(item.id, item.hash));
+    if (!existsSync(seen)) {
+      mkdirSync(join(dir, "build/review"), { recursive: true });
+      writeJson(seen, r.shots.slice(item.index, item.last + 1) satisfies ResolvedShot[]);
+    }
+    n++;
+  }
+  if (n) writeJson(file(dir), review);
+  return n;
+}
+
 // A note on the timeline: a new one at `t`, a change to one, or its removal.
-export function saveNote(dir: string, words: Word[], change: { id?: string; t?: number; text?: string; status?: Note["status"]; remove?: boolean }) {
+// A new note may carry a drawing: a PNG data URL of the marks, saved as checks/notes/<id>-<stamp>.png.
+// The stamp keeps a reused id (after the newest note is removed) off an older note's files while
+// its frame may still be rendering. Returns the note's id and its drawing.
+export function saveNote(dir: string, words: Word[], change: { id?: string; t?: number; text?: string; status?: Note["status"]; remove?: boolean; drawing?: string }): { id?: string; drawing?: string } {
   const review = read(dir);
+  let id = change.id;
+  let drawing: string | undefined;
   if (change.id === undefined) {
     const text = change.text?.trim();
     if (!text || change.t === undefined) throw Object.assign(new Error("a note needs a time and some words"), { code: 400 });
@@ -64,11 +90,21 @@ export function saveNote(dir: string, words: Word[], change: { id?: string; t?: 
     const i = wordAt(words, change.t);
     const anchor = i >= 0 && words[i].start - change.t < 1.5 ? (phraseAt(words, i, -1) ?? undefined) : undefined;
     const n = review.notes.reduce((max, x) => Math.max(max, parseInt(x.id.slice(1), 10) || 0), 0) + 1;
-    review.notes.push({ id: `n${n}`, t: +change.t.toFixed(3), ...(anchor ? { anchor } : {}), text, status: "open", at: new Date().toISOString() });
+    id = `n${n}`;
+    drawing = change.drawing ? `checks/notes/${id}-${Date.now().toString(36)}.png` : undefined;
+    if (drawing) {
+      mkdirSync(join(dir, "checks/notes"), { recursive: true });
+      writeFileSync(join(dir, drawing), Buffer.from(change.drawing!.slice(change.drawing!.indexOf(",") + 1), "base64"));
+      rmSync(join(dir, drawing.replace(/\.png$/, ".jpg")), { force: true });
+    }
+    review.notes.push({ id, t: +change.t.toFixed(3), ...(anchor ? { anchor } : {}), text, status: "open", at: new Date().toISOString(), ...(drawing ? { drawing } : {}) });
   } else {
     const note = review.notes.find((x) => x.id === change.id);
     if (!note) throw Object.assign(new Error(`no note ${change.id}`), { code: 404 });
-    if (change.remove) review.notes = review.notes.filter((x) => x !== note);
+    if (change.remove) {
+      review.notes = review.notes.filter((x) => x !== note);
+      if (note.drawing) for (const f of [note.drawing, note.drawing.replace(/\.png$/, ".jpg")]) rmSync(join(dir, f), { force: true });
+    }
     else {
       if (change.text !== undefined) note.text = change.text.trim();
       if (change.status) note.status = change.status;
@@ -77,6 +113,7 @@ export function saveNote(dir: string, words: Word[], change: { id?: string; t?: 
     }
   }
   writeJson(file(dir), review);
+  return { id, drawing };
 }
 
 // What Claude is told when Owain sends the review.
@@ -96,7 +133,7 @@ export function startSend(dir: string, slug: string, r: Resolved, words: Word[])
   const { review, items } = loadReview(dir, r, words);
   const count = openNotes(review).length + openChanges(review, items).length;
   if (!count) return null;
-  const prompt = REVIEW(slug, formatFeedback(review, items, words));
+  const prompt = REVIEW(slug, formatFeedback(review, items, words, `projects/${slug}`, (n) => !!n.drawing && existsSync(join(dir, n.drawing.replace(/\.png$/, ".jpg")))));
   for (const n of review.notes) if (n.status === "open") n.status = "sent";
   writeJson(file(dir), review);
   rmSync(repliesFile(dir), { force: true });

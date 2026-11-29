@@ -108,7 +108,7 @@ const state = (p: ProjectSummary): { text: string; cls: string } | null =>
         : p.exported
         ? { text: "Exported", cls: "done" }
         : p.review?.approved
-          ? { text: `${p.review.approved} of ${p.review.total} approved`, cls: "" }
+          ? { text: p.review.approved === p.review.total ? "Reviewed" : "In review", cls: "" }
           : null;
 
 const Card: React.FC<{ p: ProjectSummary; onDelete: () => void }> = ({ p, onDelete }) => {

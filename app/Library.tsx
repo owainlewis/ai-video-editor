@@ -27,7 +27,7 @@ export const Library: React.FC<{
   onCut: (cut: CutPlan) => Promise<unknown>;
   onSelect: (range: { start: number; end: number; label?: string } | null) => void;
 }> = ({ slug, assets, words, onUse, onSeek, canvas, theme, bin, r, picked, onPick, cut, onCut, onSelect }) => {
-  const [tab, setTab] = useState<"clips" | "assets" | "graphics" | "effects" | "script">("graphics");
+  const [tab, setTab] = useState<"media" | "graphics" | "effects" | "script">("graphics");
   // A library card goes in at the playhead and opens in the inspector.
   const place = (card: string) =>
     api.post(slug, "place", { card, at: playhead.get() }).then((d) => onPick((d as { id: string }).id)).catch((e) => setError(String(e.message)));
@@ -50,7 +50,7 @@ export const Library: React.FC<{
   // Cards off the project's look stay out of the way unless asked for.
   const [showOff, setShowOff] = useState(false);
   const off = effects.filter((e) => e.off).length;
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState<"takes" | "assets" | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState("");
   const sentences = useMemo(() => toSentences(words), [words]);
@@ -88,11 +88,8 @@ export const Library: React.FC<{
   return (
     <aside className={`library ${canvas === "reel" ? "reel" : ""}`}>
       <div className="tabs">
-        <button className={tab === "clips" ? "on" : ""} onClick={() => setTab("clips")}>
-          Clips
-        </button>
-        <button className={tab === "assets" ? "on" : ""} onClick={() => setTab("assets")}>
-          Assets
+        <button className={tab === "media" ? "on" : ""} onClick={() => setTab("media")}>
+          Media
         </button>
         <button className={tab === "graphics" ? "on" : ""} onClick={() => setTab("graphics")}>
           Graphics
@@ -104,76 +101,77 @@ export const Library: React.FC<{
           Script
         </button>
       </div>
-      {tab === "clips" ? (
-        <div
-          className={`assets ${over ? "over" : ""}`}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes(SOURCE) || e.dataTransfer.types.includes(CLIP)) return;
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            addClips(e.dataTransfer.files);
-          }}
-        >
-          <p className="muted small">Takes and recordings for this video. Drag one onto the A-roll track to cut it in; split with B, trim by dragging an edge.</p>
-          <label className="add">
-            <input type="file" accept="video/*" multiple hidden onChange={(e) => addClips(e.target.files)} />
-            {uploading ? `Adding ${uploading}…` : "Drop takes here, or click to add"}
-          </label>
-          {error && <p className="error small">{error}</p>}
-          <div className="grid">
-            {bin.map((c) => (
-              <button
-                key={c.id}
-                className="asset"
-                draggable={c.ready}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(SOURCE, JSON.stringify({ src: c.id, length: c.duration }));
-                  e.dataTransfer.effectAllowed = "copy";
-                }}
-                title={c.ready ? `${c.name}. Drag onto the A-roll track.` : c.status?.error ?? c.status?.stage ?? "Importing"}
-              >
-                {c.ready ? <img src={`/${c.id === "main" ? slug : `${slug}/clips/${c.id}`}/checks/frame.jpg`} alt="" loading="lazy" /> : <span className="pending">{c.status?.error ? "Failed" : (c.status?.stage ?? "Importing")}</span>}
-                <span className="name">{c.name}</span>
-                {c.ready && <span className="dur">{clock(c.duration)}</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : tab === "assets" ? (
-        <div
-          className={`assets ${over ? "over" : ""}`}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes(CLIP)) return;
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            add(e.dataTransfer.files);
-          }}
-        >
-          <h4>This project</h4>
-          <label className="add">
-            <input type="file" accept="video/*,image/*" multiple hidden onChange={(e) => add(e.target.files)} />
-            {uploading ? `Adding ${uploading}…` : "Drop clips or images for this project"}
-          </label>
-          {error && <p className="error small">{error}</p>}
-          <div className="grid">
-            {assets.map((a) => (
-              <button key={a.path} className="asset" draggable={a.kind === "video"} onDragStart={(e) => drag(e, a.path, a.duration ?? 3)} onClick={() => onUse(a.path)} title={`Drag onto the timeline, or click to mention ${a.path} in your note`}>
-                <img src={`/${a.thumb}`} alt="" loading="lazy" />
-                <span className="name">{a.name}</span>
-                {a.duration !== undefined && <span className="dur">{clock(a.duration)}</span>}
-              </button>
-            ))}
-          </div>
+      {tab === "media" ? (
+        <div className="assets">
+          <section
+            className={`zone ${over === "takes" ? "over" : ""}`}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes(SOURCE) || e.dataTransfer.types.includes(CLIP)) return;
+              e.preventDefault();
+              setOver("takes");
+            }}
+            onDragLeave={() => setOver(null)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(null);
+              addClips(e.dataTransfer.files);
+            }}
+          >
+            <h4>Takes</h4>
+            <p className="muted small">Drag one onto the A-roll track to cut it in.</p>
+            <label className="add">
+              <input type="file" accept="video/*" multiple hidden onChange={(e) => addClips(e.target.files)} />
+              {uploading ? `Adding ${uploading}…` : "Drop takes here, or click to add"}
+            </label>
+            {error && <p className="error small">{error}</p>}
+            <div className="grid">
+              {bin.map((c) => (
+                <button
+                  key={c.id}
+                  className="asset"
+                  draggable={c.ready}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(SOURCE, JSON.stringify({ src: c.id, length: c.duration }));
+                    e.dataTransfer.effectAllowed = "copy";
+                  }}
+                  title={c.ready ? `${c.name}. Drag onto the A-roll track.` : c.status?.error ?? c.status?.stage ?? "Importing"}
+                >
+                  {c.ready ? <img src={`/${c.id === "main" ? slug : `${slug}/clips/${c.id}`}/checks/frame.jpg`} alt="" loading="lazy" /> : <span className="pending">{c.status?.error ? "Failed" : (c.status?.stage ?? "Importing")}</span>}
+                  <span className="name">{c.name}</span>
+                  {c.ready && <span className="dur">{clock(c.duration)}</span>}
+                </button>
+              ))}
+            </div>
+          </section>
+          <section
+            className={`zone ${over === "assets" ? "over" : ""}`}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes(CLIP) || e.dataTransfer.types.includes(SOURCE)) return;
+              e.preventDefault();
+              setOver("assets");
+            }}
+            onDragLeave={() => setOver(null)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(null);
+              add(e.dataTransfer.files);
+            }}
+          >
+            <h4>This project</h4>
+            <label className="add">
+              <input type="file" accept="video/*,image/*" multiple hidden onChange={(e) => add(e.target.files)} />
+              {uploading ? `Adding ${uploading}…` : "Drop clips or images for this project"}
+            </label>
+            <div className="grid">
+              {assets.map((a) => (
+                <button key={a.path} className="asset" draggable={a.kind === "video"} onDragStart={(e) => drag(e, a.path, a.duration ?? 3)} onClick={() => onUse(a.path)} title={`Drag onto the timeline, or click to mention ${a.path} in your note`}>
+                  <img src={`/${a.thumb}`} alt="" loading="lazy" />
+                  <span className="name">{a.name}</span>
+                  {a.duration !== undefined && <span className="dur">{clock(a.duration)}</span>}
+                </button>
+              ))}
+            </div>
+          </section>
           <h4>
             B-roll library <span className="muted">· every project</span>
           </h4>

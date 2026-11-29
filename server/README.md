@@ -10,13 +10,13 @@ The local API behind the editor. It serves the UI through Vite, serves project f
 
 - `index.ts`: `startServer(port = 4747)` returns `{ url, close }`. `serveFile(root, req, res, prefix = "")` serves a file with byte ranges and returns false if it did not. `media/qc.ts` uses it too.
 - `agent.ts`: `ask(projects, slug, note, selection, playhead, emit, onDone?, prompt?)`, `stop`, `isRunning`, `loadChat`, `promptFor`, types `ChatMessage` and `Selection`. `onDone(ok, from)` runs when Claude stops, given the version the note started on; what it returns goes on Claude's last message as `run` (`engine/changes.ts`, `Run`: time taken, versions `from` and `to`, and `planChanges` between them). Claude's answer is written when the run ends, not when its result arrives, so it carries the run.
-- `history.ts`: `snapshot(project, by)`, `undo`, `redo`, `versions`, `redoable`, `latest`, `readVersion(project, n)`, `revertTo(project, n, by)`, type `Version`.
+- `history.ts`: `snapshot(project, by)`, `undo`, `redo`, `versions`, `redoable`, `latest`, `readVersion(project, n)`, `revertTo(project, n, by)`, `notesByVersion(messages)` and `noteFor(version, notes)` (the note behind each of Claude's versions, matched by number and time, since numbers come back after an undo), `story(project, notes)` (every version newest first with what it changed, for the History list), types `Version`, `NoteRef` and `Entry`.
 - `insert.ts`: plan edits that roll back on new errors: `insertAt`, `placeOver`, `dropBroll`, `moveShotStart`, `moveShotEnd`, `editShot`, `placeCard`.
 - `assets.ts`: `listAssets(dir, slug)`, `saveAsset(dir, name, req)`, type `Asset`.
 - `suggest.ts`: `loadSuggestions`, `checkSuggestions`, `decide`, `SUGGEST`, type `Suggestion`.
 - `variants.ts`: `loadVariants`, `saveVariants`, `clearVariants`, `resolveVariants`, `VARIANTS`, types `Variant`, `Variants`, `ResolvedVariant`.
 - `trash.ts`: `trashProject(projects, slug, busy)`.
-- `review.ts`: the review file (`review.json`): `loadReview(dir, r, words)`, `setItem(dir, r, words, id, hash, change)`, `saveNote(dir, words, change)`, `startSend(dir, slug, r, words)`, `finishSend(dir)`, `REVIEW`, type `ReviewState`. The rules are in `engine/review.ts`.
+- `review.ts`: the review file (`review.json`): `loadReview(dir, r, words)`, `setItem(dir, r, words, id, hash, change)`, `approveAll(dir, r, words)` (approves every waiting item; returns how many), `saveNote(dir, words, change)` (returns `{ id, drawing }`; a drawing is saved as `checks/notes/<id>-<stamp>.png`, a name never reused, and the note action then makes the same name in `.jpg` with `noteFrame`, from its own copy of the resolved plan), `startSend(dir, slug, r, words)`, `finishSend(dir)`, `REVIEW`, type `ReviewState`. The rules are in `engine/review.ts`.
 
 ### Request order
 
@@ -42,6 +42,7 @@ API paths are split on `/` and compared by position. Extra trailing segments are
 | POST | `/api/projects/<slug>/delete` | Moves the project to `projects/.trash/`. |
 | GET | `/api/projects/<slug>?have` | `{ slug, status }` until ready, then the full project state, with `review`, `qc`, `mix`, `exportCheck` and `approval` (reels only: `state`, `ready`, `reason`, `record`, `folder`, `reveal`). |
 | GET | `/api/projects/<slug>/clips` | The project's bin. |
+| GET | `/api/projects/<slug>/history` | Every version, newest first: `{ n, at, by, note?, changes }` (`story`). |
 | POST | `/api/projects/<slug>/clips?name` | Saves a clip to the bin, starts a clip job, returns `{ id }`. |
 | POST | `/api/projects/<slug>/assets?name` | Saves an asset, returns `{ path }`. |
 | POST | `/api/projects/<slug>/chat` | `{ note, selection?, playhead? }`. Starts Claude. Returns before it finishes. |
@@ -65,6 +66,7 @@ API paths are split on `/` and compared by position. Extra trailing segments are
 | POST | `/api/projects/<slug>/mix` | Starts a preview mix job. |
 | POST | `/api/projects/<slug>/review` | `{ id, hash, status?, comment? }`. Saves a decision on one review item. |
 | POST | `/api/projects/<slug>/note` | `{ t, text }` adds a timeline note; `{ id, text?, status?, remove? }` changes one. |
+| POST | `/api/projects/<slug>/review-all` | Approves every review item still waiting. Items asked to change keep that. |
 | POST | `/api/projects/<slug>/review-send` | Starts Claude with every open note and change. |
 | POST | `/api/projects/<slug>/approve` | Copies a reel's current export and cover to the approved folder (`media/approve.ts`). Waits for the cover; returns `{ ok, record }`. |
 | POST | `/api/projects/<slug>/unapprove` | Moves the reel's approved files to the Trash and drops `approved.json`. |
@@ -112,7 +114,7 @@ API paths are split on `/` and compared by position. Extra trailing segments are
 ## Side Effects
 
 - `GET /api/projects/<slug>` also writes `review.json` when the plan's items changed since the last read.
-- `setItem` writes `build/review/<id>-<hash>.json` (the item's resolved shots) the first time a decision is made on that version.
+- `setItem` and `approveAll` write `build/review/<id>-<hash>.json` (the item's resolved shots) the first time a decision is made on that version.
 - `finishSend` reads and deletes `review-replies.json`, which Claude writes.
 - `qc` and `mix` start detached jobs (`cli.ts qc <slug> --status --cached`, `cli.ts mix <slug> --status`) that report in `status.json`.
 

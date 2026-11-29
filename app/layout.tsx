@@ -179,30 +179,15 @@ export const Splitters: React.FC<{ panels: Panels; set: (c: Partial<Panels>) => 
   );
 };
 
-const Svg: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>
-    {children}
-  </svg>
-);
-const LeftIcon: React.FC<{ on: boolean }> = ({ on }) => <Svg><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><rect x="1.5" y="2.5" width="4.5" height="11" rx="2" fill={on ? "currentColor" : "none"} /></Svg>;
-const RightIcon: React.FC<{ on: boolean }> = ({ on }) => <Svg><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><rect x="10" y="2.5" width="4.5" height="11" rx="2" fill={on ? "currentColor" : "none"} /></Svg>;
-const InspectorIcon: React.FC<{ on: boolean }> = ({ on }) => <Svg><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M9 2.5v11" /><path d="M10.8 6h1.9M10.8 8h1.9M10.8 10h1.2" strokeWidth={on ? 1.6 : 1} /></Svg>;
-const BottomIcon: React.FC<{ on: boolean }> = ({ on }) => <Svg><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><rect x="1.5" y="9" width="13" height="4.5" rx="2" fill={on ? "currentColor" : "none"} /></Svg>;
+// The inspector takes room only while a graphic is picked: with nothing to edit it is not drawn,
+// so the viewer and Claude get the width. ⌘4 still hides it while a graphic is open.
+export const onScreen = (p: Panels, picked: boolean): Panels => ({ ...p, showInspector: p.showInspector && picked });
 
-const TOGGLES: { which: Show; name: string; key: string; Icon: React.FC<{ on: boolean }> }[] = [
-  { which: "showLeft", name: "the library", key: "⌘1", Icon: LeftIcon },
-  { which: "showBottom", name: "the timeline", key: "⌘2", Icon: BottomIcon },
-  { which: "showInspector", name: "the inspector", key: "⌘4", Icon: InspectorIcon },
-  { which: "showRight", name: "Claude", key: "⌘3", Icon: RightIcon },
-];
-
-// The buttons in the header that show and hide each panel, with their keys.
-export const PanelToggles: React.FC<{ panels: Panels; toggle: (w: Show) => void }> = ({ panels, toggle }) => (
-  <span className="panel-toggles">
-    {TOGGLES.map(({ which, name, key, Icon }) => (
-      <button key={which} className={`icon ${panels[which] ? "on" : ""}`} onClick={() => toggle(which)} title={`${panels[which] ? "Hide" : "Show"} ${name} (${key})`} aria-label={name} aria-pressed={panels[which]}>
-        <Icon on={panels[which]} />
-      </button>
-    ))}
-  </span>
-);
+// The panels, as lines in the View menu (ui.tsx), with their keys.
+export const panelItems = (panels: Panels, toggle: (w: Show) => void) =>
+  ([
+    ["showLeft", "Library", "⌘1"],
+    ["showBottom", "Timeline", "⌘2"],
+    ["showRight", "Claude", "⌘3"],
+    ["showInspector", "Inspector", "⌘4"],
+  ] as const).map(([which, label, key]) => ({ label, key, on: panels[which], act: () => toggle(which) }));

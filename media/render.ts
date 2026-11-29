@@ -41,6 +41,35 @@ export function stills(projects: string, slug: string, times: number[], log?: Lo
   });
 }
 
+// The frame a note was written on, with Owain's marks over it (server/review.ts): a still of the
+// plan at `t`, the marks scaled onto it, written as `out` (a .jpg). Async, so the server stays
+// responsive while Remotion bundles and draws it.
+export async function noteFrame(projects: string, slug: string, t: number, marks: string, out: string, log?: Log): Promise<void> {
+  const resolved = ensureResolved(projects, slug);
+  const still = tempSibling(out.replace(/\.jpg$/, ".still.jpg"));
+  // The plan as it is now, in a file of its own: an edit while this renders rewrites the shared one.
+  const props = tempSibling(out.replace(/\.jpg$/, ".props.json"));
+  writeJson(props, resolved);
+  const frame = Math.max(0, Math.min(Math.round(resolved.duration * FPS) - 1, Math.round(t * FPS)));
+  const argv = ["remotion", "still", "effects/index.ts", compositionFor(resolved.canvas).id, still, `--props=${props}`, `--frame=${frame}`, "--scale=0.5", "--image-format=jpeg", "--log=error"];
+  log?.(`$ npx ${argv.join(" ")}`.slice(0, 200));
+  try {
+    await new Promise<void>((ok, fail) => {
+      const p = spawn("npx", argv, { cwd: ROOT });
+      let tail = "";
+      const read = (c: Buffer) => (tail = (tail + c.toString()).slice(-2000));
+      p.stdout.on("data", read);
+      p.stderr.on("data", read);
+      p.on("error", fail);
+      p.on("close", (code) => (code === 0 ? ok() : fail(new Error(`the note's still failed:\n${tail}`))));
+    });
+    run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", still, "-i", marks, "-filter_complex", "[1:v][0:v]scale2ref[m][f];[f][m]overlay", "-q:v", "2", out], { log });
+  } finally {
+    rmSync(still, { force: true });
+    rmSync(props, { force: true });
+  }
+}
+
 // The plain cover card as an image (a .jpg), drawn from the plan's `cover`: the stand-in when a reel
 // has no cover.png from Higgsfield. It is not part of the reel. Async, so the server stays
 // responsive while Remotion bundles and draws it.

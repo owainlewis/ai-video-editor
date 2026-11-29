@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import type { Change } from "../engine/changes";
 import type { Resolved } from "../engine/schema";
 import { settledTime } from "../effects/preview";
-import { api, type ChatMessage, clock, type Issue, type Suggestion } from "./api";
+import { api, type ChatMessage, clock, type Suggestion } from "./api";
 import { type ChatRun, fieldName, groupChat, took } from "./runs";
 import { ask, confirmIt } from "./dialog";
 import { Clock, playhead } from "./playhead";
@@ -24,7 +24,7 @@ function useNow(on: boolean) {
 }
 
 // One changed graphic or plan field. A graphic still in the plan opens it, on its settled frame.
-const ChangeRow: React.FC<{ c: Change; r: Resolved | null; onOpen: (id: string, t: number) => void }> = ({ c, r, onOpen }) => {
+export const ChangeRow: React.FC<{ c: Change; r: Resolved | null; onOpen: (id: string, t: number) => void }> = ({ c, r, onOpen }) => {
   if (c.type === "plan")
     return (
       <li className="plan">
@@ -124,12 +124,11 @@ export const Chat: React.FC<{
   words: { text: string; start: number }[];
   note: string;
   setNote: (n: string) => void;
-  issues: Issue[];
   suggestions: Suggestion[];
   onSeek: (t: number) => void;
   onOpen: (id: string, t: number) => void;
   onClear: () => void;
-}> = ({ slug, r, messages, working, newest, selection, words, note, setNote, issues, suggestions, onSeek, onOpen, onClear }) => {
+}> = ({ slug, r, messages, working, newest, selection, words, note, setNote, suggestions, onSeek, onOpen, onClear }) => {
   const pending = suggestions.filter((s) => s.status === "pending");
   const [failed, setFailed] = useState<Record<string, string>>({});
   // Rejecting asks why; the reason goes with the suggestion, so the next round learns from it.
@@ -141,9 +140,6 @@ export const Chat: React.FC<{
       .then(() => setFailed((f) => ({ ...f, [id]: "" })))
       .catch((e) => setFailed((f) => ({ ...f, [id]: String(e.message) })));
   };
-  const [showChecks, setShowChecks] = useState(false);
-  const errorCount = issues.filter((i) => i.level === "error").length;
-  const warnCount = issues.length - errorCount;
   const [error, setError] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const runs = groupChat(messages, working);
@@ -226,16 +222,6 @@ export const Chat: React.FC<{
           <RunView key={g.note?.at ?? i} g={g} r={r} newest={newest} working={working} onOpen={onOpen} onRevert={revert} />
         ))}
       </div>
-      {issues.length > 0 && (
-        <div className="checks">
-          <button className="small" onClick={() => setShowChecks((v) => !v)} title="What the plan's checks found">
-            {errorCount > 0 && <span className="n error">{errorCount} error{errorCount > 1 ? "s" : ""}</span>}
-            {warnCount > 0 && <span className="n warn">{warnCount} warning{warnCount > 1 ? "s" : ""}</span>}
-            <span className="muted">{showChecks ? "Hide" : "Show"}</span>
-          </button>
-          {showChecks && issues.map((i, k) => <p key={k} className={`${i.level} small`}>{i.message}</p>)}
-        </div>
-      )}
       <div className="compose">
         {selection ? (
           <div className="chip">
