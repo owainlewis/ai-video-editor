@@ -24,7 +24,7 @@ import soundfile as sf
 
 from . import sfx
 from .dsp import SR
-from .library import SoundLibrary, decode, music_bed, music_files
+from .library import SoundLibrary, decode, music_bed, music_files, resolve_music_track
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -148,16 +148,18 @@ def main(project: Path, config: str = "build/audio.json", out_path: str = "build
         sf.write(work / "voice.wav", voice, SR, subtype="FLOAT")
 
         lib = library_root()
+        music_roots = [Path(d) for d in cfg.get("musicDirs", []) if d] + [lib / "music"]
+        sfx_roots = [Path(d) for d in cfg.get("sfxDirs", []) if d] + [lib / "sounds"]
         m = cfg.get("music")
         tracks: list[Path] = []
         if m:
             if m.get("track"):
-                track_path = lib / "music" / m["track"]
-                if not track_path.is_file():
-                    raise FileNotFoundError(f"music track not found: {track_path}")
+                track_path = resolve_music_track(music_roots, m["track"])
+                if track_path is None:
+                    raise FileNotFoundError(f"music track not found: {lib / 'music' / m['track']}")
                 tracks = [track_path]
             else:
-                tracks = music_files(lib / "music", m.get("mood", "focus"))
+                tracks = music_files(music_roots, m.get("mood", "focus"))
         if m and tracks:
             pick = tracks[sum(map(ord, project.name)) % len(tracks)]
             bed = music_bed(pick, seconds, cache, start=float(m.get("start", 0)))
@@ -194,14 +196,19 @@ def main(project: Path, config: str = "build/audio.json", out_path: str = "build
             sf.write(work / "music.wav", np.zeros((n, 2), dtype=np.float32), SR, subtype="FLOAT")
             music_db = -90.0
 
-        library = SoundLibrary(lib / "sounds", cache)
+        library = SoundLibrary(sfx_roots, cache)
         print(f"  sounds: {library.summary()}")
-        effects = sfx.render(cfg.get("sfx", []), seconds, 220.0, library, youtube=cfg.get("canvas") == "youtube")
+        sfx_map = cfg.get("sfxMap") or {}
+        sfx_events = [
+            {**ev, "kind": sfx_map.get(ev.get("kind", ""), ev.get("kind", ""))} if isinstance(ev, dict) and sfx_map else ev
+            for ev in cfg.get("sfx", [])
+        ]
+        effects = sfx.render(sfx_events, seconds, 220.0, library, youtube=cfg.get("canvas") == "youtube")
         sf.write(work / "sfx.wav", fit(effects * 0.5), SR, subtype="FLOAT")
 
         # Reels: effects 6 dB louder than YouTube's (Owain, 2026-11-13: "quite quiet"); a placed sound
         # now peaks about 10 dB under the voice instead of 16.
-        fx_db = -7.0 if cfg.get("canvas") == "youtube" else -1.0
+        fx_db = (-7.0 if cfg.get("canvas") == "youtube" else -1.0) + float(cfg.get("sfxGainOffset", 0.0))
         graph = (
             duck_graph(gain, music_db) + ";"
             f"[2:a]volume={fx_db}dB[fx];"

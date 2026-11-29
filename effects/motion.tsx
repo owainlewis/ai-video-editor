@@ -8,6 +8,7 @@
 import React from "react";
 import { Easing, interpolate } from "remotion";
 import { clamp } from "./theme";
+import { usePack } from "./pack";
 
 export const FAST = 0.18;
 export const MOVE = 0.46;
@@ -19,10 +20,18 @@ export const easeInOut = Easing.bezier(0.55, 0, 0.1, 1);
 export const prog = (t: number, at: number, d = FAST, e = easeOut) => (isFinite(at) ? interpolate(t, [at, at + d], [0, 1], { ...clamp, easing: e }) : 0);
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-// Blur in: the one way content arrives.
-export const In: React.FC<{ t: number; at: number; rise?: number; children: React.ReactNode; style?: React.CSSProperties }> = ({ t, at, rise = 18, children, style }) => {
-  const k = prog(t, at);
-  return <div style={{ opacity: k, filter: `blur(${(1 - k) * 8}px)`, translate: `0 ${(1 - k) * rise}px`, ...style }}>{children}</div>;
+// Pack-aware content entrance: defaults to blur-rise (identical to Ivory), and adapts when a style
+// pack selects slide-up, scale-pop, fade, or cut.
+export const In: React.FC<{ t: number; at: number; rise?: number; children: React.ReactNode; style?: React.CSSProperties }> = ({ t, at, rise, children, style }) => {
+  const m = usePack().motion;
+  if (m.entrance === "cut") return <div style={{ opacity: t >= at ? 1 : 0, ...style }}>{children}</div>;
+  const easing = Easing.bezier(...m.ease);
+  const k = prog(t, at, m.enter, easing);
+  const dy = rise ?? m.rise;
+  if (m.entrance === "fade") return <div style={{ opacity: k, ...style }}>{children}</div>;
+  if (m.entrance === "slide-up") return <div style={{ opacity: k, translate: `0 ${(1 - k) * dy}px`, ...style }}>{children}</div>;
+  if (m.entrance === "scale-pop") return <div style={{ opacity: k, scale: String(0.92 + 0.08 * k), ...style }}>{children}</div>;
+  return <div style={{ opacity: k, filter: m.blur > 0 ? `blur(${(1 - k) * m.blur}px)` : undefined, translate: `0 ${(1 - k) * dy}px`, ...style }}>{children}</div>;
 };
 
 // The second beat: a highlighter that sweeps behind words, left to right, about a second after the

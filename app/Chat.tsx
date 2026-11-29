@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import type { Change } from "../engine/changes";
 import type { Resolved } from "../engine/schema";
 import { settledTime } from "../effects/preview";
-import { api, type ChatMessage, clock, type Issue, type Suggestion } from "./api";
+import { type AgentProvider, api, type ChatMessage, clock, type Issue, type Suggestion } from "./api";
 import { type ChatRun, fieldName, groupChat, took } from "./runs";
 import { ask, confirmIt } from "./dialog";
 import { Clock, playhead } from "./playhead";
@@ -145,6 +145,11 @@ export const Chat: React.FC<{
   const errorCount = issues.filter((i) => i.level === "error").length;
   const warnCount = issues.length - errorCount;
   const [error, setError] = useState("");
+  const [provider, setProvider] = useState<AgentProvider>("claude");
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    api.styles().then((res) => setProvider(res.agent.provider)).catch(() => {});
+  }, []);
   const list = useRef<HTMLDivElement>(null);
   const runs = groupChat(messages, working);
   const steps = runs.at(-1)?.steps.length ?? 0;
@@ -172,12 +177,25 @@ export const Chat: React.FC<{
   };
 
   const said = selection ? words.filter((w) => w.start >= selection.start - 0.05 && w.start < selection.end).map((w) => w.text).join(" ") : "";
+  const copyContext = async () => {
+    try {
+      const { context } = await api.context(slug, {
+        note: note.trim() || undefined,
+        ...(selection ? { start: selection.start, end: selection.end } : { at: playhead.get() }),
+      });
+      await navigator.clipboard.writeText(context);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch (e) {
+      setError(String((e as Error).message));
+    }
+  };
   const send = async () => {
     if (!note.trim() || working) return;
     setError("");
     pinned.current = true;
     try {
-      await api.post(slug, "chat", { note, selection: selection && { start: selection.start, end: selection.end }, playhead: playhead.get() });
+      await api.post(slug, "chat", { note, selection: selection && { start: selection.start, end: selection.end }, playhead: playhead.get(), provider });
       setNote("");
     } catch (e) {
       setError(String((e as Error).message));
@@ -187,9 +205,24 @@ export const Chat: React.FC<{
   return (
     <aside className="chat">
       <div className="panel-bar suggest-bar">
-        <b>Claude</b>
+        <select
+          aria-label="Agent provider"
+          title="Choose which coding agent edits this project"
+          value={provider}
+          onChange={(e) => setProvider(e.target.value as AgentProvider)}
+          disabled={working}
+          style={{ height: 26, width: "auto", whiteSpace: "nowrap", flexShrink: 0, borderRadius: 6, padding: "0 6px", fontSize: 12, fontWeight: 600 }}
+        >
+          <option value="claude">Claude</option>
+          <option value="codex">Codex</option>
+          <option value="agy">Antigravity (agy)</option>
+          <option value="external">External</option>
+        </select>
         <span className="spacer" />
         {pending.length > 0 && <span className="muted small">{pending.length} to review</span>}
+        <button className="small" onClick={copyContext} title="Copy the active style pack brief, selection, and transcript context for any external agent">
+          {copied ? "Copied" : "Copy context"}
+        </button>
         <button onClick={() => api.post(slug, "suggest").catch((e) => setError(String(e.message)))} disabled={working}>
           Suggest graphics
         </button>

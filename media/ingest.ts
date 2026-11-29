@@ -4,11 +4,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import type { Word } from "../engine/schema.ts";
-import { type Config, safeConfig } from "./config.ts";
+import { type Config, safeConfig, transcribeSetting } from "./config.ts";
 import { ffmpeg, ffmpegProgress, hasHardwareH264, type Log, probeDuration, probeSize, readJson, ROOT, run, speechEnd, writeJson } from "./tools.ts";
 
-// Names Whisper otherwise mishears ("CodeCode" for Claude Code).
-const VOCAB = "Claude Code, Codex, Claude, Anthropic, OpenAI, GitHub, MCP, LLM, AI agents, Cursor, Gemini.";
+// Default vocabulary hint for Whisper; override per user in studio.yaml under `transcribe.vocab`.
+const DEFAULT_VOCAB = "Claude Code, Codex, Claude, Anthropic, OpenAI, GitHub, MCP, LLM, AI agents, Cursor, Gemini.";
 
 export type Status = { stage: string; done: boolean; error?: string; at: string; pid?: number };
 
@@ -80,21 +80,27 @@ async function prepare(dir: string, file: string, log: Log, fixed?: [number, num
   setStatus(dir, "Preparing footage");
   const [sw, sh] = probeSize(file);
   const length = probeDuration(file);
-  // Keep the footage's own shape. 4K landscape stays 4K: a 9:16 reel uses a vertical slice of it.
-  const size: [number, number] = fixed ?? (sw > sh ? (sw >= 3840 ? [3840, 2160] : [1920, 1080]) : [1080, 1920]);
+  // Keep 4K resolution for both landscape (3840x2160) and portrait (2160x3840) footage so zooms
+  // and split crops never upscale already-downscaled 1080p pixels.
+  const size: [number, number] =
+    fixed ?? (sw > sh ? (sw >= 3840 ? [3840, 2160] : [1920, 1080]) : sh >= 3840 || sw >= 2160 ? [2160, 3840] : [1080, 1920]);
   // One pass over the footage writes the 30 fps working copy, the editor's preview and the voice.
   // The preview is at most 1920 on its long side with a keyframe every half second, so scrubbing
   // is quick; 4K masters and 24-bit WAV do not play well in a browser.
-  const fit = `scale=${size[0]}:${size[1]}:force_original_aspect_ratio=increase,crop=${size[0]}:${size[1]},fps=30,setsar=1`;
+  const fit = `scale=${size[0]}:${size[1]}:force_original_aspect_ratio=increase:flags=lanczos,crop=${size[0]}:${size[1]},fps=30,setsar=1`;
   const small = size[0] >= size[1] ? "scale=min(1920\\,iw):-2" : "scale=-2:min(1920\\,ih)";
   const hw = hasHardwareH264();
-  const enc = (mbps: number) => (hw ? ["-c:v", "h264_videotoolbox", "-b:v", `${mbps}M`] : ["-c:v", "libx264", "-crf", mbps > 20 ? "16" : "22", "-preset", "veryfast"]);
-  const master = size[0] * size[1] > 1920 * 1080 ? 60 : 24;
+  const rec709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"];
+  const enc = (mbps: number, isMaster: boolean) =>
+    hw
+      ? ["-c:v", "h264_videotoolbox", "-profile:v", "high", "-b:v", `${mbps}M`, ...(isMaster ? rec709 : [])]
+      : ["-c:v", "libx264", "-profile:v", "high", "-crf", isMaster ? "13" : "22", "-preset", isMaster ? "fast" : "veryfast", ...(isMaster ? rec709 : [])];
+  const master = size[0] * size[1] > 1920 * 1080 ? 80 : 35;
   let last = -1;
   await ffmpegProgress([
     "-i", file, "-filter_complex", `[0:v]${fit},split=2[w][p];[p]${small}[pv]`,
-    "-map", "[w]", ...enc(master), "-pix_fmt", "yuv420p", "-an", join(dir, "source/talking.mp4"),
-    "-map", "[pv]", ...enc(8), "-g", "15", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", join(dir, "build/preview.mp4"),
+    "-map", "[w]", ...enc(master, true), "-pix_fmt", "yuv420p", "-an", join(dir, "source/talking.mp4"),
+    "-map", "[pv]", ...enc(8, false), "-g", "15", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", join(dir, "build/preview.mp4"),
     "-map", "0:a:0?", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s24le", join(dir, "source/voice.wav"),
   ], length, (f) => {
     const pct = Math.floor(f * 100);
@@ -116,16 +122,51 @@ async function prepare(dir: string, file: string, log: Log, fixed?: [number, num
 export function transcribe(dir: string, log?: Log): Word[] {
   const tmp = join(dir, "build/whisper");
   mkdirSync(tmp, { recursive: true });
+  const setting = transcribeSetting();
+  const vocab = setting.vocab ?? DEFAULT_VOCAB;
+  const provider = setting.provider === "auto" ? (process.platform === "darwin" && process.arch === "arm64" ? "mlx" : "faster-whisper") : setting.provider;
+  const wav = join(dir, "source/voice.wav");
   // On long recordings Whisper's default conditioning loops one phrase for minutes and drops
   // whole sections (the 1h51m course take, 2026-11-15); without it the transcript comes out clean.
-  const long = probeDuration(join(dir, "source/voice.wav")) > 20 * 60 ? ["--condition-on-previous-text", "False", "--hallucination-silence-threshold", "2"] : [];
-  run("uvx", ["--from", "mlx-whisper", "mlx_whisper", join(dir, "source/voice.wav"), "--model", "mlx-community/whisper-large-v3-turbo",
-    "--language", "en", "--word-timestamps", "True", "--output-format", "json", "--output-dir", tmp, "--initial-prompt", VOCAB, ...long], { log });
-  // Python's json writes NaN for some scores, which JSON.parse rejects; nothing here reads them.
-  const data = JSON.parse(readFileSync(join(tmp, "voice.json"), "utf8").replace(/\bNaN\b/g, "null")) as { segments: { words?: { word: string; start: number; end: number }[] }[] };
-  const raw: Word[] = data.segments.flatMap((s) => s.words ?? []).filter((w) => w.word.trim())
-    .map((w) => ({ text: w.word.trim(), start: +w.start.toFixed(3), end: +w.end.toFixed(3) }));
-  const words = cleanWords(raw, speechEnd(join(dir, "source/voice.wav")));
+  const isLong = probeDuration(wav) > 20 * 60;
+
+  let raw: Word[];
+  if (provider === "mlx") {
+    const long = isLong ? ["--condition-on-previous-text", "False", "--hallucination-silence-threshold", "2"] : [];
+    const model = setting.model ?? "mlx-community/whisper-large-v3-turbo";
+    run("uvx", ["--from", "mlx-whisper", "mlx_whisper", wav, "--model", model,
+      "--language", "en", "--word-timestamps", "True", "--output-format", "json", "--output-dir", tmp, "--initial-prompt", vocab, ...long], { log });
+    // Python's json writes NaN for some scores, which JSON.parse rejects; nothing here reads them.
+    const data = JSON.parse(readFileSync(join(tmp, "voice.json"), "utf8").replace(/\bNaN\b/g, "null")) as { segments: { words?: { word: string; start: number; end: number }[] }[] };
+    raw = data.segments.flatMap((s) => s.words ?? []).filter((w) => w.word.trim())
+      .map((w) => ({ text: w.word.trim(), start: +w.start.toFixed(3), end: +w.end.toFixed(3) }));
+  } else if (provider === "faster-whisper") {
+    const model = setting.model ?? "small.en";
+    const py = [
+      "import json, sys",
+      "from faster_whisper import WhisperModel",
+      "m = WhisperModel(sys.argv[2], device='auto', compute_type='int8')",
+      "segs, _ = m.transcribe(sys.argv[1], language='en', word_timestamps=True, initial_prompt=sys.argv[3], condition_on_previous_text=(sys.argv[4] != '1'))",
+      "out = [{'text': w.word.strip(), 'start': round(w.start, 3), 'end': round(w.end, 3)} for s in segs for w in (s.words or []) if w.word.strip()]",
+      "open(sys.argv[5], 'w').write(json.dumps(out))",
+    ].join("\n");
+    const outFile = join(tmp, "faster-words.json");
+    run("uvx", ["--with", "faster-whisper", "python", "-c", py, wav, model, vocab, isLong ? "1" : "0", outFile], { log });
+    raw = readJson<Word[]>(outFile);
+  } else if (provider === "whisper-cpp") {
+    const model = setting.model ?? "ggml-base.en.bin";
+    const outPrefix = join(tmp, "whisper-cpp");
+    run("whisper-cli", ["-m", model, "-f", wav, "-ojf", "-of", outPrefix], { log });
+    const data = readJson<{ transcription?: { tokens?: { text: string; offsets?: { from: number; to: number } }[] }[] }>(`${outPrefix}.json`);
+    raw = (data.transcription ?? [])
+      .flatMap((seg) => seg.tokens ?? [])
+      .filter((t) => t.text.trim() && !t.text.startsWith("["))
+      .map((t) => ({ text: t.text.trim(), start: +((t.offsets?.from ?? 0) / 1000).toFixed(3), end: +((t.offsets?.to ?? 0) / 1000).toFixed(3) }));
+  } else {
+    throw new Error(`Transcribe provider "${provider}" is not yet configured for offline CLI execution; set transcribe.provider to mlx, faster-whisper, or whisper-cpp in studio.yaml.`);
+  }
+
+  const words = cleanWords(raw, speechEnd(wav));
   writeJson(join(dir, "transcript.json"), words);
   writeFileSync(join(dir, "transcript.txt"), words.map((w, i) => `${String(i).padStart(4)}  ${w.start.toFixed(2).padStart(7)}-${w.end.toFixed(2).padEnd(7)} ${w.text}`).join("\n") + "\n");
   return words;

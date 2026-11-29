@@ -348,6 +348,13 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
 
   const aspect = r ? compositionFor(r.canvas).width / compositionFor(r.canvas).height : 9 / 16;
   const fitted = useFit(screen, aspect, !!(r && p?.words));
+  // Available Edit Style Packs, loaded once and refreshed when packs change.
+  const [styles, setStyles] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    const load = () => api.styles().then((res) => setStyles(res.packs.map((x) => ({ id: x.id, name: x.name })))).catch(() => {});
+    load();
+    return api.events((ev) => ev.type === "styles" && load());
+  }, []);
 
   if (error) return <Shell title={slug}><p className="error pad">{error}</p></Shell>;
   if (!p) return <Shell title={slug}><p className="pad muted">Loading…</p></Shell>;
@@ -376,6 +383,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   // A reel whose final export is current is approved from here; Approve is then the next step.
   const approval = p.approval;
   const toApprove = !!approval?.ready && approval.state !== "approved" && !rendering;
+
   // Notes not yet closed, where their words are now.
   const notes = (review?.review.notes ?? []).filter((n) => n.status !== "done").map((n) => ({ ...n, t: noteTime(n, p.words!) }));
 
@@ -388,6 +396,21 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
       tools={<PanelToggles panels={panels} toggle={layout.toggle} />}
       actions={
         <>
+          {styles.length > 0 && (
+            <select
+              aria-label="Style pack"
+              title="Switch Edit Style Pack"
+              value={r.pack?.id ?? r.style ?? "ivory-clean"}
+              onChange={(e) => api.post(slug, "style", { style: e.target.value }).catch(() => {})}
+              style={{ height: 28, width: "auto", minWidth: 116, whiteSpace: "nowrap", flexShrink: 0, borderRadius: 6, padding: "0 8px", fontSize: 12 }}
+            >
+              {styles.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
           <button className="icon" onClick={() => api.post(slug, "undo")} disabled={(p.versions?.length ?? 0) < 2} title="Undo: go back to the previous version of the plan and cut (⌘Z)" aria-label="Undo">
             <UndoIcon />
           </button>

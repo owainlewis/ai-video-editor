@@ -2,6 +2,7 @@
 // resolves every spoken anchor to a time and writes `build/edit.resolved.json`,
 // which is what the Remotion composition renders.
 import { z } from "zod";
+import type { ResolvedStylePack } from "./pack";
 
 // A phrase the speaker says. Shots and reveals land on its first word.
 // Each anchor must come after the previous shot's anchor in the transcript.
@@ -741,6 +742,8 @@ export type Resolved = {
   split: "half" | "inset";
   canvas: "reel" | "youtube";
   style?: string;
+  // Resolved Edit Style Pack (colors, typography, surfaces, motion, transitions, audio, rules).
+  pack?: ResolvedStylePack;
   captions: boolean;
   theme?: "light" | "dark" | "black";
   palette?: "forest" | "light";

@@ -1,0 +1,115 @@
+id: ivory-clean
+name: Ivory Clean
+description: Warm off-white paper stage, deep pine green accent, bold lowercase Helvetica, hard cuts, and crisp line diagrams.
+
+colors:
+  light:
+    bg: "#F4F1EA"
+    card: "#F4F1EA"
+    chip: "#E9E4DA"
+    ink: "#1A2622"
+    muted: "#6F7772"
+    faint: "#D0CABD"
+    line: "rgba(26,38,34,0.14)"
+    accent: "#213B34"
+    accentText: "#213B34"
+    shadow: "none"
+  dark:
+    bg: "#192E28"
+    card: "#192E28"
+    chip: "#263F38"
+    ink: "#F7F3EC"
+    muted: "#A9B6B0"
+    faint: "#34504A"
+    line: "rgba(247,243,236,0.16)"
+    accent: "#B7CDBF"
+    accentText: "#E9EFEA"
+    shadow: "none"
+  kitLight:
+    stage: "#F6F6F3"
+    diagram: "#F6F6F3"
+    card: "#000000"
+    text: "#123A2E"
+    line: "#123A2E"
+    accent: "#2F7550"
+    dim: "rgba(18,58,46,0.42)"
+    faint: "rgba(18,58,46,0.14)"
+  kitDark:
+    stage: "#0E1612"
+    diagram: "#1D3832"
+    card: "#0E1612"
+    text: "#FFFFFF"
+    line: "#F5F5F2"
+    accent: "#B7CDBF"
+    dim: "rgba(245,245,242,0.38)"
+    faint: "rgba(245,245,242,0.14)"
+  split:
+    line: "rgba(26,38,34,0.12)"
+    shadow: "none"
+    highlight: "rgba(33,59,52,0.16)"
+  terminal: "#1A2622"
+  onAccent: "#F7F3EC"
+
+typography:
+  sans: '"Helvetica Neue", Helvetica, Arial, sans-serif'
+  serif: 'Signifier, "Iowan Old Style", Georgia, serif'
+  label: '"Helvetica Neue", Helvetica, Arial, sans-serif'
+  code: '"SF Mono", "JetBrains Mono", Menlo, monospace'
+  displayFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif'
+  displayWeight: 700
+  displayTracking: -0.03
+  displayLeading: 1.04
+  displayCase: lowercase
+  accentStyle: italic
+  fonts: []
+
+surface:
+  pattern: grid
+  backdropOpacity: 1
+  textureOpacity: 0.08
+  grain: 0
+  vignette: 0
+
+layout:
+  defaultPalette: light
+  defaultTheme: light
+  split: half
+  splitRatio: [0.45, 0.1, 0.45]
+  radius: 6
+  cardRadius: 26
+  captions: clean
+  chapter: stack
+  chart: bare
+  grade:
+    brightness: 1
+    contrast: 1
+    saturate: 1
+
+motion:
+  entrance: blur-rise
+  exit: cut
+  transition:
+    kind: hard-cut
+    duration: 0
+  ease: [0.16, 1, 0.3, 1]
+  enter: 0.18
+  settle: 0.46
+  stagger: 0.08
+  blur: 8
+  rise: 18
+
+audio:
+  music:
+    mood: focus
+    start: 0
+    under: 11
+    openingOnly: false
+  sfx:
+    gainOffset: 0
+    map: {}
+
+rules:
+  maxStaticSeconds: 2
+  maxCardSeconds: 4
+  hookMaxSeconds: 5
+  forbidVisuals: []

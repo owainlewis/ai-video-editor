@@ -10,6 +10,8 @@ import { Accented, VisualView } from "./Visuals";
 import { WordsOver } from "./house";
 import type { Chunk, Resolved, ResolvedShot } from "../engine/schema";
 import { lastKept } from "../engine/resolve";
+import { DEFAULT_PACK } from "../engine/pack";
+import { packToBrand, ShotTransition, StageSurface, StylePackProvider } from "./pack";
 import { BRANDS, type Brand } from "../styles/brands";
 import { CutVideo, Soundtrack } from "./cut";
 
@@ -188,9 +190,11 @@ export const BrandType: React.FC<{ brand: Brand }> = ({ brand }) => (
 );
 
 export const Wide: React.FC<Resolved> = (r) => {
+  const pack = r.pack ?? DEFAULT_PACK;
+  const isCustomPack = pack.id !== DEFAULT_PACK.id;
   const black = r.theme === "black";
   // Dark cards are neutral Black unless the whole video is the old Graphite theme (Owain, 2026-11-09).
-  const brand = r.brand ? BRANDS[r.brand] : undefined;
+  const brand = r.brand ? BRANDS[r.brand] : packToBrand(pack);
   const theme = { ...softTheme(true, black, r.theme !== "dark"), brand };
   const frame = useCurrentFrame();
   const time = frame / r.fps;
@@ -202,10 +206,12 @@ export const Wide: React.FC<Resolved> = (r) => {
   // A cinematic title dims the picture a little so the line holds. No scrim, no gradient.
   const titled = shot.layout === "over" && (shot.visual?.kind === "title" || shot.visual?.kind === "words");
   const dim = titled ? interpolate(time, [shot.start, shot.start + 0.6, shot.end - 0.5, shot.end], [1, 0.62, 0.62, 1], clamp) : 1;
+  const rootClass = [brand ? "brand" : "", isCustomPack ? `pack-${pack.id}` : ""].filter(Boolean).join(" ") || undefined;
 
   return (
+    <StylePackProvider pack={pack}>
     <SoftThemeContext.Provider value={theme}>
-    <AbsoluteFill className={brand ? "brand" : undefined} style={{ background: r.alpha ? "transparent" : "#0E0E0D" }}>
+    <AbsoluteFill className={rootClass} style={{ background: r.alpha ? "transparent" : "#0E0E0D" }}>
       {brand && <BrandType brand={brand} />}
       {black && !r.alpha && designed(shot) && <Backdrop r={r} shots={r.shots} index={index} time={time} />}
       {black && shot.layout === "media" && shot.visual && solid(shot) && (
@@ -213,7 +219,12 @@ export const Wide: React.FC<Resolved> = (r) => {
           <SceneCanvas tone={tone} time={time} width={WW} height={WH} />
         </AbsoluteFill>
       )}
-      {!black && onCanvas && <SceneCanvas tone={tone} time={time} width={WW} height={WH} />}
+      {!black && onCanvas && (
+        <>
+          <SceneCanvas tone={tone} time={time} width={WW} height={WH} />
+          {isCustomPack && <StageSurface pack={pack} tone={tone} faint={pal(tone, theme).faint} />}
+        </>
+      )}
       {r.shots.map((head, i) => {
         const visual = head.visual;
         if (!visual || head.keep) return null;
@@ -278,11 +289,13 @@ export const Wide: React.FC<Resolved> = (r) => {
         const vw = area.w / k, vh = area.h / k;
         return (
           <Sequence key={i} from={from} durationInFrames={dur} premountFor={15} name={`${i + 1} ${s.layout} ${visual.kind}`}>
-            <div style={{ position: "absolute", left: area.x, top: area.y, width: area.w, height: area.h, color: pal(tone, theme).ink, opacity: leaving, filter: `blur(${(1 - leaving) * 8}px)` }}>
-              <div style={{ position: "absolute", left: 0, top: 0, width: vw, height: vh, transform: `scale(${k})`, transformOrigin: "0 0", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <VisualView slug={r.slug} shot={s} time={time} w={vw} h={vh} v={visual} room={s.layout === "media" ? roomOf(area, k) : undefined} />
+            <ShotTransition time={time} start={s.start} end={s.end} pack={pack}>
+              <div style={{ position: "absolute", left: area.x, top: area.y, width: area.w, height: area.h, color: pal(tone, theme).ink, opacity: leaving, filter: `blur(${(1 - leaving) * 8}px)` }}>
+                <div style={{ position: "absolute", left: 0, top: 0, width: vw, height: vh, transform: `scale(${k})`, transformOrigin: "0 0", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <VisualView slug={r.slug} shot={s} time={time} w={vw} h={vh} v={visual} room={s.layout === "media" ? roomOf(area, k) : undefined} />
+                </div>
               </div>
-            </div>
+            </ShotTransition>
           </Sequence>
         );
       })}
@@ -294,5 +307,6 @@ export const Wide: React.FC<Resolved> = (r) => {
       <Soundtrack r={r} />
     </AbsoluteFill>
     </SoftThemeContext.Provider>
+    </StylePackProvider>
   );
 };

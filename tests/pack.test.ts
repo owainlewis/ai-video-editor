@@ -1,0 +1,110 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_PACK } from "../engine/pack.ts";
+import { packToBrand, packToCleanPalette } from "../effects/pack.tsx";
+import { cloneStylePack, listStylePacks, loadStylePack, scaffoldStyleFromImages, validateStylePack } from "../media/packs.ts";
+
+const dirs: string[] = [];
+const tempRoot = () => {
+  const d = mkdtempSync(join(tmpdir(), "studio-pack-"));
+  dirs.push(d);
+  mkdirSync(join(d, "styles"), { recursive: true });
+  return d;
+};
+
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+describe("built-in starter style packs", () => {
+  it("discovers and validates ivory-clean, terminal-dark, and warm-editorial", () => {
+    const packs = listStylePacks();
+    const ids = packs.map((p) => p.id);
+    expect(ids).toContain("ivory-clean");
+    expect(ids).toContain("terminal-dark");
+    expect(ids).toContain("warm-editorial");
+    for (const id of ["ivory-clean", "terminal-dark", "warm-editorial"]) {
+      expect(validateStylePack(id)).toEqual([]);
+      const loaded = loadStylePack(id);
+      expect(loaded.pack.prompt).toBeTruthy();
+    }
+  });
+
+  it("keeps ivory-clean identical to DEFAULT_PACK and maps custom packs to Brand and Palette", () => {
+    const ivory = loadStylePack("ivory-clean").pack;
+    expect(ivory.colors.light.accent).toBe(DEFAULT_PACK.colors.light.accent);
+    expect(packToBrand(ivory)).toBeUndefined();
+
+    const term = loadStylePack("terminal-dark").pack;
+    expect(term.colors.light.accent).toBe("#38BDF8");
+    expect(term.motion.entrance).toBe("slide-up");
+    expect(packToBrand(term)?.light.accent).toBe("#38BDF8");
+    expect(packToCleanPalette(term, "light").accent).toBe("#38BDF8");
+
+    const warm = loadStylePack("warm-editorial").pack;
+    expect(warm.motion.transition.kind).toBe("cross-fade");
+    expect(warm.motion.transition.duration).toBeCloseTo(0.22);
+    expect(warm.surface.pattern).toBe("paper");
+  });
+});
+
+describe("pack inheritance, assets, cloning, and image scaffolding", () => {
+  it("resolves extends chains, inlines assets, and collects sfx/music dirs in child-first order", () => {
+    const root = tempRoot();
+    mkdirSync(join(root, "styles/base/assets"), { recursive: true });
+    mkdirSync(join(root, "styles/base/sfx/whoosh"), { recursive: true });
+    mkdirSync(join(root, "styles/child/sfx/pop"), { recursive: true });
+    writeFileSync(join(root, "styles/base/assets/bg.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+    writeFileSync(
+      join(root, "styles/base/pack.yaml"),
+      "id: base\nname: Base\nsurface:\n  backdropLight: assets/bg.svg\ncolors:\n  light:\n    accent: '#112233'\n",
+    );
+    writeFileSync(join(root, "styles/base/prompt.md"), "Base brief");
+    writeFileSync(
+      join(root, "styles/child/pack.yaml"),
+      "id: child\nname: Child\nextends: base\nmotion:\n  transition:\n    kind: whip-pan\n    duration: 0.2\n",
+    );
+    writeFileSync(join(root, "styles/child/prompt.md"), "Child brief");
+
+    const loaded = loadStylePack("child", root);
+    expect(loaded.pack.colors.light.accent).toBe("#112233");
+    expect(loaded.pack.motion.transition.kind).toBe("whip-pan");
+    expect(loaded.pack.assetUrls["assets/bg.svg"]).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(loaded.pack.prompt).toContain("Base brief");
+    expect(loaded.pack.prompt).toContain("Child brief");
+    expect(loaded.sfxDirs).toEqual([join(root, "styles/child/sfx"), join(root, "styles/base/sfx")]);
+    expect(validateStylePack("child", root)).toEqual([]);
+  });
+
+  it("rejects inheritance cycles and missing assets", () => {
+    const root = tempRoot();
+    mkdirSync(join(root, "styles/a"), { recursive: true });
+    mkdirSync(join(root, "styles/b"), { recursive: true });
+    writeFileSync(join(root, "styles/a/pack.yaml"), "id: a\nextends: b\n");
+    writeFileSync(join(root, "styles/b/pack.yaml"), "id: b\nextends: a\n");
+    expect(() => loadStylePack("a", root)).toThrow(/cycle/i);
+
+    mkdirSync(join(root, "styles/broken"), { recursive: true });
+    writeFileSync(join(root, "styles/broken/pack.yaml"), "id: broken\nsurface:\n  texture: assets/nope.png\n");
+    expect(validateStylePack("broken", root)[0]).toMatch(/missing asset/);
+  });
+
+  it("clones a pack and scaffolds one from reference images", () => {
+    const root = tempRoot();
+    mkdirSync(join(root, "styles/ivory-clean"), { recursive: true });
+    writeFileSync(join(root, "styles/ivory-clean/pack.yaml"), "id: ivory-clean\nname: Ivory Clean\n");
+    const cloned = cloneStylePack("ivory-clean", "my-brand", { name: "My Brand", inherit: true }, root);
+    expect(cloned.pack.id).toBe("my-brand");
+    expect(cloned.pack.extends).toBe("ivory-clean");
+
+    const refImg = join(root, "sample-frame.png");
+    writeFileSync(refImg, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const { loaded, copiedRefs, agentPrompt } = scaffoldStyleFromImages("from-ref", [refImg], { base: "ivory-clean" }, root);
+    expect(loaded.pack.refs).toEqual(["refs/01-sample-frame.png"]);
+    expect(existsSync(join(root, copiedRefs[0]))).toBe(true);
+    expect(agentPrompt).toContain("styles/from-ref/refs/01-sample-frame.png");
+    expect(agentPrompt).toContain("style validate from-ref");
+  });
+});

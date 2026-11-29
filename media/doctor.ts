@@ -4,7 +4,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { arch, platform } from "node:os";
 import { join } from "node:path";
-import { CONFIG_FILE, configProblem } from "./config.ts";
+import { agentSetting, CONFIG_FILE, configProblem, defaultStylePack, transcribeSetting } from "./config.ts";
+import { listStylePacks } from "./packs.ts";
 import { envValue, ROOT } from "./tools.ts";
 
 export type Check = { name: string; ok: boolean; required: boolean; detail: string; fix?: string };
@@ -34,12 +35,15 @@ export function nodeOk(v: string): boolean {
 export function runChecks(root = ROOT): Check[] {
   const checks: Check[] = [];
   const mac = platform() === "darwin" && arch() === "arm64";
+  const tr = transcribeSetting(root);
+  const trActive = tr.provider === "auto" ? (mac ? "mlx" : "faster-whisper") : tr.provider;
+  const trOk = trActive === "mlx" ? mac : trActive === "whisper-cpp" ? !!version("whisper-cli", ["--help"]) : true;
   checks.push({
-    name: "Apple Silicon Mac",
-    ok: mac,
+    name: `Transcription (${trActive})`,
+    ok: trOk,
     required: true,
-    detail: mac ? "macOS on arm64" : `${platform()} ${arch()}`,
-    fix: "Studio transcribes with mlx-whisper, which needs an M-series Mac.",
+    detail: trActive === "mlx" ? (mac ? "mlx-whisper on Apple Silicon" : `${platform()} ${arch()} cannot run mlx-whisper`) : `${trActive} on ${platform()} ${arch()}`,
+    fix: trActive === "mlx" ? 'Set transcribe.provider: faster-whisper in studio.yaml on non-Apple-Silicon machines' : "Install whisper-cli or set transcribe.provider: faster-whisper",
   });
 
   checks.push({ name: "Node.js 22+", ok: nodeOk(process.version), required: true, detail: process.version, fix: "brew install node (or use nvm: nvm install 22)" });
@@ -50,13 +54,48 @@ export function runChecks(root = ROOT): Check[] {
   const uv = version("uv")?.split(" (")[0];
   checks.push({ name: "uv (Python runner)", ok: !!uv, required: true, detail: uv ?? "not found", fix: "brew install uv" });
 
-  const claude = version("claude")?.split(" (")[0];
+  const agent = agentSetting(root);
+  const detectedAgents = (["claude", "codex", "agy"] as const).filter((b) => !!version(b));
+  if (agent.provider === "external") {
+    checks.push({
+      name: "Editing agent",
+      ok: true,
+      required: false,
+      detail: `external mode (detected CLIs: ${detectedAgents.join(", ") || "none"})`,
+    });
+  } else if (agent.provider === "custom") {
+    checks.push({
+      name: "Editing agent (custom)",
+      ok: !!agent.command,
+      required: true,
+      detail: agent.command ? agent.command : "agent.command not set",
+      fix: "Set agent.command in studio.yaml, or switch agent.provider to claude, codex, agy, or external",
+    });
+  } else {
+    const v = version(agent.provider)?.split(" (")[0];
+    checks.push({
+      name: `Editing agent (${agent.provider})`,
+      ok: !!v,
+      required: true,
+      detail: v ? `${v} (also found: ${detectedAgents.filter((x) => x !== agent.provider).join(", ") || "none"})` : "not found",
+      fix:
+        agent.provider === "claude"
+          ? "npm install -g @anthropic-ai/claude-code (or set agent.provider to codex, agy, or external in studio.yaml)"
+          : agent.provider === "codex"
+            ? "npm install -g @openai/codex (or set agent.provider to claude, agy, or external in studio.yaml)"
+            : "Install the agy CLI (or set agent.provider to claude, codex, or external in studio.yaml)",
+    });
+  }
+
+  const packs = listStylePacks(root);
+  const activeStyle = defaultStylePack(root);
+  const hasActiveStyle = packs.some((p) => p.id === activeStyle);
   checks.push({
-    name: "Claude Code CLI",
-    ok: !!claude,
+    name: "Style packs",
+    ok: hasActiveStyle || activeStyle === "ivory-clean",
     required: true,
-    detail: claude ? `${claude} (sign in once by running claude)` : "not found",
-    fix: "npm install -g @anthropic-ai/claude-code, then run claude once to sign in",
+    detail: `${packs.length} installed (${packs.map((p) => p.id).join(", ") || "default"}); active: ${activeStyle}`,
+    fix: `Run npm run studio -- style list and set style: <id> in studio.yaml`,
   });
 
   const problem = configProblem(root);

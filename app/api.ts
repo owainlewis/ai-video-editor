@@ -71,8 +71,12 @@ export type Project = {
 export type Event =
   | { type: "hello"; boot: string; slug?: undefined }
   | { type: "plan" | "status"; slug: string }
-  | { type: "library" | "cards"; slug?: undefined }
+  | { type: "library" | "cards" | "styles"; slug?: undefined }
   | { type: "chat"; slug: string; message: ChatMessage | { role: "status"; text: string } };
+
+export type StylePackInfo = { id: string; name: string; description: string; extends?: string; hasPrompt: boolean; refs: string[]; hasSfx: boolean; hasMusic: boolean };
+export type AgentProvider = "claude" | "codex" | "agy" | "custom" | "external";
+export type StylesResponse = { packs: StylePackInfo[]; default: string; agent: { provider: AgentProvider; model?: string } };
 
 export type EventSourceLike = { onmessage: ((m: MessageEvent) => unknown) | null; close: () => void };
 
@@ -129,6 +133,14 @@ const json = async <T,>(res: Response): Promise<T> => {
 
 export const api = {
   projects: () => fetch("/api/projects").then((r) => json<ProjectSummary[]>(r)),
+  styles: () => fetch("/api/styles").then((r) => json<StylesResponse>(r)),
+  context: (slug: string, opts: { note?: string; start?: number; end?: number; at?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.note) q.set("note", opts.note);
+    if (opts.start !== undefined && opts.end !== undefined) (q.set("start", String(opts.start)), q.set("end", String(opts.end)));
+    else if (opts.at !== undefined) q.set("at", String(opts.at));
+    return fetch(`/api/projects/${slug}/context?${q}`).then((r) => json<{ context: string }>(r));
+  },
   library: () => fetch("/api/library").then((r) => json<{ busy: boolean; clips: LibraryClip[] }>(r)),
   effects: (canvas: string, removed = false) => fetch(`/api/effects?canvas=${canvas}${removed ? "&removed=1" : ""}`).then((r) => json<Effect[]>(r)),
   // Take a card out of the library, or add it back (media/cardlibrary.ts).

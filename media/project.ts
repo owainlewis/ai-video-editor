@@ -17,7 +17,9 @@ import { clippedWords, joins, loudJoins, mapTimes, placed } from "../engine/cut.
 import { resolveParts } from "../engine/parts.ts";
 import { resolveCta } from "../engine/cta.ts";
 import { MAIN } from "../engine/schema.ts";
-import { configProblem, coverCard } from "./config.ts";
+import { DEFAULT_PACK } from "../engine/pack.ts";
+import { configProblem, coverCard, defaultStylePack } from "./config.ts";
+import { loadStylePack, type LoadedPack } from "./packs.ts";
 import { ffmpeg, FPS, imageSize, isSafeName, mediaProbe, readJson, ROOT, safePath, writeJson } from "./tools.ts";
 
 // Where the placeholder speaker's face sits in its 1080x1920 frame (see effects/Speaker.tsx).
@@ -310,6 +312,17 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   const spoken = words.map((w) => w.text.toLowerCase()).join(" ");
   for (const a of plan.accents) if (!spoken.includes(a.toLowerCase())) issues.push({ level: "warn", message: `accent word not spoken: "${a}"` });
 
+  // Resolve the project's Edit Style Pack. Legacy "clean" / "ivory" names map to the configured
+  // default pack (ivory-clean unless overridden in studio.yaml).
+  const requestedPack = !plan.style || plan.style === "clean" || plan.style === "ivory" ? defaultStylePack() : plan.style;
+  let loadedPack: LoadedPack = { pack: DEFAULT_PACK, dir: "", sfxDirs: [], musicDirs: [] };
+  try {
+    loadedPack = loadStylePack(requestedPack);
+  } catch (e) {
+    issues.push({ level: "error", message: (e as Error).message });
+  }
+  const pack = loadedPack.pack;
+
   const resolved: Resolved = {
     slug,
     title: plan.title,
@@ -323,7 +336,8 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
     grade: plan.grade,
     split: plan.split,
     canvas: plan.canvas,
-    style: youtube ? "ivory" : "clean",
+    style: pack.id,
+    pack,
     captions: plan.captions ?? !youtube,
     theme: plan.theme,
     palette: plan.palette,
@@ -379,7 +393,19 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
     if (i < 0) issues.push({ level: "error", message: `music: "${music.until}" is not said, so the music has nowhere to stop` });
     else music = { ...music, end: words[i].start } as typeof music;
   }
-  writeJson(join(dir, exportCut ? "build/audio.export.json" : "build/audio.json"), { duration: meta.duration, canvas: plan.canvas, music, voiceGain: plan.voiceGain, mixed: plan.mixed, sfx: resolved.sfx, ...(exportCut ? { voice: exportCut.voice } : {}) });
+  writeJson(join(dir, exportCut ? "build/audio.export.json" : "build/audio.json"), {
+    duration: meta.duration,
+    canvas: plan.canvas,
+    music,
+    voiceGain: plan.voiceGain,
+    mixed: plan.mixed,
+    sfx: resolved.sfx,
+    ...(loadedPack.sfxDirs.length ? { sfxDirs: loadedPack.sfxDirs } : {}),
+    ...(loadedPack.musicDirs.length ? { musicDirs: loadedPack.musicDirs } : {}),
+    ...(pack.audio.sfx.gainOffset ? { sfxGainOffset: pack.audio.sfx.gainOffset } : {}),
+    ...(Object.keys(pack.audio.sfx.map).length ? { sfxMap: pack.audio.sfx.map } : {}),
+    ...(exportCut ? { voice: exportCut.voice } : {}),
+  });
   return { resolved, issues };
 }
 

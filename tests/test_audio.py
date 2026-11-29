@@ -516,3 +516,31 @@ class TestMixEdgeCases(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPackScopedAudioLibrary(unittest.TestCase):
+    def test_pack_sfx_and_music_override_global_library_with_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pack_sfx = root / "pack" / "sfx"
+            global_sfx = root / "global" / "sounds"
+            cache = root / "cache"
+
+            # Pack supplies its own `whoosh`; global supplies `whoosh` and `pop`.
+            _write_wav(pack_sfx / "whoosh" / "custom.wav", np.full((480, 2), 0.25, dtype=np.float32))
+            _write_wav(global_sfx / "whoosh" / "default.wav", np.full((480, 2), 0.1, dtype=np.float32))
+            _write_wav(global_sfx / "pop" / "default.wav", np.full((480, 2), 0.2, dtype=np.float32))
+
+            lib = library.SoundLibrary([pack_sfx, global_sfx], cache)
+            self.assertEqual([p.name for p in lib.files["whoosh"]], ["custom.wav"])
+            self.assertEqual([p.name for p in lib.files["pop"]], ["default.wav"])
+            self.assertEqual(lib.files["chime"], [])
+
+            pack_music = root / "pack" / "music"
+            global_music = root / "global" / "music"
+            _write_wav(pack_music / "dark" / "pack-track.wav", np.zeros((480, 2), dtype=np.float32))
+            _write_wav(global_music / "focus" / "global-track.wav", np.zeros((480, 2), dtype=np.float32))
+
+            self.assertEqual([p.name for p in library.music_files([pack_music, global_music], "dark")], ["pack-track.wav"])
+            self.assertEqual([p.name for p in library.music_files([pack_music, global_music], "focus")], ["global-track.wav"])
+            self.assertEqual(library.resolve_music_track([pack_music, global_music], "dark/pack-track.wav").name, "pack-track.wav")

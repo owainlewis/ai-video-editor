@@ -11,7 +11,13 @@ const PlanShot = z.looseObject({ at: z.string(), layout: z.string() });
 const none = z.object({});
 
 export const Actions = {
-  chat: z.object({ note: z.string().trim().min(1, "empty note"), selection: Range.nullish(), playhead: z.number().default(0) }),
+  chat: z.object({
+    note: z.string().trim().min(1, "empty note"),
+    selection: Range.nullish(),
+    playhead: z.number().default(0),
+    provider: z.enum(["claude", "codex", "agy", "custom", "external"]).optional(),
+  }),
+  style: z.object({ style: z.string().min(1) }),
   suggest: none,
   decide: z.object({ id: z.string(), accept: z.boolean(), note: z.string().default("") }),
   drop: z.object({ ref: z.string().min(1), at: z.number(), length: z.number().default(3) }),

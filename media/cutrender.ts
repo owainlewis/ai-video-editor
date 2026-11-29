@@ -41,8 +41,12 @@ export async function renderCut(projects: string, slug: string, onStage: (stage:
   const fps = num / den;
   const [w, h] = probeSize(main);
   const hw = hasHardwareH264();
-  // Encoded once at a high rate; the graphics pass encodes the finished file from this.
-  const enc = hw ? ["-c:v", "h264_videotoolbox", "-b:v", w >= 3840 ? "90M" : "35M"] : ["-c:v", "libx264", "-crf", "12", "-preset", "fast"];
+  // Encoded once at a very high rate in Rec.709; the graphics pass encodes the finished file from this.
+  const is4k = w * h > 1920 * 1080;
+  const rec709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"];
+  const enc = hw
+    ? ["-c:v", "h264_videotoolbox", "-profile:v", "high", "-b:v", is4k ? "120M" : "50M", ...rec709]
+    : ["-c:v", "libx264", "-profile:v", "high", "-crf", "11", "-preset", "fast", ...rec709];
 
   const segs = placed(cut);
   const frames = segmentFrames(segs, fps);
@@ -78,7 +82,7 @@ export async function renderCut(projects: string, slug: string, onStage: (stage:
       const pic = join(work, `${String(k).padStart(4, "0")}.mp4`);
       await ffmpegProgress([
         "-ss", seek.toFixed(6), "-i", source, "-t", (lead / fps + shown + 1).toFixed(6), "-an",
-        "-vf", `fps=${num}/${den}:start_time=0,trim=start_frame=${lead},setpts=PTS-STARTPTS,scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,tpad=stop_mode=clone:stop=${Math.ceil(fps)},trim=end_frame=${take.n}`,
+        "-vf", `fps=${num}/${den}:start_time=0,trim=start_frame=${lead},setpts=PTS-STARTPTS,scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},setsar=1,tpad=stop_mode=clone:stop=${Math.ceil(fps)},trim=end_frame=${take.n}`,
         ...enc, "-pix_fmt", "yuv420p", "-r", `${num}/${den}`, pic,
       ], shown, () => {}, log);
       const got = parseInt(execFileSync("ffprobe", ["-v", "error", "-count_packets", "-select_streams", "v:0", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", pic], { encoding: "utf8" }), 10);

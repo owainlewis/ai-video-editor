@@ -2,11 +2,31 @@
 # Every setting is optional; delete a line to use its default.
 # Keys and secrets go in .env, not here (see .env.example).
 
+# Default Edit Style Pack (folder under styles/<id>/pack.yaml).
+# Built-in: ivory-clean, terminal-dark, warm-editorial.
+style: ivory-clean
+
+# Which coding agent edits projects from the chat panel and CLI.
+agent:
+  # claude | codex | agy | custom | external
+  provider: claude
+  # Optional model override passed to the CLI.
+  # model: sonnet
+  # Required only when provider is "custom":
+  # command: "my-agent --prompt {prompt}"
+
+# Speech-to-text transcription backend.
+transcribe:
+  # auto (mlx on Apple Silicon, faster-whisper elsewhere) | mlx | faster-whisper | whisper-cpp
+  provider: auto
+  # Optional custom vocabulary hint for technical terms and brand names.
+  # vocab: "Remotion, TypeScript, Next.js, Kubernetes"
+
 # The music a new reel starts with.
 music:
-  # A file under library/music. Leave it out to pick from the mood's folder.
+  # A file under styles/<style>/music or library/music. Leave out to pick from the mood folder.
   track: reels/my-track.mp3
-  # focus, uplift or dark: the folder under library/music to pick from when there is no track.
+  # focus, uplift or dark: the folder to pick from when there is no track.
   mood: focus
   # Seconds into the track to begin, to skip a slow intro.
   start: 0
@@ -21,3 +41,8 @@ approved: ~/Reels/Approved
 
 # The blank portrait card reel covers are drawn on: a file in library/covers, without its extension.
 cover: me
+
+# Export quality settings.
+export:
+  # 1 = 1080x1920 (sharp Rec.709 native Instagram Reels), 2 = 2160x3840 (4K Shorts / master).
+  reelScale: 1
