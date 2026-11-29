@@ -19,7 +19,7 @@ import { resolveCta } from "../engine/cta.ts";
 import { MAIN } from "../engine/schema.ts";
 import { DEFAULT_PACK } from "../engine/pack.ts";
 import { configProblem, coverCard, defaultStylePack } from "./config.ts";
-import { loadStylePack, type LoadedPack } from "./packs.ts";
+import { loadStylePack, stagePackAssets, type LoadedPack } from "./packs.ts";
 import { ffmpeg, FPS, imageSize, isSafeName, mediaProbe, readJson, ROOT, safePath, writeJson } from "./tools.ts";
 
 // Where the placeholder speaker's face sits in its 1080x1920 frame (see effects/Speaker.tsx).
@@ -54,6 +54,7 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   } catch (e) {
     return { issues: [{ level: "error", message: `edit.json: ${String((e as Error).message ?? e)}` }] };
   }
+  const rawObj = rawEdit && typeof rawEdit === "object" && !Array.isArray(rawEdit) ? (rawEdit as Record<string, unknown>) : {};
   const parsed = Edit.safeParse(rawEdit);
   if (!parsed.success) return { issues: parsed.error.issues.map((i) => ({ level: "error", message: `edit.json ${i.path.join(".")}: ${i.message}` })) };
   const plan = parsed.data;
@@ -63,6 +64,21 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
 
   const probe = mediaProbe(dir);
   const { shots, issues } = resolveShots(plan, words, meta.duration, FPS, explicit);
+  // Resolve the project's Edit Style Pack early so omitted plan fields (palette, theme, split, grade)
+  // inherit the pack's defaults instead of schema fallbacks.
+  const requestedPack = !plan.style || plan.style === "clean" || plan.style === "ivory" ? defaultStylePack() : plan.style;
+  let loadedPack: LoadedPack = { pack: DEFAULT_PACK, dir: "", sfxDirs: [], musicDirs: [], assetFiles: {} };
+  try {
+    loadedPack = loadStylePack(requestedPack);
+  } catch (e) {
+    issues.push({ level: "error", message: (e as Error).message });
+  }
+  const pack = stagePackAssets(loadedPack, dir, slug);
+  const effectiveTheme = rawObj.theme !== undefined ? plan.theme : pack.layout.defaultTheme;
+  const effectivePalette = rawObj.palette !== undefined ? plan.palette : pack.layout.defaultPalette;
+  const effectiveSplit = rawObj.split !== undefined ? plan.split : pack.layout.split;
+  const effectiveGrade = rawObj.grade !== undefined ? plan.grade : pack.layout.grade;
+
   const { parts, issues: partIssues } = resolveParts(plan.parts, words, meta.duration, FPS, explicit);
   issues.push(...partIssues);
   if (explicit) {
@@ -76,7 +92,7 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
     if (plan.remove.length) issues.push({ level: "error", message: 'this project has a cut, so "remove" no longer applies; delete the stretch from the cut instead' });
   }
   // The video's theme is every graphic's tone unless a shot sets its own.
-  if (plan.theme === "dark" || plan.theme === "black") for (const s of shots) s.tone ??= "dark";
+  if (effectiveTheme === "dark" || effectiveTheme === "black") for (const s of shots) s.tone ??= "dark";
   // Every reel is a clean reel; YouTube has its own checks.
   const clean = !youtube;
   const { hook, issues: hookIssues } = clean ? resolveHook(plan.hook, words, shots, meta.duration, FPS, explicit) : { hook: undefined, issues: [] };
@@ -312,17 +328,6 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   const spoken = words.map((w) => w.text.toLowerCase()).join(" ");
   for (const a of plan.accents) if (!spoken.includes(a.toLowerCase())) issues.push({ level: "warn", message: `accent word not spoken: "${a}"` });
 
-  // Resolve the project's Edit Style Pack. Legacy "clean" / "ivory" names map to the configured
-  // default pack (ivory-clean unless overridden in studio.yaml).
-  const requestedPack = !plan.style || plan.style === "clean" || plan.style === "ivory" ? defaultStylePack() : plan.style;
-  let loadedPack: LoadedPack = { pack: DEFAULT_PACK, dir: "", sfxDirs: [], musicDirs: [] };
-  try {
-    loadedPack = loadStylePack(requestedPack);
-  } catch (e) {
-    issues.push({ level: "error", message: (e as Error).message });
-  }
-  const pack = loadedPack.pack;
-
   const resolved: Resolved = {
     slug,
     title: plan.title,
@@ -333,14 +338,15 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
     audio: existsSync(join(dir, "build/mix.wav")) && (!explicit || exportCut) ? `${slug}/build/mix.wav` : null,
     face,
     remove: plan.remove,
-    grade: plan.grade,
-    split: plan.split,
+    grade: effectiveGrade,
+    split: effectiveSplit,
     canvas: plan.canvas,
-    style: pack.id,
+    // Keep the renderer mode ("clean" | "ivory") in `style` for Inspector/QC; the pack lives in `pack`.
+    style: youtube ? "ivory" : "clean",
     pack,
     captions: plan.captions ?? !youtube,
-    theme: plan.theme,
-    palette: plan.palette,
+    theme: effectiveTheme,
+    palette: effectivePalette,
     brand: plan.brand,
     preview: explicit
       ? {}

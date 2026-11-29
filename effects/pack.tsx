@@ -1,7 +1,7 @@
 // Runtime Style Pack provider, stage surface renderer (images, textures, patterns, grain),
 // and composable Remotion motion & transition primitives.
 import React from "react";
-import { AbsoluteFill, Easing, Img, interpolate } from "remotion";
+import { AbsoluteFill, Easing, Img, interpolate, staticFile } from "remotion";
 import { DEFAULT_PACK, type ResolvedStylePack } from "../engine/pack";
 import type { Brand } from "../styles/brands";
 import type { Palette } from "./clean/kit";
@@ -12,7 +12,9 @@ export const usePack = (): ResolvedStylePack => React.useContext(PackContext);
 
 export function packAsset(pack: ResolvedStylePack, rel?: string): string | undefined {
   if (!rel) return undefined;
-  return pack.assetUrls[rel] ?? (/^(https?|data|\/):?/.test(rel) ? rel : undefined);
+  const resolved = pack.assetUrls[rel] ?? (/^(https?|data):/.test(rel) || rel.startsWith("/") ? rel : undefined);
+  if (!resolved) return undefined;
+  return /^(https?|data):/.test(resolved) || resolved.startsWith("/") ? resolved : staticFile(resolved);
 }
 
 // Convert a non-default style pack into the Brand token shape consumed by Wide / SoftThemeContext.

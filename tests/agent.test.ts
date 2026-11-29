@@ -47,9 +47,30 @@ describe("multi-agent command building", () => {
     const codexResume = buildAgentCommand({ provider: "codex", request: "smaller", system: "SYS", slug: "demo", session: "t1" });
     expect(codexResume.args.slice(0, 3)).toEqual(["exec", "resume", "t1"]);
 
-    const custom = buildAgentCommand({ provider: "custom", request: "hi", system: "SYS", slug: "demo", customCommand: "my-cli --slug {slug} --p {prompt}" });
-    expect(custom.shell).toBe(true);
-    expect(custom.bin).toContain("--slug demo");
+    const custom = buildAgentCommand({
+      provider: "custom",
+      request: "Caption $(printf INJECTED) & `rm -rf /`",
+      system: "SYS",
+      slug: "demo",
+      customCommand: 'my-cli --slug {slug} --p "{prompt}"',
+    });
+    expect(custom.bin).toBe("my-cli");
+    expect(custom.args[0]).toBe("--slug");
+    expect(custom.args[1]).toBe("demo");
+    expect(custom.args[2]).toBe("--p");
+    expect(custom.args[3]).toContain("$(printf INJECTED)");
+    expect(custom.stdin).toBeUndefined();
+
+    const customStdin = buildAgentCommand({
+      provider: "custom",
+      request: "hello",
+      system: "SYS",
+      slug: "demo",
+      customCommand: "my-cli --slug {slug}",
+    });
+    expect(customStdin.bin).toBe("my-cli");
+    expect(customStdin.args).toEqual(["--slug", "demo"]);
+    expect(customStdin.stdin).toContain("hello");
   });
 
   it("parses stream events from claude, codex, and agy", () => {

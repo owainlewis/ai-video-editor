@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_PACK } from "../engine/pack.ts";
 import { packToBrand, packToCleanPalette } from "../effects/pack.tsx";
-import { cloneStylePack, listStylePacks, loadStylePack, scaffoldStyleFromImages, validateStylePack } from "../media/packs.ts";
+import { cloneStylePack, listStylePacks, loadStylePack, scaffoldStyleFromImages, stagePackAssets, validateStylePack } from "../media/packs.ts";
+import { resolveProject } from "../media/project.ts";
 
 const dirs: string[] = [];
 const tempRoot = () => {
@@ -106,5 +107,44 @@ describe("pack inheritance, assets, cloning, and image scaffolding", () => {
     expect(existsSync(join(root, copiedRefs[0]))).toBe(true);
     expect(agentPrompt).toContain("styles/from-ref/refs/01-sample-frame.png");
     expect(agentPrompt).toContain("style validate from-ref");
+  });
+});
+
+describe("pack resolution in projects and large asset staging", () => {
+  it("keeps resolved.style as clean while applying pack palette defaults when omitted", () => {
+    const projects = tempRoot();
+    const dir = join(projects, "p1");
+    mkdirSync(join(dir, "build"), { recursive: true });
+    writeFileSync(join(dir, "project.json"), JSON.stringify({ duration: 3, size: [1080, 1920] }));
+    writeFileSync(join(dir, "transcript.json"), JSON.stringify([{ text: "hello", start: 0.2, end: 0.6 }, { text: "world", start: 0.7, end: 1.2 }]));
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ title: "Dark Test", canvas: "reel", style: "terminal-dark", face: { x: 0.5, y: 0.3, h: 0.2 }, shots: [{ at: "hello", layout: "card", visual: { kind: "beats", items: [{ text: "hello" }] } }] }));
+
+    const { resolved, issues } = resolveProject(projects, "p1");
+    expect(issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(resolved?.style).toBe("clean");
+    expect(resolved?.pack?.id).toBe("terminal-dark");
+    expect(resolved?.palette).toBe("forest");
+
+    // Explicit palette in edit.json still overrides the pack default.
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ title: "Dark Test", canvas: "reel", style: "terminal-dark", palette: "light", face: { x: 0.5, y: 0.3, h: 0.2 }, shots: [{ at: "hello", layout: "card", visual: { kind: "beats", items: [{ text: "hello" }] } }] }));
+    const explicit = resolveProject(projects, "p1");
+    expect(explicit.resolved?.palette).toBe("light");
+  });
+
+  it("stages pack assets > 512 KB into the project folder for standalone Remotion renders", () => {
+    const root = tempRoot();
+    mkdirSync(join(root, "styles/big/assets"), { recursive: true });
+    const bigBuf = Buffer.alloc(600 * 1024, 0x42);
+    writeFileSync(join(root, "styles/big/assets/backdrop.png"), bigBuf);
+    writeFileSync(join(root, "styles/big/pack.yaml"), "id: big\nname: Big\nsurface:\n  backdropLight: assets/backdrop.png\n");
+
+    const loaded = loadStylePack("big", root);
+    expect(loaded.pack.assetUrls["assets/backdrop.png"]).toBe("/style-assets/big/assets/backdrop.png");
+
+    const projDir = join(root, "projects/demo");
+    mkdirSync(projDir, { recursive: true });
+    const staged = stagePackAssets(loaded, projDir, "demo");
+    expect(staged.assetUrls["assets/backdrop.png"]).toBe("demo/assets/pack/big/assets/backdrop.png");
+    expect(existsSync(join(projDir, "assets/pack/big/assets/backdrop.png"))).toBe(true);
   });
 });

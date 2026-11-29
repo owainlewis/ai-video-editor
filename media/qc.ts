@@ -6,6 +6,9 @@
 // reveal landing, settled, and the picture after it. Nothing is rendered to video.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { DEFAULT_PACK } from "../engine/pack.ts";
+import { packToCleanPalette } from "../effects/pack.tsx";
+import { stylesDir } from "./packs.ts";
 import { C, PALETTES } from "../effects/clean/kit.tsx";
 import { underHook } from "../effects/clean/hook.tsx";
 import { BAND as SPLIT_BAND } from "../effects/theme.ts";
@@ -62,7 +65,8 @@ const framesFor = (s: ResolvedShot, duration: number) => {
 // glass and full shots sit on footage.
 // The stage a clean graphic sits on, in the reel's palette (light by default).
 const cleanBg = (r: Resolved, s: ResolvedShot) => {
-  const p = PALETTES[r.palette ?? "light"];
+  const pack = r.pack ?? DEFAULT_PACK;
+  const p = r.pack ? packToCleanPalette(pack, r.palette ?? pack.layout.defaultPalette) : PALETTES[r.palette ?? "light"];
   return s.layout === "split" ? p.stage : s.layout === "card" ? { ink: p.card, paper: C.paper, green: GREEN }[s.bg ?? "ink"] : s.layout === "diagram" ? p.diagram : undefined;
 };
 // A clean split's panel, for balance: below the hook while it shows, down to the caption band.
@@ -74,20 +78,22 @@ const panelFor = (r: Resolved, s: ResolvedShot): [number, number, number, number
 };
 
 // The background a graphic's text sits on, for contrast: the canvas for designed frames, nothing on footage.
-const bgFor = (r: Resolved, s: ResolvedShot) =>
-  r.style === "clean"
-    ? cleanBg(r, s)
-    : s.layout === "half"
-    ? tokens.color.light.bg
-    : s.layout === "side" || s.layout === "media" || s.layout === "scene" || s.layout === "split"
-    ? s.tone === "dark"
+const bgFor = (r: Resolved, s: ResolvedShot) => {
+  if (r.style === "clean") return cleanBg(r, s);
+  const customPack = r.pack && r.pack.id !== DEFAULT_PACK.id ? r.pack : undefined;
+  if (s.layout === "half") return customPack ? customPack.colors.light.bg : tokens.color.light.bg;
+  if (s.layout === "side" || s.layout === "media" || s.layout === "scene" || s.layout === "split") {
+    if (customPack) return s.tone === "dark" ? customPack.colors.dark.bg : customPack.colors.light.bg;
+    return s.tone === "dark"
       ? r.canvas === "youtube"
         ? r.theme === "dark"
           ? GRAPHITE.bg
           : BLACK.bg
         : tokens.color.dark.bg
-      : tokens.color.light.bg
-    : undefined;
+      : tokens.color.light.bg;
+  }
+  return undefined;
+};
 
 // Two-level ffmpeg filtergraph escaping: option value (`\`, `'`, `:`), then filtergraph (`\`, `'`, `,`, `;`, `[`, `]`).
 export const escapeFilterValue = (s: string) =>
@@ -104,6 +110,7 @@ async function qcServer(projects: string) {
     optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-runtime", "remotion", "@remotion/player", "@remotion/media"] },
   });
   server.on("request", (req, res) => {
+    if (serveFile(stylesDir(), req, res, "/style-assets")) return;
     if (serveFile(projects, req, res)) return;
     vite.middlewares(req, res);
   });

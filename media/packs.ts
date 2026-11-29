@@ -1,7 +1,7 @@
 // Disk discovery, loading, inheritance resolution, cloning, and image-based scaffolding
 // for Edit Style Packs in styles/<id>/pack.yaml.
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
 import { DEFAULT_PACK, resolvePackData, StylePackInput, type ResolvedStylePack, type StylePack } from "../engine/pack.ts";
 import { isSafeName, ROOT, safePath } from "./tools.ts";
@@ -27,6 +27,8 @@ export type LoadedPack = {
   // Ordered search directories (child first, then ancestors) for sfx and music lookup.
   sfxDirs: string[];
   musicDirs: string[];
+  // Local filesystem paths for referenced pack assets, keyed by pack-relative path.
+  assetFiles: Record<string, string>;
 };
 
 const ASSET_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".svg", ".woff2", ".woff", ".ttf", ".otf"]);
@@ -138,7 +140,7 @@ export function loadStylePack(id: string, root = ROOT, seen = new Set<string>())
 
   const dir = safePath(stylesDir(root), id);
   if (!dir || !existsSync(join(dir, PACK_FILE))) {
-    if (id === DEFAULT_PACK.id) return { pack: DEFAULT_PACK, dir: join(stylesDir(root), id), sfxDirs: [], musicDirs: [] };
+    if (id === DEFAULT_PACK.id) return { pack: DEFAULT_PACK, dir: join(stylesDir(root), id), sfxDirs: [], musicDirs: [], assetFiles: {} };
     throw new Error(`Style pack "${id}" not found in styles/${id}/${PACK_FILE}`);
   }
 
@@ -152,6 +154,7 @@ export function loadStylePack(id: string, root = ROOT, seen = new Set<string>())
 
   const data = resolvePackData(basePack, input);
   const assetUrls: Record<string, string> = { ...(parentLoaded?.pack.assetUrls ?? {}) };
+  const assetFiles: Record<string, string> = { ...(parentLoaded?.assetFiles ?? {}) };
 
   const referencedAssets = [
     data.surface.backdropLight,
@@ -164,7 +167,11 @@ export function loadStylePack(id: string, root = ROOT, seen = new Set<string>())
 
   for (const rel of referencedAssets) {
     const resolved = resolveAssetUrl(id, dir, rel);
-    if (resolved) assetUrls[rel] = resolved;
+    if (resolved) {
+      assetUrls[rel] = resolved;
+      const full = safePath(dir, rel);
+      if (full && existsSync(full)) assetFiles[rel] = full;
+    }
   }
 
   const promptParts: string[] = [];
@@ -191,7 +198,29 @@ export function loadStylePack(id: string, root = ROOT, seen = new Set<string>())
     dir,
     sfxDirs,
     musicDirs,
+    assetFiles,
   };
+}
+
+// Copy any non-inlined pack assets (>512 KB) into projects/<slug>/assets/pack/<packId>/ so
+// standalone Remotion exports (publicDir = projects), headless QC, and the editor all serve them.
+export function stagePackAssets(loaded: LoadedPack, projectDir: string, slug: string): ResolvedStylePack {
+  const urls = { ...loaded.pack.assetUrls };
+  for (const [rel, url] of Object.entries(urls)) {
+    if (/^(https?|data):/.test(url)) continue;
+    const srcFile = loaded.assetFiles[rel];
+    if (!srcFile || !existsSync(srcFile)) continue;
+    const cleanRel = rel.replace(/^\/+/, "");
+    const projRel = `assets/pack/${loaded.pack.id}/${cleanRel}`;
+    const dest = safePath(projectDir, projRel);
+    if (!dest) continue;
+    if (!existsSync(dest) || statSync(dest).mtimeMs < statSync(srcFile).mtimeMs) {
+      mkdirSync(dirname(dest), { recursive: true });
+      copyFileSync(srcFile, dest);
+    }
+    urls[rel] = `${slug}/${projRel}`;
+  }
+  return { ...loaded.pack, assetUrls: urls };
 }
 
 export function validateStylePack(id: string, root = ROOT): string[] {

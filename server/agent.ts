@@ -96,7 +96,39 @@ export function buildContextPacket(projects: string, slug: string, opts: { note?
   return lines.join("\n");
 }
 
-export type AgentCommand = { bin: string; args: string[]; shell?: boolean };
+export type AgentCommand = { bin: string; args: string[]; stdin?: string };
+
+// Tokenize a command template into argv without invoking a shell (supports quotes and backslash escapes).
+export function splitCommand(template: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quote: "'" | '"' | null = null;
+  let hasToken = false;
+  for (let i = 0; i < template.length; i++) {
+    const ch = template[i];
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < template.length) cur += template[++i];
+      else if (ch === quote) quote = null;
+      else cur += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      hasToken = true;
+    } else if (ch === "\\" && i + 1 < template.length) {
+      cur += template[++i];
+      hasToken = true;
+    } else if (/\s/.test(ch)) {
+      if (hasToken) (out.push(cur), (cur = ""), (hasToken = false));
+    } else {
+      cur += ch;
+      hasToken = true;
+    }
+  }
+  if (quote) throw new Error("agent.command has an unclosed quote");
+  if (hasToken) out.push(cur);
+  return out;
+}
 
 const CLAUDE_TOOLS = [
   "Read",
@@ -174,13 +206,17 @@ export function buildAgentCommand(opts: {
     };
   }
 
-  // Custom CLI template from studio.yaml: `agent.command`
+  // Custom CLI template from studio.yaml: `agent.command`, tokenized directly into argv with no shell.
   const template = customCommand?.trim();
   if (!template) throw new Error('agent.provider is "custom" but agent.command is not set in studio.yaml');
-  const rendered = template
-    .replace(/\{prompt\}/g, JSON.stringify(fullPrompt))
-    .replace(/\{slug\}/g, slug);
-  return { bin: rendered, args: [], shell: true };
+  const tokens = splitCommand(template);
+  if (!tokens.length) throw new Error("agent.command is empty");
+  let passedPrompt = false;
+  const expanded = tokens.map((tok) => {
+    if (tok.includes("{prompt}")) passedPrompt = true;
+    return tok.replace(/\{prompt\}/g, fullPrompt).replace(/\{slug\}/g, slug);
+  });
+  return { bin: expanded[0], args: expanded.slice(1), ...(passedPrompt ? {} : { stdin: fullPrompt }) };
 }
 
 export type ParsedStreamEvent = {
@@ -308,7 +344,11 @@ export function ask(
     return;
   }
 
-  const p = spawn(cmd.bin, cmd.args, { cwd: ROOT, env: process.env, shell: !!cmd.shell });
+  const p = spawn(cmd.bin, cmd.args, { cwd: ROOT, env: process.env });
+  if (cmd.stdin !== undefined && p.stdin) {
+    p.stdin.write(cmd.stdin);
+    p.stdin.end();
+  }
   running.set(slug, p);
   emit({ role: "status", text: "working" });
 
