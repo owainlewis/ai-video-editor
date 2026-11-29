@@ -10,7 +10,7 @@ import { resolveProject, useLogo } from "../media/project.ts";
 import { Edit } from "../engine/schema.ts";
 import { ask, promptFor } from "../server/agent.ts";
 import { listAssets } from "../server/assets.ts";
-import { latest, readVersion, redo, redoable, revertTo, snapshot, undo, versions } from "../server/history.ts";
+import { latest, noteFor, notesByVersion, readVersion, redo, redoable, revertTo, snapshot, story, undo, versions } from "../server/history.ts";
 import { dropBroll } from "../server/insert.ts";
 import { finishSend, loadReview, saveNote, startSend } from "../server/review.ts";
 import { serveFile, startServer } from "../server/index.ts";
@@ -23,6 +23,52 @@ const words = [
   { text: "an", start: 1.52, end: 1.8 },
   { text: "article.", start: 1.82, end: 2.1 },
 ];
+
+describe("the history as a story", () => {
+  it("names each of Claude's versions by the note that made it", () => {
+    const notes = notesByVersion([
+      { role: "user", text: "make the hook punchier", at: "2026-11-13T07:49:00.000Z" },
+      { role: "tool", text: "Edit edit.json", at: "2026-11-13T07:49:10.000Z" },
+      { role: "claude", text: "Done.", at: "2026-11-13T07:49:35.000Z", run: { to: 3 } },
+      { role: "user", text: "nothing to change", at: "2026-11-13T08:00:00.000Z" },
+      { role: "claude", text: "Left it as it was.", at: "2026-11-13T08:00:20.000Z", run: {} },
+    ]);
+    expect(notes).toEqual([{ to: 3, at: Date.parse("2026-11-13T07:49:35.000Z"), note: "make the hook punchier" }]);
+    expect(noteFor({ n: 3, by: "claude", at: "2026-11-13T074934319Z" }, notes)).toBe("make the hook punchier");
+  });
+  it("does not give an undone note to a later version that reuses its number", () => {
+    const notes = [{ to: 3, at: Date.parse("2026-11-13T07:49:35.000Z"), note: "make the hook punchier" }];
+    // Undone, then Owain edited by hand: v3 again, but his.
+    expect(noteFor({ n: 3, by: "edit", at: "2026-11-13T075500000Z" }, notes)).toBeUndefined();
+    // Undone, then another note to Claude much later: v3 again, not that note.
+    expect(noteFor({ n: 3, by: "claude", at: "2026-11-13T093000000Z" }, notes)).toBeUndefined();
+  });
+  it("lists every version newest first, with what it changed from the one before", () => {
+    const dir = mkdtempSync(join(tmpdir(), "studio-"));
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ hook: { text: "A" }, shots: [{ at: "Anthropic just" }] }));
+    snapshot(dir, "edit");
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ hook: { text: "B" }, shots: [{ at: "Anthropic just" }, { at: "an article", visual: { kind: "flow" } }] }));
+    snapshot(dir, "claude");
+    writeFileSync(join(dir, "cut.json"), JSON.stringify({ segments: [] }));
+    snapshot(dir, "cut");
+    const list = story(dir, [{ to: 2, at: Date.now(), note: "add a diagram" }]);
+    expect(list.map((e) => [e.n, e.by, e.note])).toEqual([[3, "cut", undefined], [2, "claude", "add a diagram"], [1, "edit", undefined]]);
+    expect(list[0].changes).toEqual([{ type: "plan", field: "cut" }]);
+    expect(list[1].changes.map((c) => c.type)).toEqual(["plan", "added"]);
+    expect(list[1].changes[1]).toMatchObject({ kind: "flow", anchor: "an article" });
+    expect(list[2].changes).toEqual([]);
+  });
+  it("lists a version it cannot read with no changes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "studio-"));
+    writeFileSync(join(dir, "edit.json"), '{"v":1}');
+    snapshot(dir, "edit");
+    const file = readdirSync(join(dir, "history")).find((f) => f.endsWith(".json"))!;
+    writeFileSync(join(dir, "history", file), "{ half");
+    writeFileSync(join(dir, "edit.json"), '{"v":2}');
+    snapshot(dir, "edit");
+    expect(story(dir, []).map((e) => e.changes)).toEqual([[], []]);
+  });
+});
 
 describe("version history", () => {
   const project = () => {

@@ -12,7 +12,9 @@ export type ItemReview = { hash: string; status: Status; comment: string; reply?
 // A note at a moment on the timeline. `anchor` is the phrase said there, so the note follows its
 // words through a re-cut; `t` is where it was when written, for when the words are gone.
 // open: written. sent: Claude has it (and `reply` once it answers). done: closed by Owain.
-export type Note = { id: string; t: number; anchor?: string; text: string; status: "open" | "sent" | "done"; reply?: string; at: string };
+// `drawing`: what Owain drew on the frame, `checks/notes/<id>-<stamp>.png` (the marks alone, at
+// the video's size); the same name in .jpg is the frame with the marks on it, once drawn.
+export type Note = { id: string; t: number; anchor?: string; text: string; status: "open" | "sent" | "done"; reply?: string; at: string; drawing?: string };
 export type Review = {
   version: 1;
   items: Record<string, ItemReview>;
@@ -158,7 +160,9 @@ const time = (t: number) => {
 };
 
 // The open changes and notes, compact, for Claude to act on. Each has a key to answer under.
-export const formatFeedback = (review: Review, items: Item[], words: Word[]) => {
+// `root`: the project's folder as Claude sees it (projects/<slug>), for a note's drawing.
+// `framed`: whether a drawing's frame with the marks on it has been made yet.
+export const formatFeedback = (review: Review, items: Item[], words: Word[], root = "", framed: (n: Note) => boolean = () => false) => {
   const lines: string[] = [];
   for (const it of openChanges(review, items)) {
     const rv = review.items[it.id];
@@ -175,6 +179,12 @@ export const formatFeedback = (review: Review, items: Item[], words: Word[]) => 
     const said = saidIn(words, t - 2, t + 3);
     if (said) lines.push(`  said around it: ${said}`);
     lines.push(...n.text.trim().split("\n").map((l) => `  > ${l}`));
+    if (n.drawing)
+      lines.push(
+        framed(n)
+          ? `  he drew on the frame: look at ${root}/${n.drawing.replace(/\.png$/, ".jpg")}, the frame with his marks on it`
+          : `  he drew on the frame: ${root}/${n.drawing} holds his marks (clear elsewhere); render a still at ${t.toFixed(2)}s and look at both`,
+      );
   }
   return lines.join("\n").trim();
 };

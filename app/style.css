@@ -113,7 +113,42 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
 .bar .title { color: var(--ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .bar .kind { color: var(--faint); margin-left: 8px; font-weight: 400; font-size: 13px; }
 .bar .gap { width: 6px; flex: none; }
-.bar .version { color: var(--faint); font-size: 12px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.bar button.version { border: 0; background: transparent; color: var(--faint); font-size: 12px; font-weight: 500; padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.bar button.version:hover:not(:disabled), .bar button.version[aria-expanded="true"] { color: var(--ink); background: var(--raise); }
+/* The History list under the version number (app/History.tsx): newest first, the note as its
+   title, what changed under it, Restore on every older one. */
+.history { width: min(400px, 86vw); max-height: 72vh; overflow-y: auto; padding: 6px 8px 8px; }
+.history-head { display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 10px; border-bottom: 1px solid var(--line); }
+.history ol { list-style: none; margin: 0; padding: 0; }
+.history ol > li { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.history ol > li:last-child { border-bottom: 0; }
+.history-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.history-top .n { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
+.history-top .title { flex: 1; min-width: 0; color: var(--ink); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.history-top .when { flex: none; }
+.history-top { align-items: center; }
+.bar .history button.restore { flex: none; padding: 2px 8px; font-size: 12px; font-weight: 500; color: var(--accent); border: 0; background: transparent; }
+.bar .history button.restore:hover:not(:disabled) { background: var(--wash); }
+.bar .history .changes li > button { border: 0; background: transparent; font-weight: 400; }
+.bar .history .changes li > button:hover:not(:disabled) { background: var(--raise); }
+/* A graphic the newest version added or changed: a dot in its corner on the timeline. */
+.clip.fresh::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--panel); }
+/* A button and the short list it opens under it (ui.tsx Menu): the View menu and the checks. */
+.menu { position: relative; display: inline-flex; }
+.menu .pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 230px; padding: 4px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.menu .pop > button, .bar .menu .pop > button { border: 0; background: transparent; font-weight: 400; width: 100%; justify-content: flex-start; gap: 8px; padding: 6px 8px; font-size: 13px; color: var(--ink); border-radius: 6px; }
+.menu .pop > button:hover, .bar .menu .pop > button:hover:not(:disabled) { background: var(--raise); }
+.menu .pop .tick { width: 14px; height: 14px; display: inline-flex; color: var(--accent); }
+.menu .pop .tick svg { width: 14px; height: 14px; }
+.menu .pop .what { flex: 1; text-align: left; }
+.menu .pop kbd { font: 11px/1 ui-monospace, Menlo, monospace; color: var(--faint); background: none; border: 0; padding: 0; }
+.menu .pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+/* The plan's checks: a dot and a count, red with any error, amber with only warnings. */
+button.issues, .bar button.issues { border: 0; font-size: 12px; font-weight: 500; color: var(--ink-2); padding: 5px 10px; border-radius: 999px; background: var(--raise); }
+button.issues i { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+button.issues.has-error i { background: var(--error); }
+.issue-list { width: min(420px, 80vw); max-height: 60vh; overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 8px; }
+.issue-list p { line-height: 1.5; }
 button.icon { padding: 0; width: 32px; height: 32px; justify-content: center; color: var(--muted); }
 button.icon:hover:not(:disabled) { color: var(--ink); }
 button.icon svg { width: 16px; height: 16px; display: block; }
@@ -281,8 +316,6 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 /* While a panel is dragged, the player and timeline under the pointer do not take it. */
 .splitters.dragging ~ * { user-select: none; }
 
-.panel-toggles { display: inline-flex; gap: 0; margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--line); }
-.panel-toggles button.icon.on { color: var(--ink-2); }
 
 /* A panel's heading, as Airtime's Details panel: small, upper case, faint. */
 .panel-h { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
@@ -292,8 +325,6 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 .panel-bar .muted { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .panel-bar button { font-size: 12px; padding: 3px 8px; }
 .panel-bar button.icon { width: 24px; height: 24px; padding: 0; font-size: 16px; }
-.panel-empty { margin: auto 0; padding: 0 24px; text-align: center; color: var(--faint); font-size: 12px; line-height: 1.6; }
-.panel-empty b { display: block; color: var(--ink-2); font-weight: 600; font-size: 13px; margin-bottom: 2px; }
 
 .library { grid-column: 1; grid-row: 1; margin-right: 6px; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
 /* Tabs are underlined, as Airtime's platform tabs. */
@@ -302,7 +333,8 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 .tabs button:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .tabs button.on, .tabs button.on:hover:not(:disabled) { color: var(--ink); background: transparent; box-shadow: inset 0 -2px 0 var(--ink); }
 .assets { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-.assets.over { background: var(--accent-soft); }
+.assets .zone { display: flex; flex-direction: column; gap: 10px; border-radius: var(--radius); }
+.assets .zone.over { background: var(--accent-soft); outline: 6px solid var(--accent-soft); }
 .assets .add { display: block; text-align: center; padding: 14px 8px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 12px; cursor: pointer; }
 .assets .add:hover { border-color: var(--faint); color: var(--ink); }
 .assets h4 { margin-top: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
@@ -389,11 +421,6 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 .run .revert { align-self: flex-start; padding: 2px 0; color: var(--faint); font-size: 12px; }
 .run .revert:hover:not(:disabled) { background: transparent; color: var(--ink); text-decoration: underline; }
 .run .reverted { font-size: 12px; color: var(--faint); }
-.checks { padding: 8px 12px 0; max-height: 190px; overflow-y: auto; flex: none; border-top: 1px solid var(--line); }
-.checks > button { padding: 4px 6px; gap: 8px; }
-.checks .n { font-variant-numeric: tabular-nums; }
-.checks .n.error, .checks .n.warn { font-weight: 600; }
-.checks p { margin: 4px 6px; line-height: 1.5; }
 .compose { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: none; }
 .compose .box { display: flex; flex-direction: column; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); padding: 4px; }
 .compose .box:focus-within { border-color: var(--accent); }
@@ -512,6 +539,12 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 .notebox { flex: none; width: 100%; max-width: 640px; display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--accent); box-shadow: var(--shadow); }
 .notebox input { flex: 1; background: transparent; border: 0; padding: 6px 0; }
 .notebox input:focus { border: 0; }
+.notebox button.on { border-color: var(--accent); color: var(--accent); background: var(--wash); }
+/* Marks drawn on the frame for a note (app/Ink.tsx), over the picture. The red is the marks' own
+   colour, as drawn on the video, the same in either theme. */
+.nrow img.drawing { display: block; max-width: 100%; max-height: 220px; border-radius: 6px; border: 1px solid var(--line); background: var(--stage); }
+.ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; cursor: crosshair; touch-action: none; }
+.ink path { fill: none; stroke: #ff3b30; stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Inspector: one graphic, edited by hand, in its own column left of Claude. */
 .inspector { grid-column: 3; grid-row: 1; margin-left: 6px; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); font-size: 12px; }

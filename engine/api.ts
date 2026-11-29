@@ -58,8 +58,11 @@ export const Actions = {
   // Review (engine/review.ts). `hash` is the item as the page last saw it: a save against an item
   // that has changed since is refused, so a decision never lands on a graphic Owain has not seen.
   review: z.object({ id: z.string(), hash: z.string(), status: z.enum(["waiting", "approved", "change"]).optional(), comment: z.string().optional() }),
+  // Approve the whole video: every graphic still waiting, in one go.
+  "review-all": none,
   // A note on the timeline: a new one (`t` and `text`), a change to one (`id`), or `remove`.
-  note: z.object({ id: z.string().optional(), t: z.number().optional(), text: z.string().optional(), status: z.enum(["open", "sent", "done"]).optional(), remove: z.boolean().optional() }),
+  // `drawing`: the marks drawn on the frame, as a PNG data URL (app/Ink.tsx).
+  note: z.object({ id: z.string().optional(), t: z.number().optional(), text: z.string().optional(), status: z.enum(["open", "sent", "done"]).optional(), remove: z.boolean().optional(), drawing: z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, "a drawing is a PNG data URL").max(12_000_000).optional() }),
   // Every open note and change, to Claude, as one run.
   "review-send": none,
   qc: none,

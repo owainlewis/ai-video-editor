@@ -10,6 +10,12 @@ export type Change =
 // What one note to Claude did, kept on its last chat message: how long it took, the plan's version
 // before it (`from`) and after it (`to`, absent when nothing changed), and what changed.
 // `reverted`: the version that put the plan back to `from`, when the note was reverted.
+// A history file's time, "2026-11-13T074934319Z", in ms (NaN when it is not one).
+export const stampMs = (at: string) => {
+  const m = /^(\d{4}-\d\d-\d\d)T(\d\d)(\d\d)(\d\d)(\d{3})Z$/.exec(at);
+  return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : NaN;
+};
+
 export type Run = { ms: number; from?: number; to?: number; changes?: Change[]; reverted?: number };
 
 type RawShot = { id?: string; at?: unknown; keep?: unknown; layout?: unknown; visual?: { kind?: unknown } };

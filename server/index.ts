@@ -15,11 +15,12 @@ import { readJson, ROOT, safePath, writeJson } from "../media/tools.ts";
 import { activeAgent, ask, buildContextPacket, isRunning, loadChat, markReverted, runningNotes, stop, stopAll } from "./agent.ts";
 import { defaultStylePack } from "../media/config.ts";
 import { cloneStylePack, listStylePacks, loadStylePack, stylesDir } from "../media/packs.ts";
-import { latest, readVersion, redo, redoable, revertTo, snapshot, undo, versions } from "./history.ts";
+import { latest, notesByVersion, readVersion, redo, redoable, revertTo, snapshot, story, undo, versions } from "./history.ts";
 import { planChanges } from "../engine/changes.ts";
 import { type ActionData, type ActionName, Actions, isAction } from "../engine/api.ts";
-import { finishSend, loadReview, saveNote, setItem, startSend } from "./review.ts";
+import { approveAll, finishSend, loadReview, saveNote, setItem, startSend } from "./review.ts";
 import { qcState } from "../media/qc.ts";
+import { noteFrame } from "../media/render.ts";
 import { mixState } from "../media/previewmix.ts";
 import { planIndex } from "../engine/insert.ts";
 import { trashProject } from "./trash.ts";
@@ -624,6 +625,8 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       const selection = start !== null && end !== null && Number(end) > Number(start) ? { start: Number(start), end: Number(end) } : undefined;
       return send(res, 200, { context: buildContextPacket(projects, slug, { note, selection, playhead: at ? Number(at) : 0 }) });
     }
+    // Every version, newest first: the note that made it and what it changed (app/History.tsx).
+    if (action === "history" && req.method === "GET") return send(res, 200, story(dir, notesByVersion(loadChat(dir).messages)));
     if (req.method !== "POST") return send(res, 405, { error: "method" });
     // A clip for the bin: saved, then imported in a detached job like a new project.
     if (action === "clips") {
@@ -809,9 +812,19 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
         setItem(dir, plan(), timeline(dir).words, id, hash, { status, comment });
         changed();
       },
-      note: (change) => {
-        saveNote(dir, timeline(dir).words, change);
+      "review-all": () => {
+        approveAll(dir, plan(), timeline(dir).words);
         changed();
+      },
+      note: (change) => {
+        const { id, drawing } = saveNote(dir, timeline(dir).words, change);
+        changed();
+        // A drawing also gets the frame under it, with the marks on it, for Claude to look at.
+        if (drawing && change.t !== undefined)
+          noteFrame(projects, slug, change.t, join(dir, drawing), join(dir, drawing.replace(/\.png$/, ".jpg")))
+            .then(changed)
+            .catch((e) => console.error(`note ${id}: ${e.message}`));
+        return { id };
       },
       // Every open note and change goes to Claude as one run; its answers come back onto them.
       "review-send": () => {

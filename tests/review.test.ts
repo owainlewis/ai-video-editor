@@ -8,7 +8,7 @@ import { emptyReview, formatFeedback, mergeReview, noteTime, reviewItems, seenPa
 import type { Resolved } from "../engine/schema.ts";
 import { resolveProject } from "../media/project.ts";
 import { editShot } from "../server/insert.ts";
-import { finishSend, loadReview, saveNote, setItem, startSend } from "../server/review.ts";
+import { approveAll, finishSend, loadReview, saveNote, setItem, startSend } from "../server/review.ts";
 
 const words = "one two three four five six seven eight nine ten".split(" ").map((t, i) => ({ text: t, start: i * 0.4, end: i * 0.4 + 0.3 }));
 const shots = [
@@ -111,6 +111,16 @@ describe("the review file", () => {
     // What each looked like when it was decided is kept, to show beside a later change.
     expect(existsSync(join(dir, seenPath("seven-eight", first.items[1].hash)))).toBe(true);
   });
+  it("approves the whole video in one go, and leaves a change asked for alone", () => {
+    const { dir, resolved } = setup();
+    const r = resolved();
+    const first = loadReview(dir, r, words);
+    setItem(dir, r, words, "seven-eight", first.items[1].hash, { comment: "bigger" });
+    expect(approveAll(dir, r, words)).toBe(1);
+    expect(loadReview(dir, r, words).counts).toEqual({ approved: 1, change: 1, waiting: 0 });
+    expect(existsSync(join(dir, seenPath("three-four", first.items[0].hash)))).toBe(true);
+    expect(approveAll(dir, r, words)).toBe(0);
+  });
   it("refuses a decision on a graphic that changed since it was seen", () => {
     const { dir, resolved } = setup();
     expect(() => setItem(dir, resolved(), words, "three-four", "an-old-hash", { status: "approved" })).toThrow(expect.objectContaining({ code: 409 }));
@@ -178,6 +188,52 @@ describe("notes", () => {
     // Answered and unchanged, it is not sent again until Owain writes a new note.
     expect(after.open).toBe(0);
     expect(startSend(dir, "p", r, words)).toBeNull();
+  });
+});
+
+describe("notes drawn on the frame", () => {
+  // A 1x1 clear PNG, as app/Ink.tsx sends the marks.
+  const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  it("save the marks beside the note and drop them with it", () => {
+    const { dir, resolved } = setup();
+    const saved = saveNote(dir, words, { t: 1.62, text: "circle this", drawing: PNG });
+    expect(saved.id).toBe("n1");
+    const [note] = loadReview(dir, resolved(), words).review.notes;
+    expect(note.drawing).toBe(saved.drawing);
+    expect(note.drawing).toMatch(/^checks\/notes\/n1-[a-z0-9]+\.png$/);
+    const jpg = note.drawing!.replace(/\.png$/, ".jpg");
+    expect(readFileSync(join(dir, note.drawing!)).subarray(1, 4).toString()).toBe("PNG");
+    writeFileSync(join(dir, jpg), "frame");
+    saveNote(dir, words, { id: "n1", remove: true });
+    expect(existsSync(join(dir, note.drawing!))).toBe(false);
+    expect(existsSync(join(dir, jpg))).toBe(false);
+  });
+  it("give a note that reuses a removed note's id files of its own", async () => {
+    const { dir } = setup();
+    const first = saveNote(dir, words, { t: 1.62, text: "one", drawing: PNG });
+    saveNote(dir, words, { id: "n1", remove: true });
+    await new Promise((ok) => setTimeout(ok, 2));
+    const second = saveNote(dir, words, { t: 1.62, text: "two", drawing: PNG });
+    expect(second.id).toBe("n1");
+    expect(second.drawing).not.toBe(first.drawing);
+  });
+  it("point Claude at the frame with the marks, or at the marks and a still until it is made", () => {
+    const { dir, resolved } = setup();
+    const r = resolved();
+    const { drawing } = saveNote(dir, words, { t: 1.62, text: "circle this", drawing: PNG });
+    saveNote(dir, words, { t: 3.2, text: "plain note" });
+    const { review, items } = loadReview(dir, r, words);
+    const before = formatFeedback(review, items, words, "projects/p");
+    expect(before).toContain(`projects/p/${drawing} holds his marks`);
+    expect(before).toContain("render a still at 1.60s");
+    expect(before.match(/drew on the frame/g)).toHaveLength(1);
+    writeFileSync(join(dir, drawing!.replace(/\.png$/, ".jpg")), "frame");
+    expect(startSend(dir, "p", r, words)!.prompt).toContain(`look at projects/p/${drawing!.replace(/\.png$/, ".jpg")}, the frame with his marks on it`);
+  });
+  it("take only a PNG data URL as a drawing", () => {
+    expect(Actions.note.safeParse({ t: 1, text: "x", drawing: PNG }).success).toBe(true);
+    expect(Actions.note.safeParse({ t: 1, text: "x", drawing: "data:image/svg+xml;base64,PHN2Zz4=" }).success).toBe(false);
+    expect(Actions.note.safeParse({ t: 1, text: "x", drawing: "../../etc/passwd" }).success).toBe(false);
   });
 });
 

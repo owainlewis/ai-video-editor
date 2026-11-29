@@ -6,6 +6,7 @@
 // saved again as a change. A new change clears redo (the undone versions are kept in history/undone/).
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { type Change, planChanges, stampMs } from "../engine/changes.ts";
 
 export type Version = { n: number; at: string; by: string };
 
@@ -113,4 +114,52 @@ export function redo(project: string): boolean {
   move(file, redoDir(project), dirOf(project));
   restore(project, dirOf(project), file);
   return true;
+}
+
+// A version as the History list shows it: who saved it, the note to Claude that made it, and what
+// it changed from the version before it (engine/changes.ts). A change to the cut is a "cut" field.
+export type Entry = Version & { note?: string; changes: Change[] };
+
+// The note behind each version Claude saved: a run's `to` is the version its note ended on, and
+// `at` when it ended. Version numbers come back after an undo, so a note belongs to a version only
+// when Claude saved it and the two times agree (see `noteFor`).
+export type NoteRef = { to: number; at: number; note: string };
+export function notesByVersion(messages: { role: string; text: string; at: string; run?: { to?: number } }[]): NoteRef[] {
+  const out: NoteRef[] = [];
+  let note = "";
+  for (const m of messages) {
+    if (m.role === "user") note = m.text;
+    else if (m.run?.to) out.push({ to: m.run.to, at: Date.parse(m.at), note });
+  }
+  return out;
+}
+
+// How far apart a version's save and its note's last message may be. Both are written as the note
+// ends, a moment apart.
+const SAME_RUN_MS = 120_000;
+export const noteFor = (v: Version, notes: NoteRef[]) =>
+  v.by === "claude" ? notes.filter((x) => x.to === v.n && Math.abs(x.at - stampMs(v.at)) < SAME_RUN_MS).at(-1)?.note : undefined;
+
+// Every version, newest first, with what it changed. A version whose plan cannot be read lists no
+// changes rather than failing the list.
+export function story(project: string, notes: NoteRef[]): Entry[] {
+  const all = files(project);
+  const out: Entry[] = [];
+  let before: { plan: unknown; cut: string | null } | null = null;
+  for (const f of all) {
+    const v = parse(f);
+    let plan: unknown = null;
+    try {
+      plan = JSON.parse(readFileSync(join(dirOf(project), f), "utf8"));
+    } catch {
+      // Listed with no changes.
+    }
+    const cut = read(join(dirOf(project), "cut", cutName(f)));
+    const changes: Change[] = before && plan && before.plan ? planChanges(before.plan as never, plan as never) : [];
+    if (before && before.cut !== cut) changes.unshift({ type: "plan", field: "cut" });
+    const note = noteFor(v, notes);
+    out.push({ ...v, ...(note !== undefined ? { note } : {}), changes });
+    before = { plan, cut };
+  }
+  return out.reverse();
 }

@@ -14,7 +14,8 @@ import { gist } from "./Timeline";
 
 // Review before render (#/p/<slug>/review). Every moment that changes on screen is an item: it
 // loops live with the footage and its sound, beside what is said, its checks and its QC strip.
-// Approve it or ask for a change; notes go to Claude in one run, and whatever changes comes back
+// Approve the whole video in one go (Approve all), or one graphic at a time, or ask for a change;
+// nothing has to be approved one by one before an export. Notes go to Claude in one run, and whatever changes comes back
 // to the queue as waiting, with the old version beside it. Watch plays the whole video through,
 // with M to drop a note without stopping. Nothing here is rendered.
 //
@@ -135,9 +136,16 @@ export const Review: React.FC<{ slug: string }> = ({ slug }) => {
       actions={
         <>
           <a className="button" href={`#/p/${slug}`}>Back to the editor</a>
-          <span className="muted small counts">
-            <b>{state.counts.approved}</b> approved, <b className={state.counts.change ? "change" : ""}>{state.counts.change}</b> to change, <b>{state.counts.waiting}</b> waiting
-          </span>
+          {state.counts.change > 0 && (
+            <span className="muted small counts">
+              <b className="change">{state.counts.change}</b> to change
+            </span>
+          )}
+          {state.counts.waiting > 0 && (
+            <button onClick={() => act(api.post(slug, "review-all"))} title="Approve every graphic still waiting, in one go. Graphics asked to change stay as they are.">
+              Approve all
+            </button>
+          )}
           <button disabled={running} onClick={() => act(api.post(slug, "qc"))} title="Measure every graphic that changed since the last run: safe area, collisions, type size, contrast">
             {running ? p.status!.stage : !qc ? "Run QC" : qc.stale.length ? `Run QC (${qc.stale.length} changed)` : "QC up to date"}
           </button>
@@ -194,7 +202,7 @@ export const Review: React.FC<{ slug: string }> = ({ slug }) => {
             <div className="rows">
               <p className="muted small pad">Press M at any moment to write a note there. Notes go to Claude with the changes.</p>
               {notes.map((n) => (
-                <NoteRow key={n.id} note={n} onSeek={() => seek(n.t)} onChange={(change) => act(api.post(slug, "note", { id: n.id, ...change }))} />
+                <NoteRow key={n.id} slug={slug} note={n} onSeek={() => seek(n.t)} onChange={(change) => act(api.post(slug, "note", { id: n.id, ...change }))} />
               ))}
             </div>
           )}
@@ -391,7 +399,30 @@ const Decision: React.FC<{
   );
 };
 
-const NoteRow: React.FC<{ note: Note; onSeek: () => void; onChange: (change: { status?: Note["status"]; remove?: boolean }) => void }> = ({ note, onSeek, onChange }) => (
+// The frame with the marks on it once the server has made it (it renders after the note is saved,
+// so it is checked again every few seconds); the marks alone until then.
+const Drawing: React.FC<{ slug: string; drawing: string; at: string }> = ({ slug, drawing, at }) => {
+  const frame = `/${slug}/${drawing.replace(/\.png$/, ".jpg")}?n=${encodeURIComponent(at)}`;
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(false);
+    let stop = false;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const probe = () => {
+      const img = new Image();
+      img.onload = () => !stop && setReady(true);
+      img.onerror = () => !stop && ++tries < 60 && (timer = setTimeout(probe, 3000));
+      img.src = `${frame}&try=${tries}`;
+    };
+    probe();
+    return () => ((stop = true), clearTimeout(timer));
+  }, [frame]);
+  return <img className="drawing" src={ready ? `${frame}&try=0` : `/${slug}/${drawing}`} alt="What you drew on the frame" />;
+};
+
+// A drawn note shows the frame with its marks, or the marks alone until that frame is made.
+const NoteRow: React.FC<{ slug: string; note: Note; onSeek: () => void; onChange: (change: { status?: Note["status"]; remove?: boolean }) => void }> = ({ slug, note, onSeek, onChange }) => (
   <div className={`nrow ${note.status}`}>
     <div className="row">
       <button className="quiet small when" onClick={onSeek} title="Play from here">
@@ -400,6 +431,7 @@ const NoteRow: React.FC<{ note: Note; onSeek: () => void; onChange: (change: { s
       <span className="muted small">{note.status === "open" ? "Open" : note.status === "sent" ? (note.reply ? "Answered" : "Sent") : "Done"}</span>
     </div>
     <p>{note.text}</p>
+    {note.drawing && <Drawing slug={slug} drawing={note.drawing} at={note.at} />}
     {note.reply && (
       <p className="reply">
         <b>Claude:</b> {note.reply}

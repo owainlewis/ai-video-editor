@@ -5,14 +5,14 @@ import { type Beat, beatAt, reelBeats } from "../engine/beats";
 import { deleteRange, type Levels, rippleDelete, splitAt, wholeCut } from "../engine/cut";
 import type { CutPlan, Resolved, ResolvedShot } from "../engine/schema";
 import { noteTime } from "../engine/review";
-import { api, clock, type Project } from "./api";
+import { api, clock, type Issue, type Project } from "./api";
 import { BeatBar } from "./Beats";
 import { playhead, usePlayhead } from "./playhead";
 import { Preflight } from "./Preflight";
 import { ApprovalBadge, useApproval } from "./Approval";
 import { useProject } from "./project";
-import { KeysButton, RedoIcon, ThemeSwitch, UndoIcon } from "./ui";
-import { PanelToggles, panelStyle, Splitters, usePanels } from "./layout";
+import { IssuesMenu, RedoIcon, UndoIcon, useKeysSheet, type ViewItem, ViewMenu } from "./ui";
+import { onScreen, panelItems, panelStyle, Splitters, usePanels } from "./layout";
 
 const KEYS: [string, string][] = [
   ["Space", "Play or pause"],
@@ -30,9 +30,11 @@ const KEYS: [string, string][] = [
   ["Esc", "Close the open graphic"],
 ];
 import { component } from "./Gallery";
-import { Inspector, NoInspector } from "./Inspector";
+import { Inspector } from "./Inspector";
 import { SafeArea, Transport, useFit } from "./Transport";
 import { Library } from "./Library";
+import { Ink, marksPng, type Stroke } from "./Ink";
+import { freshIds, HistoryMenu, useHistory } from "./History";
 import { Chat } from "./Chat";
 import { type Range, Timeline } from "./Timeline";
 
@@ -89,8 +91,14 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   const [draft, setDraft] = useState<ResolvedShot | null>(null);
   // A note being written for the review (M): the time it was started at.
   const [noting, setNoting] = useState<number | null>(null);
+  // Marks drawn on the frame for that note (app/Ink.tsx), while Draw is on.
+  const [drawing, setDrawing] = useState(false);
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const endNote = () => (setNoting(null), setDrawing(false), setStrokes([]));
   const [preflight, setPreflight] = useState(false);
   const approve = useApproval(slug, setDropError);
+  const history = useHistory(slug, p?.versions?.at(-1)?.n ?? 0, setDropError);
+  const fresh = useMemo(() => freshIds(history), [history]);
   // The mix by default, so the sound effects are heard; the voice alone until a mix exists.
   const [mixed, setMixed] = useState(true);
   const mix = mixed && p?.mix ? p.mix.file : undefined;
@@ -99,7 +107,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   // Wait until the project's canvas is known so opening a YouTube project never touches reel panels.
   const kind = p?.resolved ? (p.resolved.canvas === "youtube" ? "youtube" : "reel") : undefined;
   const layout = usePanels(kind);
-  const { panels } = layout;
+  const panels = onScreen(layout.panels, picked !== null);
   // A graphic opened from the timeline or the library needs the inspector on screen.
   useEffect(() => {
     if (kind && picked !== null) layout.set({ showInspector: true });
@@ -370,6 +378,11 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
     );
 
   const comp = compositionFor(r.canvas);
+  // A graphic named in the chat or the history: open it, on its settled frame.
+  const openShot = (id: string, t: number) => {
+    if (r.shots.find((s) => s.id === id)?.visual) setPicked(id);
+    seek(t);
+  };
   const errors = p.issues?.filter((i) => i.level === "error") ?? [];
   const music = (() => {
     try {
@@ -393,7 +406,12 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
       kind={r.canvas === "youtube" ? "YouTube" : "Reel"}
       badge={approval && <ApprovalBadge a={approval} />}
       keys={KEYS}
-      tools={<PanelToggles panels={panels} toggle={layout.toggle} />}
+      issues={p.issues ?? []}
+      view={[
+        ...panelItems(layout.panels, layout.toggle),
+        { label: "Safe area", key: "G", on: safe, act: toggleSafe },
+        { label: "Skim", key: "S", on: skim, act: () => setSkim((v) => !v) },
+      ]}
       actions={
         <>
           {styles.length > 0 && (
@@ -417,11 +435,11 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
           <button className="icon" onClick={() => api.post(slug, "redo")} disabled={!p.redo} title="Redo: bring back what was undone (⇧⌘Z)" aria-label="Redo">
             <RedoIcon />
           </button>
-          <span className="version" title={`Version ${p.versions?.length ?? 1} of the plan. Every change is kept.`}>v{p.versions?.length ?? 1}</span>
+          <HistoryMenu slug={slug} list={history} count={p.versions?.at(-1)?.n ?? 1} r={r} onOpen={openShot} onError={setDropError} />
           <span className="gap" />
           {review && review.items.length > 0 && (
-            <a className="button" href={`#/p/${slug}/review`} title="Look at every graphic before rendering: approve it, or ask for a change">
-              Review {review.counts.approved}/{review.items.length}
+            <a className="button" href={`#/p/${slug}/review`} title="Watch the video, note what should change, and approve the whole thing">
+              Review{review.counts.change ? ` · ${review.counts.change} to change` : ""}
             </a>
           )}
           {p.render && !rendering && (
@@ -469,6 +487,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
                 acknowledgeRemotionLicense
               />
               {safe && <SafeArea />}
+              {noting !== null && drawing && <Ink strokes={strokes} onChange={setStrokes} />}
             </div>
           </div>
           <Transport
@@ -496,12 +515,22 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
           {noting !== null && (
             <NoteBox
               at={noting}
-              onCancel={() => setNoting(null)}
-              onSave={(text) => api.post(slug, "note", { t: noting, text }).then(() => setNoting(null)).catch((e) => setDropError(String(e.message)))}
+              drawing={drawing}
+              marks={strokes.length}
+              // The marks go on the frame the note was written at, which is the frame the server draws under them.
+              onDraw={() => (stopShuttle(), player.current?.pause(), drawing || seek(noting), setDrawing((d) => !d))}
+              onClear={() => setStrokes([])}
+              onCancel={endNote}
+              onSave={(text) =>
+                api
+                  .post(slug, "note", { t: noting, text, ...(strokes.length ? { drawing: marksPng(strokes, comp.width, comp.height) } : {}) })
+                  .then(endNote)
+                  .catch((e) => setDropError(String(e.message)))
+              }
             />
           )}
         </section>
-        {picked !== null ? (
+        {picked !== null && (
           <Inspector
             key={picked}
             slug={slug}
@@ -516,24 +545,18 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
             variants={p.variants}
             working={working}
           />
-        ) : (
-          <NoInspector />
         )}
         <Chat
           slug={slug}
           r={r}
           newest={p.versions?.at(-1)?.n ?? 0}
-          onOpen={(id, t) => {
-            if (r?.shots.find((s) => s.id === id)?.visual) setPicked(id);
-            seek(t);
-          }}
+          onOpen={openShot}
           messages={chat}
           working={working}
           selection={selection}
           words={p.words}
           note={note}
           setNote={setNote}
-          issues={p.issues ?? []}
           suggestions={p.suggestions ?? []}
           onSeek={seek}
           onClear={() => setSelection(null)}
@@ -541,7 +564,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
         <section className="bottom">
           <Timeline r={r} words={p.words} selection={selection} camera={p.camera} music={music} onSeek={seek} onSelect={setSelection} drafts={(p.suggestions ?? []).filter((x) => x.status === "pending")} onDropClip={(ref, at, length) => api.post(slug, "drop", { ref, at, length }).then(() => setError("")).catch((e) => setDropError(String(e.message)))}
             cut={cut} bin={p.bin ?? []} clipWords={p.clipWords ?? {}} levels={levels} segment={segment} onSegment={setSegment} onCut={saveCut} onShotStart={shotStart}
-            picked={picked} onPick={(t) => (setPicked(t), setSegment(null))} beats={beats} onBeat={step} notes={notes}
+            picked={picked} fresh={fresh} onPick={(t) => (setPicked(t), setSegment(null))} beats={beats} onBeat={step} notes={notes}
             strips={p.strips ?? {}} skim={skim} onSkim={onSkim}
             previews={p.previews ?? {}} rendering={!!rendering} onParts={(change) => api.post(slug, "parts", change).catch((e) => setDropError(String(e.message)))} onRender={(ask) => api.post(slug, "render", ask).catch((e) => setDropError(String(e.message)))} />
         </section>
@@ -563,7 +586,8 @@ const LiveBeatBar: React.FC<{ beats: Beat[]; shots: ResolvedShot[]; onStep: (i: 
 };
 
 // A note for the review, at the moment M was pressed. Enter saves it, Escape drops it.
-export const NoteBox: React.FC<{ at: number; onSave: (text: string) => void; onCancel: () => void }> = ({ at, onSave, onCancel }) => {
+// With `onDraw`, Draw pauses the video and lets the note carry marks on the frame.
+export const NoteBox: React.FC<{ at: number; onSave: (text: string) => void; onCancel: () => void; drawing?: boolean; marks?: number; onDraw?: () => void; onClear?: () => void }> = ({ at, onSave, onCancel, drawing, marks = 0, onDraw, onClear }) => {
   const [text, setText] = useState("");
   return (
     <div className="notebox">
@@ -578,30 +602,41 @@ export const NoteBox: React.FC<{ at: number; onSave: (text: string) => void; onC
           if (e.key === "Escape") onCancel();
         }}
       />
+      {onDraw && (
+        <button className={`small ${drawing ? "on" : ""}`} onClick={onDraw} aria-pressed={drawing} title="Pause and draw on the frame. Claude sees the frame with your marks.">
+          {drawing ? "Drawing" : "Draw"}
+        </button>
+      )}
+      {marks > 0 && onClear && <button className="small quiet" onClick={onClear}>Clear</button>}
       <button className="small quiet" onClick={onCancel}>Cancel</button>
     </div>
   );
 };
 
-export const Shell: React.FC<{ title: string; kind?: string; badge?: React.ReactNode; keys?: [string, string][]; tools?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }> = ({ title, kind, badge, keys, tools, actions, children }) => (
-  <div className="app">
-    <header className="bar">
-      <a className="brand" href="#/" title="All projects">Studio</a>
-      <span className="crumb">
-        <a href="#/">Projects</a>
-        <span>/</span>
-        <span className="title">
-          {title}
-          {kind && <span className="kind">{kind}</span>}
+// The header of the editor and the review: where you are on the left; the plan's checks, the next
+// steps and one View menu on the right.
+export const Shell: React.FC<{ title: string; kind?: string; badge?: React.ReactNode; keys?: [string, string][]; issues?: Issue[]; view?: ViewItem[]; actions?: React.ReactNode; children: React.ReactNode }> = ({ title, kind, badge, keys, issues, view, actions, children }) => {
+  const sheet = useKeysSheet(keys);
+  return (
+    <div className="app">
+      <header className="bar">
+        <a className="brand" href="#/" title="All projects">Studio</a>
+        <span className="crumb">
+          <a href="#/">Projects</a>
+          <span>/</span>
+          <span className="title">
+            {title}
+            {kind && <span className="kind">{kind}</span>}
+          </span>
+          {badge}
         </span>
-        {badge}
-      </span>
-      <span className="spacer" />
-      {actions}
-      {tools}
-      {keys && <KeysButton keys={keys} />}
-      <ThemeSwitch />
-    </header>
-    {children}
-  </div>
-);
+        <span className="spacer" />
+        {issues && <IssuesMenu issues={issues} />}
+        {actions}
+        <ViewMenu items={view} onKeys={keys && sheet.show} />
+      </header>
+      {children}
+      {sheet.sheet}
+    </div>
+  );
+};

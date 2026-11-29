@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import { clock, createEventBus, type Event, type EventSourceLike, watchRestarts } from "../app/api.ts";
 import { mixPlanKey } from "../app/Editor.tsx";
 import { bigWords, type PlanShot } from "../app/Inspector.tsx";
-import { clamp, DEFAULTS, dragSize, LIMITS, panelStyle, parsePanels } from "../app/layout.tsx";
+import { clamp, DEFAULTS, dragSize, LIMITS, onScreen, panelItems, panelStyle, parsePanels } from "../app/layout.tsx";
+import { IssuesMenu, issueCount } from "../app/ui.tsx";
+import { entryTitle, freshIds } from "../app/History.tsx";
+import { stampMs } from "../engine/changes.ts";
+import { strokePath } from "../app/Ink.tsx";
+import type { HistoryEntry, Issue } from "../app/api.ts";
 import { mergeProject } from "../app/project.ts";
 
 describe("clock formatting", () => {
@@ -251,5 +256,70 @@ describe("inspector: only the big words", () => {
   it("offers nothing for a graphic made of small print", () => {
     expect(bigWords({ at: "x", layout: "split", visual: { kind: "flow", shape: "row", nodes: [{ label: "a" }, { label: "b" }] } as never })).toEqual([]);
     expect(bigWords({ at: "x", layout: "split", visual: { kind: "image", src: "a.png", frame: "browser" } as never })).toEqual([]);
+  });
+});
+
+describe("a calmer editor", () => {
+  it("draws the inspector only while a graphic is picked", () => {
+    expect(onScreen(DEFAULTS.reel, false).showInspector).toBe(false);
+    expect(onScreen(DEFAULTS.reel, true).showInspector).toBe(true);
+    expect(onScreen({ ...DEFAULTS.reel, showInspector: false }, true).showInspector).toBe(false);
+    expect(panelStyle(onScreen(DEFAULTS.reel, false))).toMatchObject({ "--inspector": "0px" });
+  });
+
+  it("lists every panel in the View menu with its key, and toggles it", () => {
+    const toggle = vi.fn();
+    const items = panelItems({ ...DEFAULTS.reel, showBottom: false }, toggle);
+    expect(items.map((i) => [i.label, i.key, i.on])).toEqual([
+      ["Library", "⌘1", true],
+      ["Timeline", "⌘2", false],
+      ["Claude", "⌘3", true],
+      ["Inspector", "⌘4", true],
+    ]);
+    items[1].act();
+    expect(toggle).toHaveBeenCalledWith("showBottom");
+  });
+
+  it("sums the plan's checks in one line", () => {
+    const at = (level: "error" | "warn") => ({ level, message: "x" }) as Issue;
+    expect(issueCount([at("error"), at("error"), at("warn")])).toMatchObject({ errors: 2, warnings: 1, text: "2 errors · 1 warning" });
+    expect(issueCount([at("warn")]).text).toBe("1 warning");
+    expect(issueCount([]).text).toBe("");
+  });
+
+  it("shows nothing for a clean plan, and a red dot with any error", () => {
+    expect(renderToStaticMarkup(React.createElement(IssuesMenu, { issues: [] }))).toBe("");
+    const html = renderToStaticMarkup(React.createElement(IssuesMenu, { issues: [{ level: "error", message: "no cover" }] }));
+    expect(html).toContain("has-error");
+    expect(html).toContain("1 error");
+  });
+});
+
+describe("the history list", () => {
+  const entry = (over: Partial<HistoryEntry>): HistoryEntry => ({ n: 2, at: "2026-11-13T074934319Z", by: "edit", changes: [], ...over });
+  it("reads the time from a history file's stamp", () => {
+    expect(stampMs("2026-11-13T074934319Z")).toBe(Date.parse("2026-11-13T07:49:34.319Z"));
+    expect(stampMs("nonsense")).toBeNaN();
+  });
+  it("titles a version by its note, else by who saved it", () => {
+    expect(entryTitle(entry({ by: "claude", note: "punchier hook" }))).toBe("punchier hook");
+    expect(entryTitle(entry({ by: "cut" }))).toBe("Cut edited");
+    expect(entryTitle(entry({ by: "revert" }))).toBe("Went back to an earlier version");
+  });
+  it("dots the graphics the newest version added or changed, not those it removed", () => {
+    const changes: HistoryEntry["changes"] = [
+      { type: "added", id: "a", kind: "flow", anchor: "" },
+      { type: "changed", id: "b", kind: "card", anchor: "" },
+      { type: "removed", id: "c", kind: "card", anchor: "" },
+      { type: "plan", field: "hook" },
+    ];
+    expect([...freshIds([entry({ changes }), entry({ n: 1, changes: [{ type: "added", id: "old", kind: "x", anchor: "" }] })])]).toEqual(["a", "b"]);
+    expect(freshIds(null).size).toBe(0);
+  });
+});
+
+describe("drawing on the frame", () => {
+  it("draws a stroke kept in 0 to 1 at any size", () => {
+    expect(strokePath([[0, 0], [0.5, 0.25], [1, 1]], 200, 400)).toBe("M0.0 0.0 L100.0 100.0 L200.0 400.0");
   });
 });

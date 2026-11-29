@@ -17,6 +17,8 @@ export type LibraryClip = { id: string; duration: number; description: string; t
 export type Suggestion = { id: string; start: number; end: number; layout: string; visual: { kind: string }; reason: string; status: "pending" | "accepted" | "rejected"; note?: string };
 export type Effect = { id: string; kind: string; purpose: string; summary: string; name?: string; off?: string; approved?: boolean; removed?: boolean };
 export type Version = { n: number; at: string; by: string };
+// A version as the History list shows it (server/history.ts, story).
+export type HistoryEntry = Version & { note?: string; changes: import("../engine/changes").Change[] };
 // Claude's takes on one graphic (server/variants.ts), each resolved against the real words.
 export type Take = { id: string; label: string; reason?: string; shot: Record<string, unknown> & { at: string; layout: string }; resolved?: import("../engine/schema").ResolvedShot; problems: string[] };
 export type Variants = { start: number; note?: string; items: Take[] };
@@ -151,6 +153,7 @@ export const api = {
   mark: (id: string, change: { verdict?: Verdict | null; note?: string }) =>
     fetch("/api/card-review", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...change }) }).then((r) => json<CardReview>(r)),
   gallery: () => fetch("/api/gallery").then((r) => json<{ slug: string; resolved: Resolved }[]>(r)),
+  history: (slug: string) => fetch(`/api/projects/${slug}/history`).then((r) => json<HistoryEntry[]>(r)),
   project: (slug: string, have?: string) => fetch(`/api/projects/${slug}${have ? `?have=${have}` : ""}`).then((r) => json<Project>(r)),
   upload: (file: File, onProgress: (f: number) => void, to = "/api/upload", params: Record<string, string> = {}) =>
     new Promise<{ slug?: string; path?: string }>((ok, fail) => {
