@@ -16,7 +16,7 @@ The local API behind the editor. It serves the UI through Vite, serves project f
 - `suggest.ts`: `loadSuggestions`, `checkSuggestions`, `decide`, `SUGGEST`, type `Suggestion`.
 - `variants.ts`: `loadVariants`, `saveVariants`, `clearVariants`, `resolveVariants`, `VARIANTS`, types `Variant`, `Variants`, `ResolvedVariant`.
 - `trash.ts`: `trashProject(projects, slug, busy)`.
-- `review.ts`: the review file (`review.json`): `loadReview(dir, r, words)`, `setItem(dir, r, words, id, hash, change)`, `approveAll(dir, r, words)` (approves every waiting item; returns how many), `saveNote(dir, words, change)` (returns the note's id; a `drawing` is saved as `checks/notes/<id>.png`, and the note action then makes `<id>.jpg` with `noteFrame`), `startSend(dir, slug, r, words)`, `finishSend(dir)`, `REVIEW`, type `ReviewState`. The rules are in `engine/review.ts`.
+- `review.ts`: the review file (`review.json`): `loadReview(dir, r, words)`, `setItem(dir, r, words, id, hash, change)`, `approveAll(dir, r, words)` (approves every waiting item; returns how many), `saveNote(dir, words, change)` (returns `{ id, drawing }`; a drawing is saved as `checks/notes/<id>-<stamp>.png`, a name never reused, and the note action then makes the same name in `.jpg` with `noteFrame`, from its own copy of the resolved plan), `startSend(dir, slug, r, words)`, `finishSend(dir)`, `REVIEW`, type `ReviewState`. The rules are in `engine/review.ts`.
 
 ### Request order
 

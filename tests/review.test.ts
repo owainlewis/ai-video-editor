@@ -196,27 +196,39 @@ describe("notes drawn on the frame", () => {
   const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   it("save the marks beside the note and drop them with it", () => {
     const { dir, resolved } = setup();
-    expect(saveNote(dir, words, { t: 1.62, text: "circle this", drawing: PNG })).toBe("n1");
+    const saved = saveNote(dir, words, { t: 1.62, text: "circle this", drawing: PNG });
+    expect(saved.id).toBe("n1");
     const [note] = loadReview(dir, resolved(), words).review.notes;
-    expect(note.drawing).toBe("checks/notes/n1.png");
-    expect(readFileSync(join(dir, "checks/notes/n1.png")).subarray(1, 4).toString()).toBe("PNG");
-    writeFileSync(join(dir, "checks/notes/n1.jpg"), "frame");
+    expect(note.drawing).toBe(saved.drawing);
+    expect(note.drawing).toMatch(/^checks\/notes\/n1-[a-z0-9]+\.png$/);
+    const jpg = note.drawing!.replace(/\.png$/, ".jpg");
+    expect(readFileSync(join(dir, note.drawing!)).subarray(1, 4).toString()).toBe("PNG");
+    writeFileSync(join(dir, jpg), "frame");
     saveNote(dir, words, { id: "n1", remove: true });
-    expect(existsSync(join(dir, "checks/notes/n1.png"))).toBe(false);
-    expect(existsSync(join(dir, "checks/notes/n1.jpg"))).toBe(false);
+    expect(existsSync(join(dir, note.drawing!))).toBe(false);
+    expect(existsSync(join(dir, jpg))).toBe(false);
+  });
+  it("give a note that reuses a removed note's id files of its own", async () => {
+    const { dir } = setup();
+    const first = saveNote(dir, words, { t: 1.62, text: "one", drawing: PNG });
+    saveNote(dir, words, { id: "n1", remove: true });
+    await new Promise((ok) => setTimeout(ok, 2));
+    const second = saveNote(dir, words, { t: 1.62, text: "two", drawing: PNG });
+    expect(second.id).toBe("n1");
+    expect(second.drawing).not.toBe(first.drawing);
   });
   it("point Claude at the frame with the marks, or at the marks and a still until it is made", () => {
     const { dir, resolved } = setup();
     const r = resolved();
-    saveNote(dir, words, { t: 1.62, text: "circle this", drawing: PNG });
+    const { drawing } = saveNote(dir, words, { t: 1.62, text: "circle this", drawing: PNG });
     saveNote(dir, words, { t: 3.2, text: "plain note" });
     const { review, items } = loadReview(dir, r, words);
     const before = formatFeedback(review, items, words, "projects/p");
-    expect(before).toContain("projects/p/checks/notes/n1.png holds his marks");
+    expect(before).toContain(`projects/p/${drawing} holds his marks`);
     expect(before).toContain("render a still at 1.60s");
     expect(before.match(/drew on the frame/g)).toHaveLength(1);
-    writeFileSync(join(dir, "checks/notes/n1.jpg"), "frame");
-    expect(startSend(dir, "p", r, words)!.prompt).toContain("look at projects/p/checks/notes/n1.jpg, the frame with his marks on it");
+    writeFileSync(join(dir, drawing!.replace(/\.png$/, ".jpg")), "frame");
+    expect(startSend(dir, "p", r, words)!.prompt).toContain(`look at projects/p/${drawing!.replace(/\.png$/, ".jpg")}, the frame with his marks on it`);
   });
   it("take only a PNG data URL as a drawing", () => {
     expect(Actions.note.safeParse({ t: 1, text: "x", drawing: PNG }).success).toBe(true);

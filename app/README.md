@@ -123,7 +123,7 @@ Handled in `Review`, on `window`:
 - The picked graphic is a shot id, not a start time. `Inspector` saves by id, and the server writes the id into the plan when the anchor changes, so the inspector stays on the shot.
 - Export always goes through `Preflight`. Export is disabled there with plan errors. "Export anyway" sends `force` only when QC is up to date and has errors.
 - `Review` saves a decision with the item's hash. A 409 means the graphic changed; the page shows the error and the reload brings the new version.
-- A drawn note sends its marks with it (`drawing`, a PNG data URL). The server saves them as `checks/notes/<id>.png` and makes `checks/notes/<id>.jpg`, the frame with the marks on it; the Notes tab shows that, or the marks until it exists.
+- A drawn note sends its marks with it (`drawing`, a PNG data URL). The server saves them as `checks/notes/<id>-<stamp>.png` and makes the same name in `.jpg`, the frame with the marks on it; the Notes tab shows the marks until that frame exists, checking for it every few seconds.
 - A note typed on an item is saved when the field loses focus. A note on a waiting item sets it to change (in `server/review.ts`).
 - `SoundPick` shows Mix as on only when a mix exists. Picking Mix starts one when there is none or it is out of date.
 - The editor reloads the project on mount and on `plan` or `status` events for its slug. `chat` events do not reload.

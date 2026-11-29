@@ -399,6 +399,28 @@ const Decision: React.FC<{
   );
 };
 
+// The frame with the marks on it once the server has made it (it renders after the note is saved,
+// so it is checked again every few seconds); the marks alone until then.
+const Drawing: React.FC<{ slug: string; drawing: string; at: string }> = ({ slug, drawing, at }) => {
+  const frame = `/${slug}/${drawing.replace(/\.png$/, ".jpg")}?n=${encodeURIComponent(at)}`;
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(false);
+    let stop = false;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const probe = () => {
+      const img = new Image();
+      img.onload = () => !stop && setReady(true);
+      img.onerror = () => !stop && ++tries < 60 && (timer = setTimeout(probe, 3000));
+      img.src = `${frame}&try=${tries}`;
+    };
+    probe();
+    return () => ((stop = true), clearTimeout(timer));
+  }, [frame]);
+  return <img className="drawing" src={ready ? `${frame}&try=0` : `/${slug}/${drawing}`} alt="What you drew on the frame" />;
+};
+
 // A drawn note shows the frame with its marks, or the marks alone until that frame is made.
 const NoteRow: React.FC<{ slug: string; note: Note; onSeek: () => void; onChange: (change: { status?: Note["status"]; remove?: boolean }) => void }> = ({ slug, note, onSeek, onChange }) => (
   <div className={`nrow ${note.status}`}>
@@ -409,14 +431,7 @@ const NoteRow: React.FC<{ slug: string; note: Note; onSeek: () => void; onChange
       <span className="muted small">{note.status === "open" ? "Open" : note.status === "sent" ? (note.reply ? "Answered" : "Sent") : "Done"}</span>
     </div>
     <p>{note.text}</p>
-    {note.drawing && (
-      <img
-        className="drawing"
-        src={`/${slug}/${note.drawing.replace(/\.png$/, ".jpg")}?n=${note.at}`}
-        alt="What you drew on the frame"
-        onError={(e) => e.currentTarget.src.includes(".jpg") && (e.currentTarget.src = `/${slug}/${note.drawing}`)}
-      />
-    )}
+    {note.drawing && <Drawing slug={slug} drawing={note.drawing} at={note.at} />}
     {note.reply && (
       <p className="reply">
         <b>Claude:</b> {note.reply}

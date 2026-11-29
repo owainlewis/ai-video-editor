@@ -12,8 +12,8 @@ export type ItemReview = { hash: string; status: Status; comment: string; reply?
 // A note at a moment on the timeline. `anchor` is the phrase said there, so the note follows its
 // words through a re-cut; `t` is where it was when written, for when the words are gone.
 // open: written. sent: Claude has it (and `reply` once it answers). done: closed by Owain.
-// `drawing`: what Owain drew on the frame, `checks/notes/<id>.png` (the marks alone, at the
-// video's size); `checks/notes/<id>.jpg` is the frame with the marks on it, once drawn.
+// `drawing`: what Owain drew on the frame, `checks/notes/<id>-<stamp>.png` (the marks alone, at
+// the video's size); the same name in .jpg is the frame with the marks on it, once drawn.
 export type Note = { id: string; t: number; anchor?: string; text: string; status: "open" | "sent" | "done"; reply?: string; at: string; drawing?: string };
 export type Review = {
   version: 1;

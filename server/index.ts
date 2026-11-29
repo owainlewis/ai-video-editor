@@ -771,11 +771,11 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
         changed();
       },
       note: (change) => {
-        const id = saveNote(dir, timeline(dir).words, change);
+        const { id, drawing } = saveNote(dir, timeline(dir).words, change);
         changed();
         // A drawing also gets the frame under it, with the marks on it, for Claude to look at.
-        if (change.drawing && id && change.t !== undefined)
-          noteFrame(projects, slug, change.t, join(dir, `checks/notes/${id}.png`), join(dir, `checks/notes/${id}.jpg`))
+        if (drawing && change.t !== undefined)
+          noteFrame(projects, slug, change.t, join(dir, drawing), join(dir, drawing.replace(/\.png$/, ".jpg")))
             .then(changed)
             .catch((e) => console.error(`note ${id}: ${e.message}`));
         return { id };

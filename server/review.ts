@@ -76,11 +76,13 @@ export function approveAll(dir: string, r: Resolved, words: Word[]): number {
 }
 
 // A note on the timeline: a new one at `t`, a change to one, or its removal.
-// A new note may carry a drawing: a PNG data URL of the marks, saved as checks/notes/<id>.png.
-// Returns the note's id.
-export function saveNote(dir: string, words: Word[], change: { id?: string; t?: number; text?: string; status?: Note["status"]; remove?: boolean; drawing?: string }): string | undefined {
+// A new note may carry a drawing: a PNG data URL of the marks, saved as checks/notes/<id>-<stamp>.png.
+// The stamp keeps a reused id (after the newest note is removed) off an older note's files while
+// its frame may still be rendering. Returns the note's id and its drawing.
+export function saveNote(dir: string, words: Word[], change: { id?: string; t?: number; text?: string; status?: Note["status"]; remove?: boolean; drawing?: string }): { id?: string; drawing?: string } {
   const review = read(dir);
   let id = change.id;
+  let drawing: string | undefined;
   if (change.id === undefined) {
     const text = change.text?.trim();
     if (!text || change.t === undefined) throw Object.assign(new Error("a note needs a time and some words"), { code: 400 });
@@ -89,7 +91,7 @@ export function saveNote(dir: string, words: Word[], change: { id?: string; t?: 
     const anchor = i >= 0 && words[i].start - change.t < 1.5 ? (phraseAt(words, i, -1) ?? undefined) : undefined;
     const n = review.notes.reduce((max, x) => Math.max(max, parseInt(x.id.slice(1), 10) || 0), 0) + 1;
     id = `n${n}`;
-    const drawing = change.drawing ? `checks/notes/${id}.png` : undefined;
+    drawing = change.drawing ? `checks/notes/${id}-${Date.now().toString(36)}.png` : undefined;
     if (drawing) {
       mkdirSync(join(dir, "checks/notes"), { recursive: true });
       writeFileSync(join(dir, drawing), Buffer.from(change.drawing!.slice(change.drawing!.indexOf(",") + 1), "base64"));
@@ -111,7 +113,7 @@ export function saveNote(dir: string, words: Word[], change: { id?: string; t?: 
     }
   }
   writeJson(file(dir), review);
-  return id;
+  return { id, drawing };
 }
 
 // What Claude is told when Owain sends the review.
