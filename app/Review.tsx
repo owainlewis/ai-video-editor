@@ -14,7 +14,8 @@ import { gist } from "./Timeline";
 
 // Review before render (#/p/<slug>/review). Every moment that changes on screen is an item: it
 // loops live with the footage and its sound, beside what is said, its checks and its QC strip.
-// Approve it or ask for a change; notes go to Claude in one run, and whatever changes comes back
+// Approve the whole video in one go (Approve all), or one graphic at a time, or ask for a change;
+// nothing has to be approved one by one before an export. Notes go to Claude in one run, and whatever changes comes back
 // to the queue as waiting, with the old version beside it. Watch plays the whole video through,
 // with M to drop a note without stopping. Nothing here is rendered.
 //
@@ -135,9 +136,16 @@ export const Review: React.FC<{ slug: string }> = ({ slug }) => {
       actions={
         <>
           <a className="button" href={`#/p/${slug}`}>Back to the editor</a>
-          <span className="muted small counts">
-            <b>{state.counts.approved}</b> approved, <b className={state.counts.change ? "change" : ""}>{state.counts.change}</b> to change, <b>{state.counts.waiting}</b> waiting
-          </span>
+          {state.counts.change > 0 && (
+            <span className="muted small counts">
+              <b className="change">{state.counts.change}</b> to change
+            </span>
+          )}
+          {state.counts.waiting > 0 && (
+            <button onClick={() => act(api.post(slug, "review-all"))} title="Approve every graphic still waiting, in one go. Graphics asked to change stay as they are.">
+              Approve all
+            </button>
+          )}
           <button disabled={running} onClick={() => act(api.post(slug, "qc"))} title="Measure every graphic that changed since the last run: safe area, collisions, type size, contrast">
             {running ? p.status!.stage : !qc ? "Run QC" : qc.stale.length ? `Run QC (${qc.stale.length} changed)` : "QC up to date"}
           </button>

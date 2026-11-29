@@ -16,7 +16,7 @@ The local API behind the editor. It serves the UI through Vite, serves project f
 - `suggest.ts`: `loadSuggestions`, `checkSuggestions`, `decide`, `SUGGEST`, type `Suggestion`.
 - `variants.ts`: `loadVariants`, `saveVariants`, `clearVariants`, `resolveVariants`, `VARIANTS`, types `Variant`, `Variants`, `ResolvedVariant`.
 - `trash.ts`: `trashProject(projects, slug, busy)`.
-- `review.ts`: the review file (`review.json`): `loadReview(dir, r, words)`, `setItem(dir, r, words, id, hash, change)`, `saveNote(dir, words, change)` (returns the note's id; a `drawing` is saved as `checks/notes/<id>.png`, and the note action then makes `<id>.jpg` with `noteFrame`), `startSend(dir, slug, r, words)`, `finishSend(dir)`, `REVIEW`, type `ReviewState`. The rules are in `engine/review.ts`.
+- `review.ts`: the review file (`review.json`): `loadReview(dir, r, words)`, `setItem(dir, r, words, id, hash, change)`, `approveAll(dir, r, words)` (approves every waiting item; returns how many), `saveNote(dir, words, change)` (returns the note's id; a `drawing` is saved as `checks/notes/<id>.png`, and the note action then makes `<id>.jpg` with `noteFrame`), `startSend(dir, slug, r, words)`, `finishSend(dir)`, `REVIEW`, type `ReviewState`. The rules are in `engine/review.ts`.
 
 ### Request order
 
@@ -66,6 +66,7 @@ API paths are split on `/` and compared by position. Extra trailing segments are
 | POST | `/api/projects/<slug>/mix` | Starts a preview mix job. |
 | POST | `/api/projects/<slug>/review` | `{ id, hash, status?, comment? }`. Saves a decision on one review item. |
 | POST | `/api/projects/<slug>/note` | `{ t, text }` adds a timeline note; `{ id, text?, status?, remove? }` changes one. |
+| POST | `/api/projects/<slug>/review-all` | Approves every review item still waiting. Items asked to change keep that. |
 | POST | `/api/projects/<slug>/review-send` | Starts Claude with every open note and change. |
 | POST | `/api/projects/<slug>/approve` | Copies a reel's current export and cover to the approved folder (`media/approve.ts`). Waits for the cover; returns `{ ok, record }`. |
 | POST | `/api/projects/<slug>/unapprove` | Moves the reel's approved files to the Trash and drops `approved.json`. |
@@ -113,7 +114,7 @@ API paths are split on `/` and compared by position. Extra trailing segments are
 ## Side Effects
 
 - `GET /api/projects/<slug>` also writes `review.json` when the plan's items changed since the last read.
-- `setItem` writes `build/review/<id>-<hash>.json` (the item's resolved shots) the first time a decision is made on that version.
+- `setItem` and `approveAll` write `build/review/<id>-<hash>.json` (the item's resolved shots) the first time a decision is made on that version.
 - `finishSend` reads and deletes `review-replies.json`, which Claude writes.
 - `qc` and `mix` start detached jobs (`cli.ts qc <slug> --status --cached`, `cli.ts mix <slug> --status`) that report in `status.json`.
 

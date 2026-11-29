@@ -16,7 +16,7 @@ import { ask, isRunning, loadChat, markReverted, runningNotes, stop, stopAll } f
 import { latest, notesByVersion, readVersion, redo, redoable, revertTo, snapshot, story, undo, versions } from "./history.ts";
 import { planChanges } from "../engine/changes.ts";
 import { type ActionData, type ActionName, Actions, isAction } from "../engine/api.ts";
-import { finishSend, loadReview, saveNote, setItem, startSend } from "./review.ts";
+import { approveAll, finishSend, loadReview, saveNote, setItem, startSend } from "./review.ts";
 import { qcState } from "../media/qc.ts";
 import { noteFrame } from "../media/render.ts";
 import { mixState } from "../media/previewmix.ts";
@@ -764,6 +764,10 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       },
       review: ({ id, hash, status, comment }) => {
         setItem(dir, plan(), timeline(dir).words, id, hash, { status, comment });
+        changed();
+      },
+      "review-all": () => {
+        approveAll(dir, plan(), timeline(dir).words);
         changed();
       },
       note: (change) => {

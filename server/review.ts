@@ -54,6 +54,27 @@ export function setItem(dir: string, r: Resolved, words: Word[], id: string, has
   }
 }
 
+// Approve the whole video: every graphic still waiting is approved in one go. Graphics asked to
+// change keep that until Owain clears them. Returns how many it approved.
+export function approveAll(dir: string, r: Resolved, words: Word[]): number {
+  const { review, items } = loadReview(dir, r, words);
+  const at = new Date().toISOString();
+  let n = 0;
+  for (const item of items) {
+    const rv = review.items[item.id];
+    if (!rv || rv.status !== "waiting") continue;
+    review.items[item.id] = { ...rv, status: "approved", reply: undefined, at };
+    const seen = join(dir, seenPath(item.id, item.hash));
+    if (!existsSync(seen)) {
+      mkdirSync(join(dir, "build/review"), { recursive: true });
+      writeJson(seen, r.shots.slice(item.index, item.last + 1) satisfies ResolvedShot[]);
+    }
+    n++;
+  }
+  if (n) writeJson(file(dir), review);
+  return n;
+}
+
 // A note on the timeline: a new one at `t`, a change to one, or its removal.
 // A new note may carry a drawing: a PNG data URL of the marks, saved as checks/notes/<id>.png.
 // Returns the note's id.

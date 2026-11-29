@@ -415,8 +415,8 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
           <HistoryMenu slug={slug} list={history} count={p.versions?.at(-1)?.n ?? 1} r={r} onOpen={openShot} onError={setDropError} />
           <span className="gap" />
           {review && review.items.length > 0 && (
-            <a className="button" href={`#/p/${slug}/review`} title="Look at every graphic before rendering: approve it, or ask for a change">
-              Review {review.counts.approved}/{review.items.length}
+            <a className="button" href={`#/p/${slug}/review`} title="Watch the video, note what should change, and approve the whole thing">
+              Review{review.counts.change ? ` · ${review.counts.change} to change` : ""}
             </a>
           )}
           {p.render && !rendering && (

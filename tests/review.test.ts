@@ -8,7 +8,7 @@ import { emptyReview, formatFeedback, mergeReview, noteTime, reviewItems, seenPa
 import type { Resolved } from "../engine/schema.ts";
 import { resolveProject } from "../media/project.ts";
 import { editShot } from "../server/insert.ts";
-import { finishSend, loadReview, saveNote, setItem, startSend } from "../server/review.ts";
+import { approveAll, finishSend, loadReview, saveNote, setItem, startSend } from "../server/review.ts";
 
 const words = "one two three four five six seven eight nine ten".split(" ").map((t, i) => ({ text: t, start: i * 0.4, end: i * 0.4 + 0.3 }));
 const shots = [
@@ -110,6 +110,16 @@ describe("the review file", () => {
     expect(now.open).toBe(1);
     // What each looked like when it was decided is kept, to show beside a later change.
     expect(existsSync(join(dir, seenPath("seven-eight", first.items[1].hash)))).toBe(true);
+  });
+  it("approves the whole video in one go, and leaves a change asked for alone", () => {
+    const { dir, resolved } = setup();
+    const r = resolved();
+    const first = loadReview(dir, r, words);
+    setItem(dir, r, words, "seven-eight", first.items[1].hash, { comment: "bigger" });
+    expect(approveAll(dir, r, words)).toBe(1);
+    expect(loadReview(dir, r, words).counts).toEqual({ approved: 1, change: 1, waiting: 0 });
+    expect(existsSync(join(dir, seenPath("three-four", first.items[0].hash)))).toBe(true);
+    expect(approveAll(dir, r, words)).toBe(0);
   });
   it("refuses a decision on a graphic that changed since it was seen", () => {
     const { dir, resolved } = setup();
