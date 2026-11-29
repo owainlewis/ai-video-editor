@@ -1,0 +1,153 @@
+{
+  "owain": {},
+  "claude": {
+    "blueprint.t1.cli": {
+      "verdict": "keep",
+      "note": "The real Claude Code, and it carries the reels about it. Used 6 times in 10 approved reels."
+    },
+    "blueprint.t1.cli.codex": {
+      "verdict": "keep",
+      "note": "Codex drawn as it really looks. Unused so far, but it is the only way to show Codex."
+    },
+    "blueprint.t1.cli.command": {
+      "verdict": "keep",
+      "note": "A slash command typed: the clearest way to show a feature by its name."
+    },
+    "blueprint.t1.cli.permission": {
+      "verdict": "keep",
+      "note": "The permission box is instantly recognisable to anyone who uses Claude Code."
+    },
+    "blueprint.t1.cli.plan": {
+      "verdict": "improve",
+      "note": "The plan text is dense and small on a phone. Fewer lines, bigger type, one line marked."
+    },
+    "blueprint.t1.cli.agents": {
+      "verdict": "keep",
+      "note": "Subagents finishing one by one reads well. Unused so far."
+    },
+    "blueprint.t1.claudeapp": {
+      "verdict": "keep",
+      "note": "The real Claude app. Unused so far, but the only way to show it."
+    },
+    "blueprint.t1.claudeapp.code": {
+      "verdict": "improve",
+      "note": "Code inside a chat bubble is too small to read at reel size. Show less of it, larger."
+    },
+    "blueprint.t1.grokbot": {
+      "verdict": "keep",
+      "note": "Grok Bot as it really looks. Used in its reels."
+    },
+    "blueprint.t1.grokbot.bots": {
+      "verdict": "keep",
+      "note": "The bot list with names and colours: rich and real."
+    },
+    "blueprint.t1.grokbot.profile": {
+      "verdict": "keep",
+      "note": "Routines with their times: real, and they land on the words."
+    },
+    "blueprint.t2.code": {
+      "verdict": "improve",
+      "note": "The type is too small to read on a phone, and it reads as a screenshot. Four to six lines, larger, one line marked."
+    },
+    "blueprint.t2.code.diff": {
+      "verdict": "improve",
+      "note": "Same as code: red and green lines too small to read. Fewer, larger lines; the change itself marked."
+    },
+    "blueprint.t2.flow": {
+      "verdict": "keep",
+      "note": "The workhorse diagram. Used 6 times as a row."
+    },
+    "blueprint.t2.flow.column": {
+      "verdict": "keep",
+      "note": "Clean and reads top to bottom. Used 4 times."
+    },
+    "blueprint.t2.flow.versus": {
+      "verdict": "keep",
+      "note": "Good for two products compared. Pairs well with the logo stage."
+    },
+    "blueprint.t1.beats": {
+      "verdict": "keep",
+      "note": "The text card. Used 19 times, maybe too often: the lab's hero number and logo stage can take some of its moments."
+    },
+    "blueprint.t1.list.bracket": {
+      "verdict": "remove",
+      "note": "\"[check] clear? fits? ready?\" reads as a code joke, not a list. Never used. Beats or a flow column do the job."
+    },
+    "blueprint.t2.capture.browser": {
+      "verdict": "keep",
+      "note": "Real pages are our most used graphic (21 times). The core of the kit."
+    },
+    "blueprint.t2.capture.form": {
+      "verdict": "keep",
+      "note": "An agent filling in a real page is a strong demo. Keep for sign-up and setup moments."
+    },
+    "blueprint.t1.windows": {
+      "verdict": "remove",
+      "note": "Grey stacked windows with sample text look unfinished, and float and gallery do this better with real pages. Used once."
+    },
+    "blueprint.t2.logos": {
+      "verdict": "improve",
+      "note": "A flat row of logos. The lab's logo stage (custom:logostage) does the same job with depth and a hero. Replace it with that."
+    },
+    "blueprint.t2.flow.before-after": {
+      "verdict": "keep",
+      "note": "The strike-through is clear. Used twice."
+    },
+    "blueprint.t2.flow.fan-out": {
+      "verdict": "keep",
+      "note": "Used 7 times: the second most used diagram."
+    },
+    "blueprint.t2.chart.bar": {
+      "verdict": "improve",
+      "note": "Static and plain, and never used. Replace it with the lab's living chart (custom:delta), which changes on the words."
+    },
+    "blueprint.t2.chart.line": {
+      "verdict": "improve",
+      "note": "Never used. Keep the line, but make it change state on the words like the delta chart; add the hero number for the end value."
+    },
+    "blueprint.t2.prompt": {
+      "verdict": "keep",
+      "note": "A composer typing the real prompt, with a marker: good. Unused so far; use it more."
+    },
+    "blueprint.t2.prompt.search": {
+      "verdict": "keep",
+      "note": "A search pill under the real logo. Good for \"I asked Google...\"."
+    },
+    "blueprint.t2.doc": {
+      "verdict": "improve",
+      "note": "Grey bars read as a placeholder at phone size. Show the real title and a few real lines; keep the scan."
+    },
+    "blueprint.t2.doc.table": {
+      "verdict": "improve",
+      "note": "Same as doc. With real numbers, the lab's morph (custom:morph) is the better table."
+    },
+    "blueprint.t2.gallery": {
+      "verdict": "keep",
+      "note": "A wall of real pages gives a reel colour and richness. Used twice."
+    },
+    "blueprint.t2.float": {
+      "verdict": "keep",
+      "note": "Good for several named products. Not a default opener (your note, 2026-11-27)."
+    },
+    "blueprint.t2.flow.cycle": {
+      "verdict": "keep",
+      "note": "The only shape for a loop. Used twice."
+    },
+    "custom:delta": {
+      "verdict": "keep",
+      "note": "Promote: a chart that changes on the words fills the biggest gap in the kit (numbers)."
+    },
+    "custom:logostage": {
+      "verdict": "keep",
+      "note": "Promote: it replaces the flat logos row."
+    },
+    "custom:morph": {
+      "verdict": "keep",
+      "note": "Promote when a reel has a real table: the strongest data move from the references."
+    },
+    "custom:hero": {
+      "verdict": "keep",
+      "note": "Promote: one said number, huge. Takes some moments from the text card."
+    }
+  }
+}

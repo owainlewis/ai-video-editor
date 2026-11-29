@@ -15,7 +15,7 @@ type FlowV = Extract<ResolvedVisual, { kind: "flow" }>;
 // on white cards, grey arrows; the accent stays on the one node that matters. Forest keeps its own.
 export const cardTone = (p: Palette) =>
   p.name === "light"
-    ? { fill: "#FFFFFF", line: "rgba(17,17,17,0.13)", wire: "#A3A6A2", text: "#151515", sub: "#62666A", icon: "#2A2A2A", accent: p.accent, accentFill: "#F1F7F3", item: "#FFFFFF", itemLine: "rgba(17,17,17,0.13)", weight: 1.5, shadow: true }
+    ? { fill: "#FFFFFF", line: "rgba(17,17,17,0.13)", wire: "#A3A6A2", text: "#151515", sub: "#62666A", icon: "#2A2A2A", accent: p.accent, accentFill: p.node?.accentFill ?? "#F1F7F3", item: "#FFFFFF", itemLine: "rgba(17,17,17,0.13)", weight: 1.5, shadow: true }
     : { fill: p.node?.fill ?? "#15211B", line: p.line, wire: p.line, text: "#FFFFFF", sub: p.node?.sub ?? "#BFCCC5", icon: p.line, accent: p.accent, accentFill: p.node?.accentFill ?? "#203A2F", item: p.node?.fill ?? "#15211B", itemLine: "rgba(245,245,242,0.34)", weight: 2.5, shadow: false };
 
 // ---------- line icons, on a 48 grid ----------

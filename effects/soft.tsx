@@ -3,6 +3,7 @@ import { AbsoluteFill, Img, interpolate, staticFile } from "remotion";
 import { clamp, ease, t } from "./theme";
 import { ACCENT, style, type ToneTokens } from "./style";
 import { BLACK, GRAPHITE } from "../styles/ivory/tokens";
+import type { Brand } from "../styles/brands";
 import type { ResolvedShot, ResolvedVisual } from "../engine/schema";
 
 // Cool paper and graphite with grain, one clean blue, real content in every graphic. Owain picked
@@ -23,6 +24,8 @@ export type SoftTheme = {
   graphite: boolean;
   black: boolean;
   neutral: boolean;
+  // A client's brand (styles/brands.ts): its colours replace both tones.
+  brand?: Brand;
 };
 export const DEFAULT_SOFT_THEME: SoftTheme = { graphite: false, black: false, neutral: false };
 export const softTheme = (graphite: boolean, isBlack = false, neutralDark = isBlack): SoftTheme => ({
@@ -34,7 +37,7 @@ export const SoftThemeContext = React.createContext<SoftTheme>(DEFAULT_SOFT_THEM
 export const useSoftTheme = (): SoftTheme => React.useContext(SoftThemeContext);
 const NEUTRAL = { ...BLACK, accent: GRAPHITE.accent };
 export const pal = (tone: Tone = "light", theme: SoftTheme = DEFAULT_SOFT_THEME): Pal =>
-  tone === "dark" ? (theme.black ? BLACK : theme.neutral ? NEUTRAL : theme.graphite ? GRAPHITE : style.color.dark) : style.color.light;
+  theme.brand ? theme.brand[tone] : tone === "dark" ? (theme.black ? BLACK : theme.neutral ? NEUTRAL : theme.graphite ? GRAPHITE : style.color.dark) : style.color.light;
 export const usePal = (tone: Tone = "light"): Pal => pal(tone, useSoftTheme());
 
 export type Props = { slug: string; shot: ResolvedShot; time: number; w: number; h: number };

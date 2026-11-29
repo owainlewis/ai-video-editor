@@ -10,6 +10,7 @@ import { Accented, VisualView } from "./Visuals";
 import { WordsOver } from "./house";
 import type { Chunk, Resolved, ResolvedShot } from "../engine/schema";
 import { lastKept } from "../engine/resolve";
+import { BRANDS, type Brand } from "../styles/brands";
 import { CutVideo, Soundtrack } from "./cut";
 
 // YouTube, 16:9. The picture is a rough cut Owain edited by hand; this only lays graphics and
@@ -180,10 +181,17 @@ const HalfStage: React.FC<{ r: Resolved; k: number; children: React.ReactNode }>
   );
 };
 
+// A brand's type over the house's: every element set in Helvetica takes the brand's font, and the
+// Signifier italic accent sets upright in it at its line's weight, keeping its colour. Mono (code) is left alone.
+export const BrandType: React.FC<{ brand: Brand }> = ({ brand }) => (
+  <style>{`.brand [style*="Helvetica"]{font-family:${brand.font}!important}.brand [style*="Signifier"]{font-family:${brand.font}!important;font-style:normal!important;font-weight:inherit!important}`}</style>
+);
+
 export const Wide: React.FC<Resolved> = (r) => {
   const black = r.theme === "black";
   // Dark cards are neutral Black unless the whole video is the old Graphite theme (Owain, 2026-11-09).
-  const theme = softTheme(true, black, r.theme !== "dark");
+  const brand = r.brand ? BRANDS[r.brand] : undefined;
+  const theme = { ...softTheme(true, black, r.theme !== "dark"), brand };
   const frame = useCurrentFrame();
   const time = frame / r.fps;
   const { index, shot } = shotAt(r.shots, time);
@@ -197,7 +205,8 @@ export const Wide: React.FC<Resolved> = (r) => {
 
   return (
     <SoftThemeContext.Provider value={theme}>
-    <AbsoluteFill style={{ background: r.alpha ? "transparent" : "#0E0E0D" }}>
+    <AbsoluteFill className={brand ? "brand" : undefined} style={{ background: r.alpha ? "transparent" : "#0E0E0D" }}>
+      {brand && <BrandType brand={brand} />}
       {black && !r.alpha && designed(shot) && <Backdrop r={r} shots={r.shots} index={index} time={time} />}
       {black && shot.layout === "media" && shot.visual && solid(shot) && (
         <AbsoluteFill style={{ opacity: fadeK(r.shots, index, time) }}>

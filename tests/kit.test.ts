@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Edit, Visual, type VisualSpec } from "../engine/schema.ts";
 import { PROMPT, promptBeats, promptIssues, promptLayout, promptLines, promptText, typedCount } from "../engine/prompt.ts";
 import { DOC, docBeats, docHead, docHeight, docIssues } from "../engine/doc.ts";
-import { flowEdges, flowIssues, layoutFlow, textWidth } from "../engine/flow.ts";
+import { FLOW, flowEdges, flowIssues, layoutFlow, textWidth } from "../engine/flow.ts";
 import { floatPlaces, galleryBeats, galleryGrid, galleryIssues, galleryTiles } from "../engine/gallery.ts";
 import { cleanSfx, resolveShots } from "../engine/resolve.ts";
 import { cards } from "../styles/blueprint/style.ts";
@@ -164,6 +164,23 @@ describe("the cycle flow", () => {
     expect(hub.x + hub.w / 2).toBeCloseTo(480);
     expect(L.cards[1].y).toBeLessThan(L.cards[4].y); // the first step is at the top
     for (const a of L.arrows) expect(a.points.length).toBeGreaterThan(2);
+  });
+  // 2026-11-27: with three steps no card sits at the bottom, and the arc between the two lowest ran
+  // under the panel into the caption band.
+  it("keeps every arrow inside the panel, with an odd number of steps too", () => {
+    // Six or seven steps do not fit the short panel under the hook at any size; that is `fits`, not this.
+    for (const [n, w, h] of [[3, 960, 724], [4, 960, 724], [5, 960, 724], [7, 960, 724], [3, 960, 494], [4, 960, 494], [5, 960, 494]]) {
+      const L = layoutFlow(cyc(steps.slice(0, n)), w, h);
+      expect(L.fits, `${n} steps in ${w}x${h}`).toBe(true);
+      for (const a of L.arrows)
+        for (const [x, y] of a.points) {
+          expect(y, `${n} steps in ${w}x${h}`).toBeLessThanOrEqual(h - FLOW.head / 2 + 0.5);
+          expect(y).toBeGreaterThanOrEqual(FLOW.head / 2 - 0.5);
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThanOrEqual(w);
+        }
+      expect(Math.abs(L.bounds.y + L.bounds.h / 2 - h / 2)).toBeLessThan(1);
+    }
   });
   it("needs three steps, and only a cycle takes more than six nodes", () => {
     expect(flowIssues(cyc(["A", "B"]))).toContain("a cycle takes a hub and three or more steps");

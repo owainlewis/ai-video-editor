@@ -4,7 +4,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import type { Word } from "../engine/schema.ts";
-import { ffmpeg, ffmpegProgress, hasHardwareH264, type Log, probeDuration, probeSize, readJson, run, speechEnd, writeJson } from "./tools.ts";
+import { type Config, safeConfig } from "./config.ts";
+import { ffmpeg, ffmpegProgress, hasHardwareH264, type Log, probeDuration, probeSize, readJson, ROOT, run, speechEnd, writeJson } from "./tools.ts";
 
 // Names Whisper otherwise mishears ("CodeCode" for Claude Code).
 const VOCAB = "Claude Code, Codex, Claude, Anthropic, OpenAI, GitHub, MCP, LLM, AI agents, Cursor, Gemini.";
@@ -146,13 +147,19 @@ export function cleanWords(raw: Word[], end: number): Word[] {
     }, []);
 }
 
-// A new reel's music bed: B2B from 60 s, where it holds steady, 11 LU under the voice (Owain,
-// 2026-11-13: "my favourite"). His second choice is "Alon Ohana - Call to Action.mp3".
-export const REEL_MUSIC = { mood: "focus", track: "reels/ES_B2B - Rocket Jr.mp3", start: 60, under: 11 } as const;
+// The bed a new reel starts with: `music` in studio.yaml (Owain's is B2B from 60 s, 11 LU under the
+// voice). Its track is pinned only when the library has it; otherwise, and with no setting, the plan
+// names the mood alone, so the mix picks from the tracks there are (or plays none).
+export function reelMusic(music: Config["music"] | null = safeConfig().music, has = (track: string) => existsSync(join(ROOT, "library", "music", track))) {
+  const mood = music?.mood ?? "focus";
+  const under = music?.under ?? 11;
+  if (music?.track && has(music.track)) return { mood, track: music.track, ...(music.start !== undefined ? { start: music.start } : {}), under };
+  return { mood, under };
+}
 
 // The plan a new clip starts from: the speaker full frame, nothing added yet. Landscape footage is
 // a YouTube video (16:9, no word captions); portrait is a reel (Owain, 2026-10-24).
-export function starterPlan(slug: string, words: Word[], size: [number, number], choices: Choices = {}) {
+export function starterPlan(slug: string, words: Word[], size: [number, number], choices: Choices = {}, music = reelMusic()) {
   const opening = words.slice(0, 3).map((w) => w.text).join(" ");
   const youtube = choices.canvas ? choices.canvas === "youtube" : size[0] > size[1];
   return {
@@ -163,7 +170,7 @@ export function starterPlan(slug: string, words: Word[], size: [number, number],
     // A first guess at where the face is; refine it from checks/frame.jpg.
     face: size[0] > size[1] ? { x: 0.5, y: 0.3, h: 0.36 } : { x: 0.5, y: 0.3, h: 0.2 },
     accents: [],
-    music: youtube ? false : REEL_MUSIC,
+    music: youtube ? false : music,
     shots: [{ at: opening || "start", layout: "full" }],
   };
 }

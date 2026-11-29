@@ -4,7 +4,7 @@
 // original file in one hardware-encoded pass. His picture and grade are untouched everywhere else,
 // and a 27 minute video exports in minutes, not hours (2026-10-24).
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { compositionFor } from "../effects/canvas.ts";
 import { frameWindow, overlayEnable, type Preview, rangesInWindow, sectionFrames } from "../engine/parts.ts";
@@ -67,72 +67,84 @@ export async function exportOverOriginal(projects: string, slug: string, onStage
   const work = join(dir, "build/export");
   mkdirSync(work, { recursive: true });
   for (const f of readdirSync(work)) rmSync(join(work, f), { recursive: true });
-  const parts = sections(r).flatMap((s) => {
-    const f = sectionFrames(s, fps, win);
-    return f ? [{ s, ...f }] : [];
-  });
-  const files: { file: string; s: Section }[] = [];
-  for (const [k, { s, from, to }] of parts.entries()) {
-    onStage(`Rendering graphics ${k + 1}/${parts.length}`);
-    const props = join(work, `props-${k}.json`);
-    writeJson(props, { ...r, fps, alpha: s.alpha, ...(win && flat ? { pictureFrom: win.a } : {}) });
-    const file = join(work, `${String(k).padStart(2, "0")}.mov`);
-    run("npx", ["remotion", "render", "effects/index.ts", comp.id, file, `--props=${props}`, `--frames=${from}-${to}`, `--scale=${scale}`, "--muted", "--codec=prores", "--log=error",
-      // Seeking deep into a long 4K working copy can take longer than Remotion's 30 s default (2026-10-30).
-      "--timeout=180000",
-      ...(s.alpha ? ["--prores-profile=4444", "--pixel-format=yuva444p10le", "--image-format=png"] : ["--prores-profile=hq"])], { env: { REEL_PRORES: "1" }, log });
-    files.push({ file, s: { ...s, start: from / fps - base, end: win ? (to + 1) / fps - base : s.end } });
-  }
-
-  // Each section is a timed input laid over the original from its first frame; outside its time it
-  // passes the picture through untouched.
-  const inputs = files.flatMap(({ file, s }) => ["-itsoffset", s.start.toFixed(6), "-i", file]);
-  const chain = files.map(({ s }, k) => `[v${k}][${k + 1}:v]overlay=eof_action=pass:enable='${overlayEnable(s, fps)}'[v${k + 1}]`);
-  const graph = files.length ? `[0:v]null[v0];${chain.join(";")}` : "[0:v]null[v0]";
-  // Stretches cut out (a section said twice): the overlaid picture and the mix are cut at the same
-  // points and joined, in the same pass.
-  const remove = (win ? rangesInWindow(r.remove ?? [], base, length) : [...(r.remove ?? [])]).sort((x, y) => x[0] - y[0]);
-  const total = length;
-  const keep = keptRanges(remove, total);
-  const A = files.length + 1;
-  let vOut = `[v${files.length}]`, aOut = `${A}:a`, graphFull = graph;
-  if (remove.length) {
-    if (!keep.length) throw new Error("nothing left to render: remove covers the entire export");
-    const k = keep.length;
-    graphFull += `;${vOut}split=${k}${keep.map((_, i) => `[vs${i}]`).join("")};[${A}:a]asplit=${k}${keep.map((_, i) => `[as${i}]`).join("")}`;
-    keep.forEach(([a, b], i) => {
-      graphFull += `;[vs${i}]trim=start=${a.toFixed(4)}:end=${b.toFixed(4)},setpts=PTS-STARTPTS[vk${i}];[as${i}]atrim=start=${a.toFixed(4)}:end=${b.toFixed(4)},asetpts=PTS-STARTPTS[ak${i}]`;
-    });
-    graphFull += `;${keep.map((_, i) => `[vk${i}][ak${i}]`).join("")}concat=n=${k}:v=1:a=1[vcut][acut]`;
-    vOut = "[vcut]";
-    aOut = "[acut]";
-  }
-  const audio = join(dir, "build/mix.wav");
-  const out = join(dir, "renders", preview?.file ?? "final.mp4");
-  mkdirSync(join(dir, "renders"), { recursive: true });
-  const hw = hasHardwareH264();
-  let last = -1;
-  const tmp = tempSibling(out);
   try {
-    await ffmpegProgress([
-      ...(flat ? [] : stretch), "-i", original, ...inputs, ...stretch, "-i", audio,
-      "-filter_complex", graphFull, "-map", vOut, "-map", aOut,
-      ...(hw ? ["-c:v", "h264_videotoolbox", "-b:v", w >= 3840 ? "45M" : "16M"] : ["-c:v", "libx264", "-crf", "17", "-preset", "fast"]),
-      "-pix_fmt", "yuv420p", "-r", `${num}/${den}`, "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", "-shortest", tmp,
-    ], total, (f) => {
-      const pct = Math.floor(f * 100);
-      if (pct !== last) onStage(`Finishing ${pct}%`), (last = pct);
-    }, log);
-    renameSync(tmp, out);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
+    const parts = sections(r).flatMap((s) => {
+      const f = sectionFrames(s, fps, win);
+      return f ? [{ s, ...f }] : [];
+    });
+    // Check the space first: 4K ProRes graphics ran about 52 MB a second (12 GB for a lesson's 233 s of
+    // graphics), the export about 6 MB a second, and headless Chrome stops loading video with a few GB
+    // still free. Running out mid-export wastes the run (two lessons failed that way on 2026-11-28).
+    const need = (parts.reduce((n, p) => n + (p.to - p.from + 1), 0) / fps) * 60e6 * (scale / 2) ** 2 + length * 6e6 + 5e9;
+    const free = statfsSync(dir).bavail * statfsSync(dir).bsize;
+    if (free < need) throw new Error(`not enough disk space to export: needs about ${(need / 1e9).toFixed(0)} GB free, ${(free / 1e9).toFixed(0)} GB is`);
+    const files: { file: string; s: Section }[] = [];
+    for (const [k, { s, from, to }] of parts.entries()) {
+      onStage(`Rendering graphics ${k + 1}/${parts.length}`);
+      const props = join(work, `props-${k}.json`);
+      writeJson(props, { ...r, fps, alpha: s.alpha, ...(win && flat ? { pictureFrom: win.a } : {}) });
+      const file = join(work, `${String(k).padStart(2, "0")}.mov`);
+      run("npx", ["remotion", "render", "effects/index.ts", comp.id, file, `--props=${props}`, `--frames=${from}-${to}`, `--scale=${scale}`, "--muted", "--codec=prores", "--log=error",
+        // Seeking deep into a long 4K working copy can take longer than Remotion's 30 s default (2026-10-30).
+        "--timeout=180000",
+        ...(s.alpha ? ["--prores-profile=4444", "--pixel-format=yuva444p10le", "--image-format=png"] : ["--prores-profile=hq"])], { env: { REEL_PRORES: "1" }, log });
+      files.push({ file, s: { ...s, start: from / fps - base, end: win ? (to + 1) / fps - base : s.end } });
+    }
+
+    // Each section is a timed input laid over the original from its first frame; outside its time it
+    // passes the picture through untouched.
+    const inputs = files.flatMap(({ file, s }) => ["-itsoffset", s.start.toFixed(6), "-i", file]);
+    const chain = files.map(({ s }, k) => `[v${k}][${k + 1}:v]overlay=eof_action=pass:enable='${overlayEnable(s, fps)}'[v${k + 1}]`);
+    const graph = files.length ? `[0:v]null[v0];${chain.join(";")}` : "[0:v]null[v0]";
+    // Stretches cut out (a section said twice): the overlaid picture and the mix are cut at the same
+    // points and joined, in the same pass.
+    const remove = (win ? rangesInWindow(r.remove ?? [], base, length) : [...(r.remove ?? [])]).sort((x, y) => x[0] - y[0]);
+    const total = length;
+    const keep = keptRanges(remove, total);
+    const A = files.length + 1;
+    let vOut = `[v${files.length}]`, aOut = `${A}:a`, graphFull = graph;
+    if (remove.length) {
+      if (!keep.length) throw new Error("nothing left to render: remove covers the entire export");
+      const k = keep.length;
+      graphFull += `;${vOut}split=${k}${keep.map((_, i) => `[vs${i}]`).join("")};[${A}:a]asplit=${k}${keep.map((_, i) => `[as${i}]`).join("")}`;
+      keep.forEach(([a, b], i) => {
+        graphFull += `;[vs${i}]trim=start=${a.toFixed(4)}:end=${b.toFixed(4)},setpts=PTS-STARTPTS[vk${i}];[as${i}]atrim=start=${a.toFixed(4)}:end=${b.toFixed(4)},asetpts=PTS-STARTPTS[ak${i}]`;
+      });
+      graphFull += `;${keep.map((_, i) => `[vk${i}][ak${i}]`).join("")}concat=n=${k}:v=1:a=1[vcut][acut]`;
+      vOut = "[vcut]";
+      aOut = "[acut]";
+    }
+    const audio = join(dir, "build/mix.wav");
+    const out = join(dir, "renders", preview?.file ?? "final.mp4");
+    mkdirSync(join(dir, "renders"), { recursive: true });
+    const hw = hasHardwareH264();
+    let last = -1;
+    const tmp = tempSibling(out);
+    try {
+      await ffmpegProgress([
+        ...(flat ? [] : stretch), "-i", original, ...inputs, ...stretch, "-i", audio,
+        "-filter_complex", graphFull, "-map", vOut, "-map", aOut,
+        ...(hw ? ["-c:v", "h264_videotoolbox", "-b:v", w >= 3840 ? "45M" : "16M"] : ["-c:v", "libx264", "-crf", "17", "-preset", "fast"]),
+        "-pix_fmt", "yuv420p", "-r", `${num}/${den}`, "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", "-shortest", tmp,
+      ], total, (f) => {
+        const pct = Math.floor(f * 100);
+        if (pct !== last) onStage(`Finishing ${pct}%`), (last = pct);
+      }, log);
+      renameSync(tmp, out);
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    }
+    onStage("Checking the export");
+    const check = verifyExport(original, out, files, remove, win ? { length, seek: flat ? 0 : base } : undefined);
+    writeJson(join(dir, preview ? `checks/${preview.file.replace(/\.mp4$/, "")}-check.json` : "checks/export-check.json"), { at: new Date().toISOString(), ...check });
+    for (const i of check.issues) log?.(`${i.level === "error" ? "ERROR" : "warn "}  ${i.message}`);
+    return out;
+  } finally {
+    // The ProRes parts are gigabytes each and every export rebuilds them: a ten-lesson course left about
+    // 30 GB behind and filled the disk mid-export, and a failed export left its parts too (2026-11-28).
+    rmSync(work, { recursive: true, force: true });
   }
-  onStage("Checking the export");
-  const check = verifyExport(original, out, files, remove, win ? { length, seek: flat ? 0 : base } : undefined);
-  writeJson(join(dir, preview ? `checks/${preview.file.replace(/\.mp4$/, "")}-check.json` : "checks/export-check.json"), { at: new Date().toISOString(), ...check });
-  for (const i of check.issues) log?.(`${i.level === "error" ? "ERROR" : "warn "}  ${i.message}`);
-  return out;
 }
 
 // One frame as 64x36 grey pixels, for comparing pictures cheaply (null if ffmpeg failed).

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { openBrowser } from "@remotion/renderer";
 import { GRID } from "../engine/resolve.ts";
 import type { EditPlan } from "../engine/schema.ts";
+import { coverCard } from "./config.ts";
 import { useLogo } from "./project.ts";
 import { ffmpeg, isSafeName, type Log, probeSize, safePath } from "./tools.ts";
 
@@ -70,9 +71,11 @@ export async function coverKit(dir: string, cover: NonNullable<EditPlan["cover"]
   const out = join(dir, "renders/cover-kit");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  if (!isSafeName(cover.image)) throw new Error(`invalid cover image "${cover.image}"`);
-  const card = ["png", "jpg"].map((x) => safePath(join(LIBRARY, "covers"), `${cover.image}.${x}`)).find((f): f is string => !!f && existsSync(f));
-  if (!card) throw new Error(`no cover card library/covers/${cover.image}.png`);
+  const image = coverCard(cover.image);
+  if (!image) throw new Error(`no cover card: set "cover" in studio.yaml to a card in library/covers`);
+  if (!isSafeName(image)) throw new Error(`invalid cover image "${image}"`);
+  const card = ["png", "jpg"].map((x) => safePath(join(LIBRARY, "covers"), `${image}.${x}`)).find((f): f is string => !!f && existsSync(f));
+  if (!card) throw new Error(`no cover card library/covers/${image}.png`);
   copyFileSync(card, join(out, `portrait${card.slice(card.lastIndexOf("."))}`));
   const names: string[] = [];
   const tiles: { id: string; src: string }[] = [];

@@ -1,0 +1,23 @@
+# Studio settings. Copy this file to studio.yaml and change what you like.
+# Every setting is optional; delete a line to use its default.
+# Keys and secrets go in .env, not here (see .env.example).
+
+# The music a new reel starts with.
+music:
+  # A file under library/music. Leave it out to pick from the mood's folder.
+  track: reels/my-track.mp3
+  # focus, uplift or dark: the folder under library/music to pick from when there is no track.
+  mood: focus
+  # Seconds into the track to begin, to skip a slow intro.
+  start: 0
+  # How far the music sits under the voice, in LU. 11 is clearly heard; 15 to 18 is quiet.
+  under: 11
+
+# Your b-roll library, shared by every project. Default: library/broll in this repo.
+broll: ~/Videos/b-roll
+
+# Where `approve` copies finished reels. Default: ~/Reels/Approved
+approved: ~/Reels/Approved
+
+# The blank portrait card reel covers are drawn on: a file in library/covers, without its extension.
+cover: me

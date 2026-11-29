@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -88,11 +88,12 @@ describe("b-roll library folder", () => {
   });
 
   it("is library/broll when nothing sets it", () => {
-    // A copy of the two modules in a folder with no .env, so its ROOT has no setting.
+    // A copy of the modules in a folder with no .env or studio.yaml, so its ROOT has no setting.
     const root = makeTempDir("studio-broll-");
     writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
     mkdirSync(join(root, "media"));
-    for (const f of ["tools.ts", "broll.ts"]) copyFileSync(join(ROOT, "media", f), join(root, "media", f));
+    for (const f of ["tools.ts", "broll.ts", "config.ts"]) copyFileSync(join(ROOT, "media", f), join(root, "media", f));
+    symlinkSync(join(ROOT, "node_modules"), join(root, "node_modules"));
     const env = { ...process.env };
     delete env.STUDIO_BROLL;
     const out = execFileSync(join(ROOT, "node_modules/.bin/tsx"), ["-e", 'import("./media/broll.ts").then((m) => console.log(m.brollFolder()))'], { cwd: root, env, encoding: "utf8" });

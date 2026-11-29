@@ -1,12 +1,13 @@
-// The b-roll library, shared by every project: the folder STUDIO_BROLL names (environment or .env;
-// on Owain's Mac ~/YouTube/b-roll), else library/broll/. Owain drops clips in (from the editor or by
+// The b-roll library, shared by every project: the folder STUDIO_BROLL or `broll` in studio.yaml
+// names (on Owain's Mac ~/YouTube/b-roll), else library/broll/. Owain drops clips in (from the editor or by
 // hand); `index` splits each into its shots in .clips/ with an entry in index.json, both inside that
 // folder, and `describe` has Claude write each shot's description and tags from its frames. Plans use a shot as "broll:<id>"; it is copied into the project when the plan is
 // resolved. Ported from ai-reel-editor's tools/broll.ts.
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { envValue, expandHome, ffmpeg, type Log, readJson, ROOT, run, writeJson } from "./tools.ts";
+import { folderSetting } from "./config.ts";
+import { ffmpeg, type Log, readJson, ROOT, run, writeJson } from "./tools.ts";
 
 export type Clip = {
   id: string;
@@ -21,7 +22,7 @@ export type Clip = {
 };
 
 // Read on every call, so a changed setting needs no restart of the CLI.
-export const brollFolder = () => expandHome(envValue("STUDIO_BROLL") ?? join(ROOT, "library", "broll"));
+export const brollFolder = () => folderSetting("STUDIO_BROLL", "broll", join(ROOT, "library", "broll"));
 export const clipsFolder = () => join(brollFolder(), ".clips");
 const indexFile = () => join(brollFolder(), "index.json");
 const VIDEO = new Set([".mp4", ".mov", ".m4v", ".mkv", ".webm"]);

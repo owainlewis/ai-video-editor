@@ -31,6 +31,7 @@ import { cameraOnTimeline, clipDir, clipLevels, clipPath, clips, timeline } from
 import { makeStrip, stripInfo } from "../media/strip.ts";
 import { effectList } from "../effects/preview.ts";
 import { readCardLibrary, saveInLibrary } from "../media/cardlibrary.ts";
+import { readCardReview, saveMark } from "../media/cardreview.ts";
 import type { Resolved } from "../engine/schema.ts";
 import { lastKept } from "../engine/resolve.ts";
 
@@ -350,6 +351,18 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       const lib = saveInLibrary(id, inLibrary);
       broadcast({ type: "cards" });
       return send(res, 200, lib);
+    }
+
+    // The library review: Owain's keep, improve or remove on each card, with Claude's take beside it
+    // (media/cardreview.ts). POST { id, verdict?, note? } changes one mark.
+    if (parts[0] === "card-review") {
+      if (req.method === "POST") {
+        const { id, verdict, note } = await body(req);
+        const review = saveMark(id, { verdict, note });
+        broadcast({ type: "cards" });
+        return send(res, 200, review);
+      }
+      return send(res, 200, readCardReview());
     }
 
     // The gallery: every project's graphics, from the plan as last resolved, without captions.

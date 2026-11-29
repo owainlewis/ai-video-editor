@@ -1,10 +1,13 @@
 // Studio's command line. The editor uses it for long jobs; Claude uses it to check and preview edits.
 //   npm run dev                                   start the editor at http://localhost:4747
+//   npm run studio -- doctor                       check this Mac has what Studio needs
+//   npm run studio -- demo [--force]               make a sample reel to try the editor with (projects/demo)
 //   npm run studio -- ingest <file> [--slug s] [--canvas reel|youtube] [--title t]   import a clip
 //   npm run studio -- clip <slug> <file> [--id c] [--name n]   add a clip to a project's bin (cut it in from the editor)
 //   npm run studio -- check <slug>                 resolve the plan, print the shots and every issue
 //   npm run studio -- stills <slug> --at 3.2,8    render stills at those seconds to checks/stills/
-//   npm run studio -- cover <slug> [--prompt]     the plain cover card (renders/cover.jpg, cover-grid.jpg), or --prompt for the Higgsfield kit
+//                                    --feed draws a reel at 4:5 (LinkedIn) to checks/stills-feed/
+//   npm run studio -- cover <slug> [--prompt]     the cover (renders/cover.jpg, cover-grid.jpg) and both layouts (cover-portrait.jpg, cover-photo.jpg), or --prompt for the Higgsfield kit
 //   npm run studio -- frames <slug> [--every 15]   YouTube: contact sheets of the video with timestamps
 //   npm run studio -- scan <slug> --ref 6,1215     YouTube: where the speaker is on camera (graphics only go there)
 //   npm run studio -- broll [words]                search the shared b-roll library (broll index: add new clips)
@@ -45,6 +48,8 @@ import { readJson, ROOT, run, writeJson } from "./media/tools.ts";
 import { approve, folderLabel, listApproved, unapprove, weekCount } from "./media/approve.ts";
 import { day } from "./engine/approve.ts";
 import { startServer } from "./server/index.ts";
+import { report, runChecks } from "./media/doctor.ts";
+import { makeDemo } from "./media/demo.ts";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -60,6 +65,19 @@ async function main() {
     case "serve": {
       const { url } = await startServer(parseInt(flag("port") ?? "4747"));
       console.log(`Studio is running at ${url}`);
+      return;
+    }
+    case "doctor": {
+      const { text, ok } = report(runChecks());
+      console.log(`Studio setup\n\n${text}`);
+      if (!ok) process.exitCode = 1;
+      return;
+    }
+    case "demo": {
+      const { slug, errors } = await makeDemo(projects, log, { force: args.includes("--force") });
+      for (const e of errors) console.log(`  error  ${e}`);
+      console.log(`Made projects/${slug}. Start the editor with npm run dev and open it at http://localhost:4747/#/p/${slug}`);
+      if (errors.length) process.exitCode = 1;
       return;
     }
     case "ingest": {
@@ -163,7 +181,7 @@ async function main() {
     case "stills": {
       const times = (flag("at") ?? "").split(",").map(Number).filter((n) => !Number.isNaN(n));
       if (!times.length) throw new Error("stills needs --at with seconds, e.g. --at 3.2,8");
-      for (const f of stills(projects, need(target), times, log)) console.log(f);
+      for (const f of stills(projects, need(target), times, log, { feed: process.argv.includes("--feed") })) console.log(f);
       return;
     }
     case "frames": {
@@ -264,12 +282,20 @@ async function main() {
         console.log(`${kit}\n\n${readFileSync(join(kit, "prompt.txt"), "utf8")}\nMake it in Higgsfield with portrait.* and the logo files attached, then save it as projects/${slug}/cover.png; approve uses it.`);
         return;
       }
-      const file = join(projects, slug, "renders/cover.jpg");
+      // The plan's layout as cover.jpg, and both layouts beside it for Owain to choose from; he picks
+      // one with "layout" in the plan's cover (2026-11-26: "generate both covers per reel").
       mkdirSync(join(projects, slug, "renders"), { recursive: true });
+      const file = join(projects, slug, "renders/cover.jpg");
       await coverStill(projects, slug, file, log);
       const grid = join(projects, slug, "renders/cover-grid.jpg");
       run("ffmpeg", ["-v", "error", "-y", "-i", file, "-vf", "crop=1080:1440:0:240", "-q:v", "2", grid], { log });
-      console.log(`${file}\n${grid}`);
+      const both: string[] = [];
+      for (const layout of ["portrait", "photo"] as const) {
+        const f = join(projects, slug, `renders/cover-${layout}.jpg`);
+        await coverStill(projects, slug, f, log, layout);
+        both.push(f);
+      }
+      console.log(`${file}\n${grid}\n${both.join("\n")}`);
       return;
     }
     case "approve": {
@@ -295,7 +321,7 @@ async function main() {
       return;
     }
     default:
-      console.log("Commands: serve, ingest <file>, check <slug>, qc <slug>, stills <slug> --at <s>, frames <slug>, scan <slug> --ref <s>, capture <slug> <url>, signin <name> <url>, render <slug> [--part <name> | --from <s> --to <s>] [--force], approve <slug>, unapprove <slug>, approved");
+      console.log("Commands: doctor, demo, serve, ingest <file>, check <slug>, qc <slug>, stills <slug> --at <s>, frames <slug>, scan <slug> --ref <s>, capture <slug> <url>, signin <name> <url>, render <slug> [--part <name> | --from <s> --to <s>] [--force], approve <slug>, unapprove <slug>, approved");
   }
 }
 

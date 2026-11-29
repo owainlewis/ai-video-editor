@@ -5,7 +5,7 @@ import { cardPlan, type Canvas, settledTime, shotPlan } from "../effects/preview
 import { Reel } from "../effects/Reel";
 import { Wide } from "../effects/Wide";
 import type { Resolved } from "../engine/schema";
-import { api, clock, type Effect } from "./api";
+import { api, type CardReview, clock, type Effect, type Verdict } from "./api";
 import { NewProject } from "./NewProject";
 import { Side } from "./ui";
 
@@ -15,6 +15,10 @@ import { Side } from "./ui";
 // it is saved. Hover a tile to play it; click it to open it large with controls.
 //
 // Links: #/gallery?tab=projects&q=flow opens the projects tab filtered to "flow".
+//
+// Review (2026-11-27): #/gallery?review=1 puts keep, improve and remove under each library card and
+// each lab graphic, with Claude's take beside them; a note goes on a card opened large. The marks are
+// in styles/library-review.json (media/cardreview.ts), for Claude to act on.
 
 // `card` is set on a library card: its id, and whether it is in the library now (to remove it or add it back).
 export type Item = { key: string; title: string; sub: string; plan: Resolved; footage?: Resolved; from: number; to: number; settled: number; visual: unknown; slug?: string; card?: { id: string; inLibrary: boolean } };
@@ -39,11 +43,22 @@ export const Gallery: React.FC = () => {
   const [open, setOpen] = useState<Item | null>(null);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
+  const [reviewing, setReviewing] = useState(q0.get("review") === "1");
+  const [unmarked, setUnmarked] = useState(false);
+  const [review, setReview] = useState<CardReview>({ owain: {}, claude: {} });
 
   useEffect(() => {
-    const params = new URLSearchParams({ tab, canvas, theme, ...(longest ? { text: "longest" } : {}), ...(removed ? { view: "removed" } : {}), ...(search ? { q: search } : {}) });
+    const params = new URLSearchParams({ tab, canvas, theme, ...(longest ? { text: "longest" } : {}), ...(removed ? { view: "removed" } : {}), ...(reviewing ? { review: "1" } : {}), ...(search ? { q: search } : {}) });
     history.replaceState(null, "", `#/gallery?${params}`);
-  }, [tab, canvas, theme, longest, removed, search]);
+  }, [tab, canvas, theme, longest, removed, reviewing, search]);
+
+  // The review marks, again whenever anyone changes one.
+  useEffect(() => {
+    const load = () => api.cardReview().then(setReview).catch(() => {});
+    load();
+    return api.events((e) => e.type === "cards" && load());
+  }, []);
+  const mark = (id: string, change: { verdict?: Verdict | null; note?: string }) => api.mark(id, change).then(setReview).catch((e) => setError(String(e.message)));
 
   // The cards, again whenever the library changes (here, in another window, or by hand).
   useEffect(() => setRemovedCount(null), [canvas]);
@@ -153,12 +168,26 @@ export const Gallery: React.FC = () => {
                 )}
               </>
             )}
+            <button className={reviewing ? "primary" : ""} onClick={() => setReviewing(!reviewing)} title="Mark each card keep, improve or remove, for Claude to act on">
+              Review
+            </button>
+            {reviewing && tab === "library" && (
+              <>
+                <span className="muted small">{library.filter((i) => review.owain[i.key]?.verdict).length} of {library.length} marked</span>
+                <label className="small">
+                  <input type="checkbox" checked={unmarked} onChange={(e) => setUnmarked(e.target.checked)} /> Unmarked only
+                </label>
+              </>
+            )}
             <input className="search" placeholder="Filter: kind, project, words…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           {error && <p className="error">{error}</p>}
           {tab === "library" ? (
             <div className={`tiles ${canvas}`}>
-              {library.filter((i) => match(i.key, i.title, i.sub, String((i.visual as { kind?: string }).kind))).map((i) => <Tile key={i.key} item={i} onOpen={() => setOpen(i)} />)}
+              {library
+                .filter((i) => match(i.key, i.title, i.sub, String((i.visual as { kind?: string }).kind)))
+                .filter((i) => !(reviewing && unmarked && review.owain[i.key]?.verdict))
+                .map((i) => (reviewing ? <Reviewed key={i.key} item={i} id={i.key} review={review} onMark={mark} onOpen={() => setOpen(i)} /> : <Tile key={i.key} item={i} onOpen={() => setOpen(i)} />))}
               {!library.length && !error && <p className="muted">{removed ? "Nothing removed." : "The library is empty. Add cards back from Removed."}</p>}
             </div>
           ) : (
@@ -171,7 +200,10 @@ export const Gallery: React.FC = () => {
                     <a href={`#/p/${g.slug}`}>{g.title}</a> <span className="muted">· {g.canvas === "youtube" ? "YouTube" : "Reel"} · {items.length}</span>
                   </h3>
                   <div className={`tiles ${g.canvas}`}>
-                    {items.map((i) => <Tile key={i.key} item={i} onOpen={() => setOpen(i)} />)}
+                    {items.map((i) => {
+                      const id = reviewKey(i);
+                      return reviewing && id ? <Reviewed key={i.key} item={i} id={id} review={review} onMark={mark} onOpen={() => setOpen(i)} /> : <Tile key={i.key} item={i} onOpen={() => setOpen(i)} />;
+                    })}
                   </div>
                 </section>
               );
@@ -179,11 +211,51 @@ export const Gallery: React.FC = () => {
           )}
         </div>
       </main>
-      {open && <Big item={open} onClose={() => setOpen(null)} onLibrary={(inLibrary) => api.setInLibrary(open.card!.id, inLibrary).then(() => setOpen(null)).catch((e) => setError(String(e.message)))} />}
+      {open && <Big item={open} reviewId={reviewKey(open)} review={review} onMark={mark} onClose={() => setOpen(null)} onLibrary={(inLibrary) => api.setInLibrary(open.card!.id, inLibrary).then(() => setOpen(null)).catch((e) => setError(String(e.message)))} />}
       {creating && <NewProject onClose={() => setCreating(false)} />}
     </div>
   );
 };
+
+// What a graphic is reviewed as: a library card by its id, a lab graphic by its name.
+const reviewKey = (i: Item): string | undefined => {
+  if (i.card) return i.card.id;
+  const v = i.visual as { kind?: string; name?: string } | undefined;
+  return v?.kind === "custom" && v.name ? `custom:${v.name}` : undefined;
+};
+
+const VERDICT_LABEL: Record<Verdict, string> = { keep: "Keep", improve: "Improve", remove: "Remove" };
+
+// Keep, improve, remove: a click marks it, a second click on the same one clears it.
+const Marks: React.FC<{ id: string; review: CardReview; onMark: (id: string, change: { verdict?: Verdict | null; note?: string }) => void }> = ({ id, review, onMark }) => {
+  const mine = review.owain[id];
+  const theirs = review.claude[id];
+  return (
+    <div className="marks">
+      <div className="seg">
+        {(Object.keys(VERDICT_LABEL) as Verdict[]).map((v) => (
+          <button key={v} className={`${v} ${mine?.verdict === v ? "on" : ""}`} onClick={() => onMark(id, { verdict: mine?.verdict === v ? null : v })}>
+            {VERDICT_LABEL[v]}
+          </button>
+        ))}
+      </div>
+      {theirs && (
+        <p className="take" title={theirs.note}>
+          <b>Claude: {VERDICT_LABEL[theirs.verdict].toLowerCase()}.</b>{" "}
+          {theirs.note}
+        </p>
+      )}
+      {mine?.note && <p className="take mine">“{mine.note}”</p>}
+    </div>
+  );
+};
+
+const Reviewed: React.FC<{ item: Item; id: string; review: CardReview; onMark: (id: string, change: { verdict?: Verdict | null; note?: string }) => void; onOpen: () => void }> = ({ item, id, review, onMark, onOpen }) => (
+  <div className={`reviewed ${review.owain[id]?.verdict ?? ""}`}>
+    <Tile item={item} onOpen={onOpen} />
+    <Marks id={id} review={review} onMark={onMark} />
+  </div>
+);
 
 export const component = (r: Resolved) => (r.canvas === "youtube" ? Wide : Reel) as React.FC<Resolved>;
 const frames = (r: Resolved) => Math.max(1, Math.round(r.duration * r.fps));
@@ -222,8 +294,11 @@ export const Tile: React.FC<{ item: Item; onOpen: () => void }> = ({ item, onOpe
 };
 
 // One graphic large, with controls, on a loop; with the footage for a project's graphic.
-const Big: React.FC<{ item: Item; onClose: () => void; onLibrary: (inLibrary: boolean) => void }> = ({ item, onClose, onLibrary }) => {
+const Big: React.FC<{ item: Item; reviewId?: string; review: CardReview; onMark: (id: string, change: { verdict?: Verdict | null; note?: string }) => void; onClose: () => void; onLibrary: (inLibrary: boolean) => void }> = ({ item, reviewId, review, onMark, onClose, onLibrary }) => {
   const [footage, setFootage] = useState(!!item.footage);
+  const saved = reviewId ? review.owain[reviewId]?.note ?? "" : "";
+  const [note, setNote] = useState(saved);
+  useEffect(() => setNote(saved), [saved]);
   const r = footage && item.footage ? item.footage : item.plan;
   const comp = compositionFor(r.canvas);
   useEffect(() => {
@@ -255,6 +330,12 @@ const Big: React.FC<{ item: Item; onClose: () => void; onLibrary: (inLibrary: bo
           style={{ width: "100%", maxHeight: "70vh", aspectRatio: `${comp.width} / ${comp.height}` }}
           inFrame={Math.round(item.from * r.fps)} outFrame={Math.min(frames(r) - 1, Math.round(item.to * r.fps))}
           autoPlay loop controls clickToPlay spaceKeyToPlayOrPause errorFallback={Broken} acknowledgeRemotionLicense />
+        {reviewId && (
+          <div className="big-review">
+            <Marks id={reviewId} review={review} onMark={onMark} />
+            <textarea rows={2} maxLength={500} placeholder="Why? What would make it better? (saved when you click away)" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note.trim() !== saved && onMark(reviewId, { note })} />
+          </div>
+        )}
         <pre>{JSON.stringify(item.visual, null, 2)}</pre>
       </div>
     </div>

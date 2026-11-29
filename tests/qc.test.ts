@@ -355,7 +355,7 @@ describe("qcCover", () => {
 
   it("errors outside the crop, and warns past two lines", () => {
     expect(msgs(qcCover(m([title([80, 1640, 920, 200])]), reel, band))).toMatch(/3:4 crop/);
-    expect(msgs(qcCover(m([title([80, 1240, 920, 300])], { words: lines(3) }), reel, band))).toMatch(/3 lines/);
+    expect(msgs(qcCover(m([title([80, 1240, 920, 300])], { words: lines(3) }), reel, band, 2))).toMatch(/3 lines/);
     expect(msgs(qcCover(m([]), reel, band))).toMatch(/not on screen/);
   });
 });

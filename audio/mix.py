@@ -103,6 +103,17 @@ def duck_graph(gain: float, music_db: float) -> str:
     )
 
 
+def opening_only(bed: np.ndarray, end_s: float, fade_s: float) -> np.ndarray:
+    """The bed under the opening only: full level, then an equal-power fade that is silent at `end_s`."""
+    out = bed.copy()
+    end = max(0, min(int(end_s * SR), len(out)))
+    fade = min(int(fade_s * SR), end)
+    if fade > 0:
+        out[end - fade : end] *= np.cos(np.linspace(0, np.pi / 2, fade))[:, None]
+    out[end:] = 0
+    return out
+
+
 def main(project: Path, config: str = "build/audio.json", out_path: str = "build/mix.wav") -> None:
     cfg = json.loads((project / config).read_text())
     seconds = float(cfg["duration"])
@@ -170,6 +181,12 @@ def main(project: Path, config: str = "build/audio.json", out_path: str = "build
                     print(f"  music: {m['under']} LU under the voice as heard ({music_db:+.1f} dB)")
                 else:
                     print(f"  music: silent stem, keeping {music_db:+.1f} dB")
+            if m.get("end") is not None:
+                # Music under the opening only: an equal-power fade that is silent as the `until` words
+                # start. Applied after the level is set, so the opening sits where a full bed would.
+                bed = opening_only(fit(bed), float(m["end"]), float(m.get("fade", 3)))
+                sf.write(work / "music.wav", bed, SR, subtype="FLOAT")
+                print(f"  music: the opening only, gone by {float(m['end']):.1f}s")
         else:
             # A synthesised bed always sounded cheap; no music beats bad music.
             if m:

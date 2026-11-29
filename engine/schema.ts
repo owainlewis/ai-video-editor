@@ -579,6 +579,10 @@ export const Edit = z.object({
   // 2026-11-13: "the green is very muddy... light background + deep green text + occasional black
   // screens"): a near-white stage, deep green type and lines, black cards.
   palette: z.enum(["forest", "light"]).default("light"),
+  // A client's brand over the house look, YouTube only (Owain, 2026-11-28: Ryan's EM Accelerator
+  // course, "a separate style to our usual one... without replacing ours"). Colours and type from
+  // styles/brands.ts; left out, the house look. Never set on Owain's own videos.
+  brand: z.enum(["emaccelerator"]).optional(),
   // YouTube: stretches to leave alone, [start, end] in seconds (demos). No graphics inside them.
   leave: z.array(z.tuple([z.number(), z.number()])).default([]),
   // YouTube: stretches of the original to cut out of the export, [start, end] in seconds (a section
@@ -607,11 +611,22 @@ export const Edit = z.object({
   cover: z
     .object({
       title: z.string().min(1),
-      image: z.string().default("owain"),
+      // The blank card in library/covers; left out, `cover` in studio.yaml names it.
+      image: z.string().optional(),
       logos: z.array(z.union([z.string(), z.object({ logo: z.string(), name: z.string().optional() })])).max(2).default([]),
       // A real picture to set behind him on the Higgsfield cover (2026-11-23: "This would have been great
       // with a diagram or graph behind"): a diagram or graph from the reel's own sources, in the project.
       backdrop: z.string().optional(),
+      // The designed cover drawn in code (Owain, 2026-11-26: "minimal and clean", the real logos, never
+      // an image model's face). `portrait`: his real blank card on its dark ground, to the right, the
+      // title top left, the logos in white tiles at his shoulder. `photo`: one of his own photos full
+      // bleed (`photo`, a file in the project), the title low, the logos in pills near the top.
+      layout: z.enum(["portrait", "photo"]).default("portrait"),
+      photo: z.string().optional(),
+      // The photo in black and white (his photos only; the footage is never graded).
+      mono: z.boolean().default(false),
+      // A few words over the title on the photo layout ("ai agents").
+      kicker: z.string().optional(),
     })
     .optional(),
   // Where the speaker's face is in the source footage, as fractions of its frame:
@@ -625,8 +640,11 @@ export const Edit = z.object({
     // `start`: seconds into the track to begin, to skip a slow intro and land on its steady part.
     // `under`: how many LU the bed sits under the voice, measured on this take; it replaces `level`,
     // which is a fixed gain and so changes with how loud the take was recorded. Chill is 15 to 18.
-    z.object({ mood: z.enum(["focus", "uplift", "dark"]).default("focus"), track: z.string().optional(), level: z.number().default(-20), under: z.number().min(0).optional(), start: z.number().min(0).optional() }),
-  ]).default({ mood: "focus", level: -20 }),
+    // `until`: music under the opening only (Owain, 2026-11-27: "music at the start of the lesson and
+    // keep the rest clean"). The bed fades out over `fade` seconds and is gone as these words start;
+    // it follows its words through a re-cut, as a shot does.
+    z.object({ mood: z.enum(["focus", "uplift", "dark"]).default("focus"), track: z.string().optional(), level: z.number().default(-20), under: z.number().min(0).optional(), start: z.number().min(0).optional(), until: Anchor.optional(), fade: z.number().min(0.5).max(10).default(3) }),
+  ]).default({ mood: "focus", level: -20, fade: 3 }),
   // A light colour grade on the speaker footage, as CSS filter amounts (1 = unchanged).
   grade: z.object({ brightness: z.number().default(1), contrast: z.number().default(1), saturate: z.number().default(1) }).default({ brightness: 1, contrast: 1, saturate: 1 }),
   // Gain for the speaker's own audio track, in dB.
@@ -726,6 +744,7 @@ export type Resolved = {
   captions: boolean;
   theme?: "light" | "dark" | "black";
   palette?: "forest" | "light";
+  brand?: "emaccelerator";
   // Light copies for the review board's players: 1080p H.264 video and AAC audio. Renders use the originals.
   preview?: { video?: string; audio?: string };
   // The library only: no footage, but the speaker's place is drawn with the stand-in, where a clean
@@ -741,7 +760,7 @@ export type Resolved = {
   // The call to action: its words, and where the version without it ends (timeline seconds).
   cta?: { at: string; end: number };
   // The cover on frame 0: the card's file in the project.
-  cover?: { title: string; image: string; logos?: { src: string; name?: string }[] };
+  cover?: { title: string; layout: "portrait" | "photo"; image: string; photo?: string; mono?: boolean; kicker?: string; logos?: { src: string; name?: string; dark?: boolean }[] };
   // Draw the cover card alone, as the cover image (`cover`, QC, approval). The reel itself never
   // shows it: the cover is uploaded to Instagram as its own image (Owain, 2026-11-13).
   asCover?: boolean;

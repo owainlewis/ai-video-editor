@@ -21,7 +21,7 @@ import { readCardLibrary } from "./cardlibrary.ts";
 import { BAND } from "../effects/clean/cover.tsx";
 import { longestStill, type Measure, qcCover, qcHook, qcLayout, STILL_LIMIT } from "../engine/qc.ts";
 import type { Range } from "../engine/parts.ts";
-import { type Issue, isGraphic, lastKept, shotLabel } from "../engine/resolve.ts";
+import { COVER, type Issue, isGraphic, lastKept, shotLabel } from "../engine/resolve.ts";
 import { itemHash } from "../engine/review.ts";
 import type { Resolved, ResolvedShot } from "../engine/schema.ts";
 import { serveFile } from "../server/index.ts";
@@ -403,7 +403,7 @@ export async function runQc(projects: string, slug: string, log?: Log, onStage?:
         await load({ ...reel, asCover: true });
         await shoot(opened!.page, r, 0, file);
         const m = (await opened!.page.evaluate(() => window.qcMeasure!())) as Measure;
-        hookIssues.push(...qcCover(m, [comp.width, comp.height], BAND));
+        hookIssues.push(...qcCover(m, [comp.width, comp.height], BAND, COVER[r.cover!.layout].lines));
         await load(reel);
         sheets.unshift(file);
         settledShots.unshift(file);
