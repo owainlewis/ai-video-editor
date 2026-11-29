@@ -38,9 +38,9 @@ The UI's `api.post` actions: `cut`, `shot`, `shot-start`, `shot-end`, `undo`, `r
 - `Editor` (`slug`), `Review` (`slug`), `Preflight` (`slug`, `p`, `onClose`), `Home`, `NewProject` (`onClose`), `Gallery`, `Tile`, `BeatBar`, `NoteBox`, `SoundPick`, `Shell`.
 - `dialog.tsx`: `ask(q)` resolves to the text typed or null, `confirmIt(q)` to true or false; `Dialogs` is mounted once in `main.tsx` and draws the one that is open. The app never calls the browser's `prompt`, `confirm` or `alert`.
 - `Approval.tsx`: `ApprovalBadge` (`a`), the pill by the title; `ApprovalLine` (`slug`, `a`, `running`, `onError`), the line on the export sheet; `useApproval(slug, onError)` (`approve`, `unapprove`, `reveal`, `busy`); `explain(a)`, `LABEL`, `shortDate`.
-- `ui.tsx`: `ThemeSwitch`, `KeysButton` (`keys`), `UndoIcon`, `RedoIcon`, `ago(ms)`.
+- `ui.tsx`: `ThemeSwitch` (the sidebar's switch), `useTheme()`, `useKeysSheet(keys)` (the keys sheet and `?`), `Menu` (a button and the list under it), `ViewMenu` (`items`, `onKeys`), `IssuesMenu` (`issues`) and `issueCount(issues)`, `UndoIcon`, `RedoIcon`, `ago(ms)`.
 - `project.ts`: `useProject(slug)` loads a project and keeps it current. `playhead.tsx`: `playhead` (`get`, `set`, `subscribe`), `usePlayhead(select?)`, `Clock`. `Preflight.tsx` also exports `preflight(p)`, the lines of the sheet.
-- `Timeline`, `Inspector` and `Library`: props are in their files. `Editor` is the only parent. `NoInspector` is the inspector with nothing picked.
+- `Timeline`, `Inspector` and `Library`: props are in their files. `Editor` is the only parent. The inspector is drawn only while a graphic is picked.
 - `Transport.tsx`: `Transport`, the viewer's own controls (play, a frame back and forward, the time, Voice or Mix, the frame's shape, the safe area, full screen); `useFit(el, aspect, key)`, the largest box of that shape inside `el`; `SafeArea`, a box over the picture from `SAFE` in `engine/qc.ts`; `usePlaying(player, key)`.
 - `Chat.tsx`: `Chat`, the Claude panel. Each note is one run: the note, Claude's steps folded to one line (open, with the time so far, while it works), its answer, the graphics and plan fields it changed (click one to open it on its settled frame), and Revert, which puts the plan back to the version before the note as a new version, so undo brings the note back. Reverting past later changes asks first. `runs.ts`: `groupChat(messages, working)` turns the chat into runs, `took(ms)`, `fieldName(field)`.
 - `film.ts`: the timeline's drawing maths and the `Strip` type. `stripTiles` (which frame of a clip's filmstrip each tile shows), `wavePath` (a waveform as an SVG path), `levelValue` (a clip's dB levels as 0 to 1).
@@ -60,14 +60,14 @@ Handled in `Editor`, on `window`:
 | I, O | Set in and out marks |
 | Left, Right | Step to the previous or next beat. With no beats (YouTube): a frame, or a second with Shift |
 | M | Write a review note at the playhead |
-| ? | Open or close the keys sheet (`KeysButton`, on `window`, in the editor and the review) |
+| ? | Open or close the keys sheet (`useKeysSheet`, on `window`, in the editor and the review) |
 | Cmd/Ctrl+1, 2, 3, 4 | Show or hide the library, the timeline, Claude, or the inspector, even while typing |
 | G | Show or hide the safe area over the picture (kept in `localStorage` as `studio-safe`) |
 | S | Skimming on or off: while on and paused, the viewer shows the frame under the pointer on the timeline, and goes back to the playhead when the pointer leaves. The playhead does not move |
 
 ### Panels
 
-`layout.tsx`: `usePanels(kind)` keeps each panel's size and whether it shows, per reel or YouTube, in `localStorage` (`studio-panels-<kind>`). The panels are the library, the viewer, the inspector, Claude, and the timeline across the bottom, each a card with a 6 px gap (`PAD`, `GAP`). `panelStyle` puts each side panel's width plus its gap on `.editor` as `--left`, `--inspector`, `--right` and `--bottom`, and 0 for a hidden one, so it leaves no gap; `Splitters` are the edges a panel is dragged by, on the middle of each gap (double-click for its usual size); `PanelToggles` are the four buttons in the header. Opening a graphic shows the inspector. On YouTube the inspector starts hidden, so the 16:9 viewer has the width.
+`layout.tsx`: `usePanels(kind)` keeps each panel's size and whether it shows, per reel or YouTube, in `localStorage` (`studio-panels-<kind>`). The panels are the library, the viewer, the inspector, Claude, and the timeline across the bottom, each a card with a 6 px gap (`PAD`, `GAP`). `panelStyle` puts each side panel's width plus its gap on `.editor` as `--left`, `--inspector`, `--right` and `--bottom`, and 0 for a hidden one, so it leaves no gap; `Splitters` are the edges a panel is dragged by, on the middle of each gap (double-click for its usual size); `onScreen(panels, picked)` hides the inspector while nothing is picked, so it never sits empty; `panelItems` are the four panel lines in the header's View menu. Opening a graphic shows the inspector.
 
 In the Mac app (`mac-app` on `<html>`, set in `index.html`) the header is the window's title bar: it drags the window and leaves room for the traffic lights.
 | J, K, L | Shuttle back, stop, shuttle forward (up to 4x) |
@@ -144,7 +144,7 @@ Handled in `Review`, on `window`:
 - Changes `location.hash` to navigate. `Gallery` calls `history.replaceState`.
 - Adds `window` listeners for keys, hash changes and drags, and removes them on cleanup.
 - Writes the `qc*` globals on `window` in QC.
-- `ThemeSwitch` keeps the chosen theme in `localStorage` under `studio-theme` and sets `data-theme` on `<html>`. `index.html` applies it before the first paint. Nothing else is kept in the browser.
+- `useTheme` keeps the chosen theme in `localStorage` under `studio-theme` and sets `data-theme` on `<html>`. `index.html` applies it before the first paint. Nothing else is kept in the browser.
 
 ## Verification
 

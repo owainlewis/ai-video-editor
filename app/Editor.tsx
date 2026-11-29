@@ -5,14 +5,14 @@ import { type Beat, beatAt, reelBeats } from "../engine/beats";
 import { deleteRange, type Levels, rippleDelete, splitAt, wholeCut } from "../engine/cut";
 import type { CutPlan, Resolved, ResolvedShot } from "../engine/schema";
 import { noteTime } from "../engine/review";
-import { api, clock, type Project } from "./api";
+import { api, clock, type Issue, type Project } from "./api";
 import { BeatBar } from "./Beats";
 import { playhead, usePlayhead } from "./playhead";
 import { Preflight } from "./Preflight";
 import { ApprovalBadge, useApproval } from "./Approval";
 import { useProject } from "./project";
-import { KeysButton, RedoIcon, ThemeSwitch, UndoIcon } from "./ui";
-import { PanelToggles, panelStyle, Splitters, usePanels } from "./layout";
+import { IssuesMenu, RedoIcon, UndoIcon, useKeysSheet, type ViewItem, ViewMenu } from "./ui";
+import { onScreen, panelItems, panelStyle, Splitters, usePanels } from "./layout";
 
 const KEYS: [string, string][] = [
   ["Space", "Play or pause"],
@@ -30,7 +30,7 @@ const KEYS: [string, string][] = [
   ["Esc", "Close the open graphic"],
 ];
 import { component } from "./Gallery";
-import { Inspector, NoInspector } from "./Inspector";
+import { Inspector } from "./Inspector";
 import { SafeArea, Transport, useFit } from "./Transport";
 import { Library } from "./Library";
 import { Chat } from "./Chat";
@@ -99,7 +99,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   // Wait until the project's canvas is known so opening a YouTube project never touches reel panels.
   const kind = p?.resolved ? (p.resolved.canvas === "youtube" ? "youtube" : "reel") : undefined;
   const layout = usePanels(kind);
-  const { panels } = layout;
+  const panels = onScreen(layout.panels, picked !== null);
   // A graphic opened from the timeline or the library needs the inspector on screen.
   useEffect(() => {
     if (kind && picked !== null) layout.set({ showInspector: true });
@@ -385,7 +385,12 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
       kind={r.canvas === "youtube" ? "YouTube" : "Reel"}
       badge={approval && <ApprovalBadge a={approval} />}
       keys={KEYS}
-      tools={<PanelToggles panels={panels} toggle={layout.toggle} />}
+      issues={p.issues ?? []}
+      view={[
+        ...panelItems(layout.panels, layout.toggle),
+        { label: "Safe area", key: "G", on: safe, act: toggleSafe },
+        { label: "Skim", key: "S", on: skim, act: () => setSkim((v) => !v) },
+      ]}
       actions={
         <>
           <button className="icon" onClick={() => api.post(slug, "undo")} disabled={(p.versions?.length ?? 0) < 2} title="Undo: go back to the previous version of the plan and cut (⌘Z)" aria-label="Undo">
@@ -478,7 +483,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
             />
           )}
         </section>
-        {picked !== null ? (
+        {picked !== null && (
           <Inspector
             key={picked}
             slug={slug}
@@ -493,8 +498,6 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
             variants={p.variants}
             working={working}
           />
-        ) : (
-          <NoInspector />
         )}
         <Chat
           slug={slug}
@@ -510,7 +513,6 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
           words={p.words}
           note={note}
           setNote={setNote}
-          issues={p.issues ?? []}
           suggestions={p.suggestions ?? []}
           onSeek={seek}
           onClear={() => setSelection(null)}
@@ -560,25 +562,30 @@ export const NoteBox: React.FC<{ at: number; onSave: (text: string) => void; onC
   );
 };
 
-export const Shell: React.FC<{ title: string; kind?: string; badge?: React.ReactNode; keys?: [string, string][]; tools?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }> = ({ title, kind, badge, keys, tools, actions, children }) => (
-  <div className="app">
-    <header className="bar">
-      <a className="brand" href="#/" title="All projects">Studio</a>
-      <span className="crumb">
-        <a href="#/">Projects</a>
-        <span>/</span>
-        <span className="title">
-          {title}
-          {kind && <span className="kind">{kind}</span>}
+// The header of the editor and the review: where you are on the left; the plan's checks, the next
+// steps and one View menu on the right.
+export const Shell: React.FC<{ title: string; kind?: string; badge?: React.ReactNode; keys?: [string, string][]; issues?: Issue[]; view?: ViewItem[]; actions?: React.ReactNode; children: React.ReactNode }> = ({ title, kind, badge, keys, issues, view, actions, children }) => {
+  const sheet = useKeysSheet(keys);
+  return (
+    <div className="app">
+      <header className="bar">
+        <a className="brand" href="#/" title="All projects">Studio</a>
+        <span className="crumb">
+          <a href="#/">Projects</a>
+          <span>/</span>
+          <span className="title">
+            {title}
+            {kind && <span className="kind">{kind}</span>}
+          </span>
+          {badge}
         </span>
-        {badge}
-      </span>
-      <span className="spacer" />
-      {actions}
-      {tools}
-      {keys && <KeysButton keys={keys} />}
-      <ThemeSwitch />
-    </header>
-    {children}
-  </div>
-);
+        <span className="spacer" />
+        {issues && <IssuesMenu issues={issues} />}
+        {actions}
+        <ViewMenu items={view} onKeys={keys && sheet.show} />
+      </header>
+      {children}
+      {sheet.sheet}
+    </div>
+  );
+};

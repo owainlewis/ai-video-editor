@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import type { Issue } from "./api";
 
 // Small shared pieces of the interface: the icons, the sidebar and the light and dark switch.
 
@@ -20,10 +21,10 @@ const GalleryIcon = () => <Svg><rect x="2" y="2" width="5" height="5" rx="1.2" /
 export const THEME_KEY = "studio-theme";
 const current = () => document.documentElement.dataset.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
-export const ThemeSwitch: React.FC<{ label?: boolean }> = ({ label }) => {
+export function useTheme(): [string, () => void] {
   const [theme, setTheme] = useState(current);
-  const other = theme === "dark" ? "light" : "dark";
   const flip = () => {
+    const other = current() === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = other;
     try {
       localStorage.setItem(THEME_KEY, other);
@@ -32,14 +33,17 @@ export const ThemeSwitch: React.FC<{ label?: boolean }> = ({ label }) => {
     }
     setTheme(other);
   };
-  return label ? (
+  return [theme, flip];
+}
+
+// The sidebar's light and dark switch, on the projects page and the gallery.
+export const ThemeSwitch: React.FC = () => {
+  const [theme, flip] = useTheme();
+  const other = theme === "dark" ? "light" : "dark";
+  return (
     <button className="nav" onClick={flip} title={`Switch to the ${other} theme`}>
       <ThemeIcon />
       {other === "light" ? "Light mode" : "Dark mode"}
-    </button>
-  ) : (
-    <button className="icon" onClick={flip} title={`Switch to the ${other} theme`} aria-label={`Switch to the ${other} theme`}>
-      <ThemeIcon />
     </button>
   );
 };
@@ -62,14 +66,16 @@ export const Side: React.FC<{ on: "projects" | "gallery"; count?: number; onNew:
       Gallery
     </a>
     <span className="spacer" />
-    <ThemeSwitch label />
+    <ThemeSwitch />
   </aside>
 );
 
-// The keys for the page, on a sheet: the button in the header, or "?" from anywhere but a text field.
-export const KeysButton: React.FC<{ keys: [string, string][] }> = ({ keys }) => {
+// The keys for the page, on a sheet. "?" opens and closes it from anywhere but a text field.
+export function useKeysSheet(keys: [string, string][] | undefined) {
   const [open, setOpen] = useState(false);
+  const has = !!keys;
   useEffect(() => {
+    if (!has) return;
     const on = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) return;
       if (e.key === "?") setOpen((v) => !v);
@@ -77,30 +83,101 @@ export const KeysButton: React.FC<{ keys: [string, string][] }> = ({ keys }) => 
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, []);
+  }, [has]);
+  const sheet =
+    open && keys ? (
+      <div className="modal-back" onClick={() => setOpen(false)}>
+        <div className="modal keys" role="dialog" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
+          <h2>Keys</h2>
+          <dl>
+            {keys.map(([k, what]) => (
+              <React.Fragment key={k}>
+                <dt>
+                  {k.split(" ").map((part, i) => (part === "or" || part === "then" ? <span key={i}> {part} </span> : <kbd key={i}>{part}</kbd>))}
+                </dt>
+                <dd>{what}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        </div>
+      </div>
+    ) : null;
+  return { show: () => setOpen(true), sheet };
+}
+
+// A button that opens a short list under it. A click outside or Escape closes it.
+export const Menu: React.FC<{ label: React.ReactNode; title: string; className?: string; children: (close: () => void) => React.ReactNode }> = ({ label, title, className, children }) => {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key);
+    return () => (window.removeEventListener("pointerdown", down), window.removeEventListener("keydown", key));
+  }, [open]);
   return (
-    <>
-      <button className="icon" onClick={() => setOpen(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-        ?
+    <span className="menu" ref={box}>
+      <button className={className} onClick={() => setOpen((v) => !v)} title={title} aria-label={title} aria-expanded={open}>
+        {label}
       </button>
-      {open && (
-        <div className="modal-back" onClick={() => setOpen(false)}>
-          <div className="modal keys" role="dialog" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
-            <h2>Keys</h2>
-            <dl>
-              {keys.map(([k, what]) => (
-                <React.Fragment key={k}>
-                  <dt>
-                    {k.split(" ").map((part, i) => (part === "or" || part === "then" ? <span key={i}> {part} </span> : <kbd key={i}>{part}</kbd>))}
-                  </dt>
-                  <dd>{what}</dd>
-                </React.Fragment>
-              ))}
-            </dl>
-          </div>
+      {open && <div className="pop" role="menu">{children(() => setOpen(false))}</div>}
+    </span>
+  );
+};
+
+export type ViewItem = { label: string; key?: string; on?: boolean; act: () => void };
+const ViewIcon = () => <Svg><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M6 2.5v11M6 9h8.5" /></Svg>;
+const Tick = () => <Svg><path d="m3.5 8.5 3 3 6-7" /></Svg>;
+
+// The header's one menu: which panels show, the viewer's aids, the theme and the keys. It replaces
+// a row of icon buttons, so the header holds only where you are and the next step.
+export const ViewMenu: React.FC<{ items?: ViewItem[]; onKeys?: () => void }> = ({ items = [], onKeys }) => {
+  const [theme, flip] = useTheme();
+  const line = (it: ViewItem, close: () => void) => (
+    <button key={it.label} role="menuitemcheckbox" aria-checked={it.on} onClick={() => (it.act(), close())}>
+      <span className="tick">{it.on && <Tick />}</span>
+      <span className="what">{it.label}</span>
+      {it.key && <kbd>{it.key}</kbd>}
+    </button>
+  );
+  return (
+    <Menu className="icon" label={<ViewIcon />} title="View">
+      {(close) => (
+        <>
+          {items.map((it) => line(it, close))}
+          {items.length > 0 && <hr />}
+          {line({ label: "Dark mode", on: theme === "dark", act: flip }, close)}
+          {onKeys && line({ label: "Keyboard shortcuts", key: "?", act: onKeys }, close)}
+        </>
+      )}
+    </Menu>
+  );
+};
+
+// What the plan's checks found, as one line: "2 errors · 7 warnings".
+export const issueCount = (issues: Issue[]) => {
+  const errors = issues.filter((i) => i.level === "error").length;
+  const warnings = issues.length - errors;
+  const n = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : "s"}`;
+  return { errors, warnings, text: [errors && n(errors, "error"), warnings && n(warnings, "warning")].filter(Boolean).join(" · ") };
+};
+
+// The plan's checks, in the header: a dot and a count, and the list under it. Nothing when clean.
+export const IssuesMenu: React.FC<{ issues: Issue[] }> = ({ issues }) => {
+  if (!issues.length) return null;
+  const c = issueCount(issues);
+  return (
+    <Menu className={`issues ${c.errors ? "has-error" : "has-warn"}`} title="What the plan's checks found" label={<><i />{c.text}</>}>
+      {() => (
+        <div className="issue-list">
+          {issues.map((i, k) => (
+            <p key={k} className={`${i.level} small`}>{i.message}</p>
+          ))}
         </div>
       )}
-    </>
+    </Menu>
   );
 };
 

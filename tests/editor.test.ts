@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { clock, createEventBus, type Event, type EventSourceLike, watchRestarts } from "../app/api.ts";
 import { mixPlanKey } from "../app/Editor.tsx";
 import { bigWords, type PlanShot } from "../app/Inspector.tsx";
-import { clamp, DEFAULTS, dragSize, LIMITS, panelStyle, parsePanels } from "../app/layout.tsx";
+import { clamp, DEFAULTS, dragSize, LIMITS, onScreen, panelItems, panelStyle, parsePanels } from "../app/layout.tsx";
+import { IssuesMenu, issueCount } from "../app/ui.tsx";
+import type { Issue } from "../app/api.ts";
 import { mergeProject } from "../app/project.ts";
 
 describe("clock formatting", () => {
@@ -251,5 +253,41 @@ describe("inspector: only the big words", () => {
   it("offers nothing for a graphic made of small print", () => {
     expect(bigWords({ at: "x", layout: "split", visual: { kind: "flow", shape: "row", nodes: [{ label: "a" }, { label: "b" }] } as never })).toEqual([]);
     expect(bigWords({ at: "x", layout: "split", visual: { kind: "image", src: "a.png", frame: "browser" } as never })).toEqual([]);
+  });
+});
+
+describe("a calmer editor", () => {
+  it("draws the inspector only while a graphic is picked", () => {
+    expect(onScreen(DEFAULTS.reel, false).showInspector).toBe(false);
+    expect(onScreen(DEFAULTS.reel, true).showInspector).toBe(true);
+    expect(onScreen({ ...DEFAULTS.reel, showInspector: false }, true).showInspector).toBe(false);
+    expect(panelStyle(onScreen(DEFAULTS.reel, false))).toMatchObject({ "--inspector": "0px" });
+  });
+
+  it("lists every panel in the View menu with its key, and toggles it", () => {
+    const toggle = vi.fn();
+    const items = panelItems({ ...DEFAULTS.reel, showBottom: false }, toggle);
+    expect(items.map((i) => [i.label, i.key, i.on])).toEqual([
+      ["Library", "⌘1", true],
+      ["Timeline", "⌘2", false],
+      ["Claude", "⌘3", true],
+      ["Inspector", "⌘4", true],
+    ]);
+    items[1].act();
+    expect(toggle).toHaveBeenCalledWith("showBottom");
+  });
+
+  it("sums the plan's checks in one line", () => {
+    const at = (level: "error" | "warn") => ({ level, message: "x" }) as Issue;
+    expect(issueCount([at("error"), at("error"), at("warn")])).toMatchObject({ errors: 2, warnings: 1, text: "2 errors · 1 warning" });
+    expect(issueCount([at("warn")]).text).toBe("1 warning");
+    expect(issueCount([]).text).toBe("");
+  });
+
+  it("shows nothing for a clean plan, and a red dot with any error", () => {
+    expect(renderToStaticMarkup(React.createElement(IssuesMenu, { issues: [] }))).toBe("");
+    const html = renderToStaticMarkup(React.createElement(IssuesMenu, { issues: [{ level: "error", message: "no cover" }] }));
+    expect(html).toContain("has-error");
+    expect(html).toContain("1 error");
   });
 });
