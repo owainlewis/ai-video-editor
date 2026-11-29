@@ -79,10 +79,6 @@ const bleeds = (s: ResolvedShot) => s.layout === "split" && ((s.visual?.kind ===
 
 // A card's colour; on the light palette an ink card is black (Owain, 2026-11-13: "occasional black screens").
 const bgOf = (s: ResolvedShot, p: Palette) => (s.layout === "diagram" ? p.diagram : s.layout === "card" ? { ink: p.card, paper: C.paper, green: GREEN }[s.bg ?? "ink"] : p.stage);
-// The light stage carries a faint grid, as in the clean references Owain sent (2026-11-13).
-const grid = (p: Palette, s: ResolvedShot): React.CSSProperties =>
-  p.name === "light" && s.layout !== "card" ? { backgroundImage: `linear-gradient(${p.faint} 1px, transparent 1px), linear-gradient(90deg, ${p.faint} 1px, transparent 1px)`, backgroundSize: "72px 72px", backgroundPosition: "36px 36px" } : {};
-
 // The speaker's layout in the house Speaker: split is the bottom half, over and full the whole frame.
 const speakerLayout = (s: ResolvedShot): ResolvedShot["layout"] => (s.picture ? "media" : s.layout === "split" ? "split" : s.layout === "full" || s.layout === "over" ? "full" : "media");
 
@@ -224,8 +220,8 @@ export const Clean: React.FC<Resolved> = (r) => {
     <StylePackProvider pack={pack}>
     <SoftThemeContext.Provider value={soft}>
     <PaletteContext.Provider value={pal}>
-    <AbsoluteFill className={isCustomPack ? `pack-${pack.id}` : undefined} style={{ background: bgOf(shot, pal), ...(isCustomPack ? {} : grid(pal, shot)) }}>
-      {isCustomPack && <StageSurface pack={pack} tone={pal.name === "forest" ? "dark" : "light"} faint={pal.faint} isCard={shot.layout === "card"} />}
+    <AbsoluteFill className={isCustomPack ? `pack-${pack.id}` : undefined} style={{ background: bgOf(shot, pal) }}>
+      <StageSurface pack={pack} tone={pal.name === "forest" ? "dark" : "light"} faint={pal.faint} isCard={shot.layout === "card"} />
       {/* One continuous speaker video, never unmounted; hidden where a picture or card covers it. */}
       {!faceless && <Speaker r={{ ...r, split: "half" }} shot={{ ...shot, layout: speakerLayout(shot) }} time={time} frameH={g.h} />}
       {shot.layout === "full" && !shot.picture && !faceless && <AbsoluteFill style={{ background: "linear-gradient(transparent 50%, rgba(0,0,0,0.3) 75%, rgba(0,0,0,0.45))" }} />}

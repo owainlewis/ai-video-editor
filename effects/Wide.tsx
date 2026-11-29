@@ -222,7 +222,13 @@ export const Wide: React.FC<Resolved> = (r) => {
       {!black && onCanvas && (
         <>
           <SceneCanvas tone={tone} time={time} width={WW} height={WH} />
-          {isCustomPack && <StageSurface pack={pack} tone={tone} faint={pal(tone, theme).faint} />}
+          {(isCustomPack ||
+            !!pack.surface.backdropLight ||
+            !!pack.surface.backdropDark ||
+            !!pack.surface.texture ||
+            pack.surface.grain > 0 ||
+            pack.surface.vignette > 0 ||
+            pack.surface.pattern !== DEFAULT_PACK.surface.pattern) && <StageSurface pack={pack} tone={tone} faint={pal(tone, theme).faint} />}
         </>
       )}
       {r.shots.map((head, i) => {

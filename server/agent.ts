@@ -345,7 +345,11 @@ export function ask(
   }
 
   const p = spawn(cmd.bin, cmd.args, { cwd: ROOT, env: process.env });
+  let err = "";
   if (cmd.stdin !== undefined && p.stdin) {
+    p.stdin.on("error", (e) => {
+      err = (err + `stdin error: ${e.message}\n`).slice(-2000);
+    });
     p.stdin.write(cmd.stdin);
     p.stdin.end();
   }
@@ -376,7 +380,6 @@ export function ask(
     buffer = lines.pop() ?? "";
     for (const line of lines) handleLine(line);
   });
-  let err = "";
   p.stderr.on("data", (c: Buffer) => (err = (err + c.toString()).slice(-2000)));
   let finished = false;
   const finish = (ok: boolean, failureMessage?: string) => {
