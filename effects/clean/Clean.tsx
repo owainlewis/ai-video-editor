@@ -152,23 +152,20 @@ export const Clean: React.FC<Resolved> = (r) => {
   const darkPal = packToCleanPalette(pack, "forest");
   const packBrand = packToBrand(pack);
   const soft = packBrand ? { ...DEFAULT_SOFT_THEME, brand: packBrand } : DEFAULT_SOFT_THEME;
-  const isCustomPack = pack.id !== DEFAULT_PACK.id;
-  const disp = (size: number): React.CSSProperties =>
-    isCustomPack
-      ? {
-          ...display(size),
-          fontFamily: pack.typography.displayFamily,
-          fontWeight: pack.typography.displayWeight,
-          textTransform: pack.typography.displayCase,
-        }
-      : display(size);
+  const isCustomColors = !!packBrand;
+  const disp = (size: number): React.CSSProperties => ({
+    ...display(size),
+    fontFamily: pack.typography.displayFamily,
+    fontWeight: pack.typography.displayWeight,
+    textTransform: pack.typography.displayCase,
+  });
   if (!shot) return <AbsoluteFill style={{ background: pal.stage }} />;
 
   const paper = shot.layout === "card" && shot.bg === "paper";
   // Type on the light stage and on paper is neutral black (2026-11-26); on dark/custom packs it reads
   // the pack's own text ink; over footage and on dark cards it stays white.
   const onStage = shot.layout === "split" || shot.layout === "diagram";
-  const ink = isCustomPack
+  const ink = isCustomColors
     ? onStage
       ? pal.text
       : paper
@@ -220,7 +217,7 @@ export const Clean: React.FC<Resolved> = (r) => {
     <StylePackProvider pack={pack}>
     <SoftThemeContext.Provider value={soft}>
     <PaletteContext.Provider value={pal}>
-    <AbsoluteFill className={isCustomPack ? `pack-${pack.id}` : undefined} style={{ background: bgOf(shot, pal) }}>
+    <AbsoluteFill className={`pack-${pack.id}`} style={{ background: bgOf(shot, pal) }}>
       <StageSurface pack={pack} tone={pal.name === "forest" ? "dark" : "light"} faint={pal.faint} isCard={shot.layout === "card"} />
       {/* One continuous speaker video, never unmounted; hidden where a picture or card covers it. */}
       {!faceless && <Speaker r={{ ...r, split: "half" }} shot={{ ...shot, layout: speakerLayout(shot) }} time={time} frameH={g.h} />}

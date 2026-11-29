@@ -221,6 +221,20 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
     pw.on("error", () => {});
     watchers.push(pw);
   } catch {}
+  try {
+    const stylesRoot = stylesDir();
+    if (existsSync(stylesRoot)) {
+      const sw = watch(stylesRoot, { recursive: true }, () => {
+        clearTimeout(timers.get("__styles__"));
+        timers.set("__styles__", setTimeout(() => {
+          timers.delete("__styles__");
+          broadcast({ type: "styles" });
+        }, 150));
+      });
+      sw.on("error", () => {});
+      watchers.push(sw);
+    }
+  } catch {}
 
   // Long jobs (ingest, render) run as CLI processes so the server stays responsive. They report
   // through the project's status.json.

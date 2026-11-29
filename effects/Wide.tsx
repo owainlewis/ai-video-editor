@@ -206,7 +206,7 @@ export const Wide: React.FC<Resolved> = (r) => {
   // A cinematic title dims the picture a little so the line holds. No scrim, no gradient.
   const titled = shot.layout === "over" && (shot.visual?.kind === "title" || shot.visual?.kind === "words");
   const dim = titled ? interpolate(time, [shot.start, shot.start + 0.6, shot.end - 0.5, shot.end], [1, 0.62, 0.62, 1], clamp) : 1;
-  const rootClass = [brand ? "brand" : "", isCustomPack ? `pack-${pack.id}` : ""].filter(Boolean).join(" ") || undefined;
+  const rootClass = [brand ? "brand" : "", `pack-${pack.id}`].filter(Boolean).join(" ");
 
   return (
     <StylePackProvider pack={pack}>

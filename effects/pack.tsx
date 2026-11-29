@@ -17,9 +17,12 @@ export function packAsset(pack: ResolvedStylePack, rel?: string): string | undef
   return /^(https?|data):/.test(resolved) || resolved.startsWith("/") ? resolved : staticFile(resolved);
 }
 
-// Convert a non-default style pack into the Brand token shape consumed by Wide / SoftThemeContext.
+// Convert a style pack into the Brand token shape consumed by Wide / SoftThemeContext whenever
+// its colors or sans font diverge from DEFAULT_PACK (including edits to styles/ivory-clean/pack.yaml).
 export function packToBrand(pack: ResolvedStylePack): Brand | undefined {
-  if (pack.id === DEFAULT_PACK.id) return undefined;
+  const sameColors = JSON.stringify(pack.colors) === JSON.stringify(DEFAULT_PACK.colors);
+  const sameFont = pack.typography.sans === DEFAULT_PACK.typography.sans;
+  if (sameColors && sameFont) return undefined;
   const k = pack.colors.kitLight;
   return {
     name: pack.name,
@@ -61,7 +64,8 @@ export function packToCleanPalette(pack: ResolvedStylePack, mode: "light" | "for
   };
 }
 
-// Inject @font-face declarations for local pack fonts and font-family overrides for non-default packs.
+// Inject @font-face declarations for local pack fonts and font-family overrides whenever typography
+// differs from DEFAULT_PACK (including edits to styles/ivory-clean/pack.yaml).
 const PackFonts: React.FC<{ pack: ResolvedStylePack }> = ({ pack }) => {
   const rules: string[] = [];
   for (const f of pack.typography.fonts) {
@@ -71,17 +75,17 @@ const PackFonts: React.FC<{ pack: ResolvedStylePack }> = ({ pack }) => {
       `@font-face{font-family:"${f.family}";src:url("${url}");font-weight:${f.weight};font-style:${f.style};font-display:swap;}`,
     );
   }
-  if (pack.id !== DEFAULT_PACK.id) {
-    const scope = `.pack-${pack.id}`;
+  const scope = `.pack-${pack.id}`;
+  if (pack.typography.sans !== DEFAULT_PACK.typography.sans) {
     rules.push(`${scope} [style*="Helvetica"]{font-family:${pack.typography.sans}!important}`);
-    if (pack.typography.accentStyle === "colour") {
-      rules.push(`${scope} [style*="Signifier"]{font-family:${pack.typography.sans}!important;font-style:normal!important;font-weight:inherit!important}`);
-    } else if (pack.typography.serif !== DEFAULT_PACK.typography.serif) {
-      rules.push(`${scope} [style*="Signifier"]{font-family:${pack.typography.serif}!important}`);
-    }
-    if (pack.typography.code !== DEFAULT_PACK.typography.code) {
-      rules.push(`${scope} [style*="SF Mono"],${scope} [style*="JetBrains Mono"]{font-family:${pack.typography.code}!important}`);
-    }
+  }
+  if (pack.typography.accentStyle === "colour") {
+    rules.push(`${scope} [style*="Signifier"]{font-family:${pack.typography.sans}!important;font-style:normal!important;font-weight:inherit!important}`);
+  } else if (pack.typography.serif !== DEFAULT_PACK.typography.serif) {
+    rules.push(`${scope} [style*="Signifier"]{font-family:${pack.typography.serif}!important}`);
+  }
+  if (pack.typography.code !== DEFAULT_PACK.typography.code) {
+    rules.push(`${scope} [style*="SF Mono"],${scope} [style*="JetBrains Mono"]{font-family:${pack.typography.code}!important}`);
   }
   if (!rules.length) return null;
   return <style>{rules.join("\n")}</style>;
