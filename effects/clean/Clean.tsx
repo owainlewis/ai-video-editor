@@ -23,7 +23,7 @@ import { DEFAULT_SOFT_THEME, SoftThemeContext } from "../soft";
 import { Speaker } from "../Speaker";
 import { bandFor } from "../theme";
 import { VisualView } from "../Visuals";
-import { DEFAULT_PACK } from "../../engine/pack";
+import { DEFAULT_PACK, type ResolvedStylePack } from "../../engine/pack";
 import { packToBrand, packToCleanPalette, ShotTransition, StageSurface, StylePackProvider } from "../pack";
 import { C, H, lerp, move, type Palette, PaletteContext, usePalette, W } from "./kit";
 import { blurIn, Center, Chip, chunkClean, display, GREEN, INK, Typed, WHITE } from "./text";
@@ -78,7 +78,13 @@ export const fillsPanel = (s: ResolvedShot) =>
 const bleeds = (s: ResolvedShot) => s.layout === "split" && ((s.visual?.kind === "image" && s.visual.frame === "none") || s.visual?.kind === "gallery" || s.visual?.kind === "float");
 
 // A card's colour; on the light palette an ink card is black (Owain, 2026-11-13: "occasional black screens").
-const bgOf = (s: ResolvedShot, p: Palette) => (s.layout === "diagram" ? p.diagram : s.layout === "card" ? { ink: p.card, paper: C.paper, green: GREEN }[s.bg ?? "ink"] : p.stage);
+// On custom packs, `paper` pairs with `pack.colors.light.bg` so foreground (`pack.colors.light.ink`) always contrasts.
+const bgOf = (s: ResolvedShot, p: Palette, pack: ResolvedStylePack, isCustom: boolean) =>
+  s.layout === "diagram"
+    ? p.diagram
+    : s.layout === "card"
+      ? { ink: p.card, paper: isCustom ? pack.colors.light.bg : C.paper, green: isCustom ? pack.colors.dark.bg : GREEN }[s.bg ?? "ink"]
+      : p.stage;
 // The speaker's layout in the house Speaker: split is the bottom half, over and full the whole frame.
 const speakerLayout = (s: ResolvedShot): ResolvedShot["layout"] => (s.picture ? "media" : s.layout === "split" ? "split" : s.layout === "full" || s.layout === "over" ? "full" : "media");
 
@@ -217,7 +223,7 @@ export const Clean: React.FC<Resolved> = (r) => {
     <StylePackProvider pack={pack}>
     <SoftThemeContext.Provider value={soft}>
     <PaletteContext.Provider value={pal}>
-    <AbsoluteFill className={`pack-${pack.id}`} style={{ background: bgOf(shot, pal) }}>
+    <AbsoluteFill className={`pack-${pack.id}`} style={{ background: bgOf(shot, pal, pack, isCustomColors) }}>
       <StageSurface pack={pack} tone={pal.name === "forest" ? "dark" : "light"} faint={pal.faint} isCard={shot.layout === "card"} />
       {/* One continuous speaker video, never unmounted; hidden where a picture or card covers it. */}
       {!faceless && <Speaker r={{ ...r, split: "half" }} shot={{ ...shot, layout: speakerLayout(shot) }} time={time} frameH={g.h} />}

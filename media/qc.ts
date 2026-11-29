@@ -66,8 +66,15 @@ const framesFor = (s: ResolvedShot, duration: number) => {
 // The stage a clean graphic sits on, in the reel's palette (light by default).
 const cleanBg = (r: Resolved, s: ResolvedShot) => {
   const pack = r.pack ?? DEFAULT_PACK;
+  const isCustom = !!r.pack && (JSON.stringify(pack.colors) !== JSON.stringify(DEFAULT_PACK.colors) || pack.typography.sans !== DEFAULT_PACK.typography.sans);
   const p = r.pack ? packToCleanPalette(pack, r.palette ?? pack.layout.defaultPalette) : PALETTES[r.palette ?? "light"];
-  return s.layout === "split" ? p.stage : s.layout === "card" ? { ink: p.card, paper: C.paper, green: GREEN }[s.bg ?? "ink"] : s.layout === "diagram" ? p.diagram : undefined;
+  return s.layout === "split"
+    ? p.stage
+    : s.layout === "card"
+      ? { ink: p.card, paper: isCustom ? pack.colors.light.bg : C.paper, green: isCustom ? pack.colors.dark.bg : GREEN }[s.bg ?? "ink"]
+      : s.layout === "diagram"
+        ? p.diagram
+        : undefined;
 };
 // A clean split's panel, for balance: below the hook while it shows, down to the caption band.
 // Only drawn graphics (diagrams and app windows) are judged; a capture is framed by its plan.
