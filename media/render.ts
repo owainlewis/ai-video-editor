@@ -11,6 +11,7 @@ import { holdEnd, renderNoCta } from "./nocta.ts";
 import { END_HOLD } from "../engine/cta.ts";
 import type { Issue } from "../engine/resolve.ts";
 import { reelExportScale } from "./config.ts";
+import { packFingerprint } from "./packs.ts";
 import { FPS, type Log, loudness, probeAudioDuration, probeDuration, probeSize, probeVideoDuration, ROOT, run, tempSibling, writeJson } from "./tools.ts";
 
 // `flat`: mix the flattened cut's voice, with the settings its export wrote.
@@ -209,7 +210,18 @@ export async function renderFinal(
   } finally {
     if (!preview) rmSync(drawn, { force: true });
   }
-  writeJson(join(projects, slug, preview ? `checks/${preview.file.replace(/\.mp4$/, "")}-check.json` : "checks/export-check.json"), { at: new Date().toISOString(), ...check, ...(noCta ? { noCta } : {}) });
+  let packHash: string | undefined;
+  if (resolved.pack?.id) {
+    try {
+      packHash = packFingerprint(resolved.pack.id);
+    } catch {}
+  }
+  writeJson(join(projects, slug, preview ? `checks/${preview.file.replace(/\.mp4$/, "")}-check.json` : "checks/export-check.json"), {
+    at: new Date().toISOString(),
+    ...check,
+    ...(packHash ? { packHash } : {}),
+    ...(noCta ? { noCta } : {}),
+  });
   for (const i of check.issues) log?.(`${i.level === "error" ? "ERROR" : "warn "}  ${i.message}`);
   return file;
 }

@@ -11,7 +11,8 @@ import { isExportLocked } from "./lock.ts";
 import { NO_CTA } from "./nocta.ts";
 import { handCover } from "./project.ts";
 import { coverStill } from "./render.ts";
-import { folderSetting } from "./config.ts";
+import { defaultStylePack, folderSetting } from "./config.ts";
+import { packFingerprint } from "./packs.ts";
 import { envValue, expandHome, type Log, readJson, writeJson } from "./tools.ts";
 
 export { handCover };
@@ -57,23 +58,45 @@ export const loadRecord = (dir: string): ApprovalRecord | null => (existsSync(re
 const exporting = (dir: string): boolean => isExportLocked(dir);
 
 // The file times and the last export check, as the rules read them.
-export function approvalFacts(dir: string): ApprovalFacts {
+export function approvalFacts(dir: string, root?: string): ApprovalFacts {
   const checkFile = join(dir, "checks/export-check.json");
   let check: ApprovalFacts["check"];
+  let exportedPackHash: string | undefined;
   if (existsSync(checkFile)) {
     let issues: Issue[] = [];
     try {
-      issues = readJson<{ issues?: Issue[] }>(checkFile).issues ?? [];
+      const data = readJson<{ issues?: Issue[]; packHash?: string }>(checkFile);
+      issues = data.issues ?? [];
+      exportedPackHash = data.packHash;
     } catch {
       issues = [{ level: "error", message: "the export check cannot be read" }];
     }
     check = { at: statSync(checkFile).mtimeMs, errors: issues.filter((i) => i.level === "error").length };
   }
+  const edit = readJson<{ cta?: string; style?: string }>(join(dir, "edit.json"));
+  const video = mtime(join(dir, "renders/final.mp4"));
+  let plan = Math.max(mtime(join(dir, "edit.json")) ?? 0, mtime(join(dir, "cut.json")) ?? 0);
+  // If the active style pack changed since the last export (by recorded packHash or resolved pack
+  // drift), mark the plan as newer than the export so approval requires a fresh render.
+  const styleId = !edit.style || edit.style === "clean" || edit.style === "ivory" ? defaultStylePack(root) : edit.style;
+  if (video !== undefined) {
+    try {
+      const currentHash = packFingerprint(styleId, root);
+      if (exportedPackHash && exportedPackHash !== currentHash) plan = Math.max(plan, video + 1);
+      else if (!exportedPackHash && existsSync(join(dir, "build/edit.resolved.json"))) {
+        const resolved = readJson<{ pack?: { id?: string } }>(join(dir, "build/edit.resolved.json"));
+        if (resolved.pack?.id && resolved.pack.id !== styleId) plan = Math.max(plan, video + 1);
+      }
+    } catch {
+      // Missing or invalid active pack invalidates approval until fixed and re-exported.
+      plan = Math.max(plan, video + 1);
+    }
+  }
   return {
-    video: mtime(join(dir, "renders/final.mp4")),
-    cta: !!readJson<{ cta?: string }>(join(dir, "edit.json")).cta,
+    video,
+    cta: !!edit.cta,
     noCta: mtime(join(dir, NO_CTA)),
-    plan: Math.max(mtime(join(dir, "edit.json")) ?? 0, mtime(join(dir, "cut.json")) ?? 0),
+    plan,
     check,
     exporting: exporting(dir),
     record: loadRecord(dir),

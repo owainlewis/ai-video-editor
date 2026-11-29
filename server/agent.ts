@@ -355,25 +355,26 @@ export function ask(
   let buffer = "";
   let plain = "";
   let result: string | undefined;
+  const handleLine = (line: string) => {
+    if (!line.trim()) return;
+    const parsed = parseAgentLine(provider, line);
+    if (!parsed) {
+      plain = (plain + line + "\n").slice(-4000);
+      return;
+    }
+    if (parsed.sessionId) {
+      state.sessions = { ...(state.sessions ?? {}), [provider]: parsed.sessionId };
+      if (provider === "claude") state.session = parsed.sessionId;
+    }
+    if (parsed.tool) add({ role: "tool", provider, text: parsed.tool, at: now() });
+    if (parsed.result !== undefined) result = parsed.result;
+  };
   p.stdout.on("data", (chunk: Buffer) => {
     const text = chunk.toString();
     buffer += text;
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const parsed = parseAgentLine(provider, line);
-      if (!parsed) {
-        plain = (plain + line + "\n").slice(-4000);
-        continue;
-      }
-      if (parsed.sessionId) {
-        state.sessions = { ...(state.sessions ?? {}), [provider]: parsed.sessionId };
-        if (provider === "claude") state.session = parsed.sessionId;
-      }
-      if (parsed.tool) add({ role: "tool", provider, text: parsed.tool, at: now() });
-      if (parsed.result !== undefined) result = parsed.result;
-    }
+    for (const line of lines) handleLine(line);
   });
   let err = "";
   p.stderr.on("data", (c: Buffer) => (err = (err + c.toString()).slice(-2000)));
@@ -381,6 +382,11 @@ export function ask(
   const finish = (ok: boolean, failureMessage?: string) => {
     if (finished) return;
     finished = true;
+    // Flush any trailing stdout line written without a terminating newline.
+    if (buffer.trim()) {
+      handleLine(buffer);
+      buffer = "";
+    }
     running.delete(slug);
     let done: Omit<Run, "ms" | "from"> = {};
     try {

@@ -1,5 +1,6 @@
 // Disk discovery, loading, inheritance resolution, cloning, and image-based scaffolding
 // for Edit Style Packs in styles/<id>/pack.yaml.
+import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
@@ -221,6 +222,33 @@ export function stagePackAssets(loaded: LoadedPack, projectDir: string, slug: st
     urls[rel] = `${slug}/${projRel}`;
   }
   return { ...loaded.pack, assetUrls: urls };
+}
+
+// Deterministic fingerprint of a resolved pack's config, assets, and bundled audio files so
+// export approval detects pack edits even when edit.json and cut.json have not changed.
+export function packFingerprint(id: string, root = ROOT): string {
+  const loaded = loadStylePack(id, root);
+  const h = createHash("sha256");
+  const { prompt: _p, refs: _r, ...renderable } = loaded.pack;
+  h.update(JSON.stringify(renderable));
+  for (const [rel, full] of Object.entries(loaded.assetFiles).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!existsSync(full)) continue;
+    const st = statSync(full);
+    h.update(`|asset:${rel}:${st.size}:${st.mtimeMs}`);
+  }
+  const hashAudioDir = (label: string, dirs: string[]) => {
+    for (const d of dirs) {
+      for (const rel of listRelative(d, AUDIO_EXT)) {
+        const full = join(d, rel);
+        if (!existsSync(full)) continue;
+        const st = statSync(full);
+        h.update(`|${label}:${rel}:${st.size}:${st.mtimeMs}`);
+      }
+    }
+  };
+  hashAudioDir("sfx", loaded.sfxDirs);
+  hashAudioDir("music", loaded.musicDirs);
+  return h.digest("hex").slice(0, 16);
 }
 
 export function validateStylePack(id: string, root = ROOT): string[] {

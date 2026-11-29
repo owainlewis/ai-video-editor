@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_PACK } from "../engine/pack.ts";
 import { itemHash } from "../engine/review.ts";
 import { packToBrand, packToCleanPalette } from "../effects/pack.tsx";
-import { cloneStylePack, listStylePacks, loadStylePack, scaffoldStyleFromImages, stagePackAssets, validateStylePack } from "../media/packs.ts";
+import { cloneStylePack, listStylePacks, loadStylePack, packFingerprint, scaffoldStyleFromImages, stagePackAssets, validateStylePack } from "../media/packs.ts";
+import { approvalFacts } from "../media/approve.ts";
 import { resolveProject } from "../media/project.ts";
 
 const dirs: string[] = [];
@@ -219,5 +220,28 @@ describe("pack resolution in projects and large asset staging", () => {
     expect(a.style).toBe(b.style);
     expect(a.palette).toBe(b.palette);
     expect(itemHash(a, 0, "intro")).not.toBe(itemHash(b, 0, "intro"));
+  });
+
+  it("invalidates approvalFacts when the active pack.yaml changes after export", () => {
+    const root = tempRoot();
+    mkdirSync(join(root, "styles/custom"), { recursive: true });
+    writeFileSync(join(root, "styles/custom/pack.yaml"), "id: custom\nname: Custom\ncolors:\n  light:\n    accent: '#112233'\n");
+    const firstHash = packFingerprint("custom", root);
+
+    const projDir = join(root, "projects/p3");
+    mkdirSync(join(projDir, "renders"), { recursive: true });
+    mkdirSync(join(projDir, "checks"), { recursive: true });
+    writeFileSync(join(projDir, "edit.json"), JSON.stringify({ title: "T", style: "custom", shots: [] }));
+    writeFileSync(join(projDir, "renders/final.mp4"), "vid");
+    writeFileSync(join(projDir, "checks/export-check.json"), JSON.stringify({ issues: [], packHash: firstHash }));
+
+    const fresh = approvalFacts(projDir, root);
+    expect(fresh.plan).toBeLessThanOrEqual(fresh.video!);
+
+    // Edit pack.yaml without touching edit.json -> fingerprint changes and plan becomes newer than video.
+    writeFileSync(join(root, "styles/custom/pack.yaml"), "id: custom\nname: Custom\ncolors:\n  light:\n    accent: '#990000'\n");
+    expect(packFingerprint("custom", root)).not.toBe(firstHash);
+    const stale = approvalFacts(projDir, root);
+    expect(stale.plan).toBeGreaterThan(stale.video!);
   });
 });
