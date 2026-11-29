@@ -33,6 +33,7 @@ import { component } from "./Gallery";
 import { Inspector } from "./Inspector";
 import { SafeArea, Transport, useFit } from "./Transport";
 import { Library } from "./Library";
+import { Ink, marksPng, type Stroke } from "./Ink";
 import { freshIds, HistoryMenu, useHistory } from "./History";
 import { Chat } from "./Chat";
 import { type Range, Timeline } from "./Timeline";
@@ -90,6 +91,10 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   const [draft, setDraft] = useState<ResolvedShot | null>(null);
   // A note being written for the review (M): the time it was started at.
   const [noting, setNoting] = useState<number | null>(null);
+  // Marks drawn on the frame for that note (app/Ink.tsx), while Draw is on.
+  const [drawing, setDrawing] = useState(false);
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const endNote = () => (setNoting(null), setDrawing(false), setStrokes([]));
   const [preflight, setPreflight] = useState(false);
   const approve = useApproval(slug, setDropError);
   const history = useHistory(slug, p?.versions?.at(-1)?.n ?? 0, setDropError);
@@ -459,6 +464,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
                 acknowledgeRemotionLicense
               />
               {safe && <SafeArea />}
+              {noting !== null && drawing && <Ink strokes={strokes} onChange={setStrokes} />}
             </div>
           </div>
           <Transport
@@ -486,8 +492,17 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
           {noting !== null && (
             <NoteBox
               at={noting}
-              onCancel={() => setNoting(null)}
-              onSave={(text) => api.post(slug, "note", { t: noting, text }).then(() => setNoting(null)).catch((e) => setDropError(String(e.message)))}
+              drawing={drawing}
+              marks={strokes.length}
+              onDraw={() => (player.current?.pause(), setDrawing((d) => !d))}
+              onClear={() => setStrokes([])}
+              onCancel={endNote}
+              onSave={(text) =>
+                api
+                  .post(slug, "note", { t: noting, text, ...(strokes.length ? { drawing: marksPng(strokes, comp.width, comp.height) } : {}) })
+                  .then(endNote)
+                  .catch((e) => setDropError(String(e.message)))
+              }
             />
           )}
         </section>
@@ -547,7 +562,8 @@ const LiveBeatBar: React.FC<{ beats: Beat[]; shots: ResolvedShot[]; onStep: (i: 
 };
 
 // A note for the review, at the moment M was pressed. Enter saves it, Escape drops it.
-export const NoteBox: React.FC<{ at: number; onSave: (text: string) => void; onCancel: () => void }> = ({ at, onSave, onCancel }) => {
+// With `onDraw`, Draw pauses the video and lets the note carry marks on the frame.
+export const NoteBox: React.FC<{ at: number; onSave: (text: string) => void; onCancel: () => void; drawing?: boolean; marks?: number; onDraw?: () => void; onClear?: () => void }> = ({ at, onSave, onCancel, drawing, marks = 0, onDraw, onClear }) => {
   const [text, setText] = useState("");
   return (
     <div className="notebox">
@@ -562,6 +578,12 @@ export const NoteBox: React.FC<{ at: number; onSave: (text: string) => void; onC
           if (e.key === "Escape") onCancel();
         }}
       />
+      {onDraw && (
+        <button className={`small ${drawing ? "on" : ""}`} onClick={onDraw} aria-pressed={drawing} title="Pause and draw on the frame. Claude sees the frame with your marks.">
+          {drawing ? "Drawing" : "Draw"}
+        </button>
+      )}
+      {marks > 0 && onClear && <button className="small quiet" onClick={onClear}>Clear</button>}
       <button className="small quiet" onClick={onCancel}>Cancel</button>
     </div>
   );

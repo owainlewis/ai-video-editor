@@ -194,7 +194,7 @@ export const Review: React.FC<{ slug: string }> = ({ slug }) => {
             <div className="rows">
               <p className="muted small pad">Press M at any moment to write a note there. Notes go to Claude with the changes.</p>
               {notes.map((n) => (
-                <NoteRow key={n.id} note={n} onSeek={() => seek(n.t)} onChange={(change) => act(api.post(slug, "note", { id: n.id, ...change }))} />
+                <NoteRow key={n.id} slug={slug} note={n} onSeek={() => seek(n.t)} onChange={(change) => act(api.post(slug, "note", { id: n.id, ...change }))} />
               ))}
             </div>
           )}
@@ -391,7 +391,8 @@ const Decision: React.FC<{
   );
 };
 
-const NoteRow: React.FC<{ note: Note; onSeek: () => void; onChange: (change: { status?: Note["status"]; remove?: boolean }) => void }> = ({ note, onSeek, onChange }) => (
+// A drawn note shows the frame with its marks, or the marks alone until that frame is made.
+const NoteRow: React.FC<{ slug: string; note: Note; onSeek: () => void; onChange: (change: { status?: Note["status"]; remove?: boolean }) => void }> = ({ slug, note, onSeek, onChange }) => (
   <div className={`nrow ${note.status}`}>
     <div className="row">
       <button className="quiet small when" onClick={onSeek} title="Play from here">
@@ -400,6 +401,14 @@ const NoteRow: React.FC<{ note: Note; onSeek: () => void; onChange: (change: { s
       <span className="muted small">{note.status === "open" ? "Open" : note.status === "sent" ? (note.reply ? "Answered" : "Sent") : "Done"}</span>
     </div>
     <p>{note.text}</p>
+    {note.drawing && (
+      <img
+        className="drawing"
+        src={`/${slug}/${note.drawing.replace(/\.png$/, ".jpg")}?n=${note.at}`}
+        alt="What you drew on the frame"
+        onError={(e) => e.currentTarget.src.includes(".jpg") && (e.currentTarget.src = `/${slug}/${note.drawing}`)}
+      />
+    )}
     {note.reply && (
       <p className="reply">
         <b>Claude:</b> {note.reply}

@@ -7,6 +7,7 @@ import { bigWords, type PlanShot } from "../app/Inspector.tsx";
 import { clamp, DEFAULTS, dragSize, LIMITS, onScreen, panelItems, panelStyle, parsePanels } from "../app/layout.tsx";
 import { IssuesMenu, issueCount } from "../app/ui.tsx";
 import { entryTitle, freshIds, stampMs } from "../app/History.tsx";
+import { strokePath } from "../app/Ink.tsx";
 import type { HistoryEntry, Issue } from "../app/api.ts";
 import { mergeProject } from "../app/project.ts";
 
@@ -313,5 +314,11 @@ describe("the history list", () => {
     ];
     expect([...freshIds([entry({ changes }), entry({ n: 1, changes: [{ type: "added", id: "old", kind: "x", anchor: "" }] })])]).toEqual(["a", "b"]);
     expect(freshIds(null).size).toBe(0);
+  });
+});
+
+describe("drawing on the frame", () => {
+  it("draws a stroke kept in 0 to 1 at any size", () => {
+    expect(strokePath([[0, 0], [0.5, 0.25], [1, 1]], 200, 400)).toBe("M0.0 0.0 L100.0 100.0 L200.0 400.0");
   });
 });

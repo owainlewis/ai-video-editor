@@ -45,6 +45,7 @@ The UI's `api.post` actions: `cut`, `shot`, `shot-start`, `shot-end`, `undo`, `r
 - `Transport.tsx`: `Transport`, the viewer's own controls (play, a frame back and forward, the time, Voice or Mix, the frame's shape, the safe area, full screen); `useFit(el, aspect, key)`, the largest box of that shape inside `el`; `SafeArea`, a box over the picture from `SAFE` in `engine/qc.ts`; `usePlaying(player, key)`.
 - `Chat.tsx`: `Chat`, the Claude panel. Each note is one run: the note, Claude's steps folded to one line (open, with the time so far, while it works), its answer, the graphics and plan fields it changed (click one to open it on its settled frame), and Revert, which puts the plan back to the version before the note as a new version, so undo brings the note back. Reverting past later changes asks first. `runs.ts`: `groupChat(messages, working)` turns the chat into runs, `took(ms)`, `fieldName(field)`.
 - `History.tsx`: `HistoryMenu` (`slug`, `list`, `count`, `r`, `onOpen`, `onError`), the version number in the header, which opens every version newest first with the note that made it, what it changed, and Restore (the `revert` action) on each older one; `useHistory(slug, count, onError)` reads the list again when a version is added; `freshIds(list)`, the graphics the newest version added or changed, drawn with a dot on the timeline; `stampMs`, `entryTitle`. `Chat.tsx` exports `ChangeRow`, the line for one change, used by both.
+- `Ink.tsx`: `Ink` (`strokes`, `onChange`), marks drawn over the viewer for a note, in 0 to 1 across the picture; `marksPng(strokes, width, height)`, the marks as a PNG data URL at the video's size; `strokePath`, `Stroke`. `NoteBox` takes `drawing`, `marks`, `onDraw` and `onClear` for its Draw button, which pauses the video.
 - `film.ts`: the timeline's drawing maths and the `Strip` type. `stripTiles` (which frame of a clip's filmstrip each tile shows), `wavePath` (a waveform as an SVG path), `levelValue` (a clip's dB levels as 0 to 1).
 - Helpers: `previewShot`, `gist`, `toSentences`. Types: `PlanShot`, `Range`, `Item`.
 - Drag types: `CLIP` (`application/x-studio-clip`, a library or asset clip for the timeline) and `SOURCE` (`application/x-studio-source`, a bin clip for the cut).
@@ -61,7 +62,7 @@ Handled in `Editor`, on `window`:
 | B | Split the cut at the playhead |
 | I, O | Set in and out marks |
 | Left, Right | Step to the previous or next beat. With no beats (YouTube): a frame, or a second with Shift |
-| M | Write a review note at the playhead |
+| M | Write a review note at the playhead. Draw in the note pauses and draws on the frame; Claude gets the frame with the marks |
 | ? | Open or close the keys sheet (`useKeysSheet`, on `window`, in the editor and the review) |
 | Cmd/Ctrl+1, 2, 3, 4 | Show or hide the library, the timeline, Claude, or the inspector, even while typing |
 | G | Show or hide the safe area over the picture (kept in `localStorage` as `studio-safe`) |
@@ -122,6 +123,7 @@ Handled in `Review`, on `window`:
 - The picked graphic is a shot id, not a start time. `Inspector` saves by id, and the server writes the id into the plan when the anchor changes, so the inspector stays on the shot.
 - Export always goes through `Preflight`. Export is disabled there with plan errors. "Export anyway" sends `force` only when QC is up to date and has errors.
 - `Review` saves a decision with the item's hash. A 409 means the graphic changed; the page shows the error and the reload brings the new version.
+- A drawn note sends its marks with it (`drawing`, a PNG data URL). The server saves them as `checks/notes/<id>.png` and makes `checks/notes/<id>.jpg`, the frame with the marks on it; the Notes tab shows that, or the marks until it exists.
 - A note typed on an item is saved when the field loses focus. A note on a waiting item sets it to change (in `server/review.ts`).
 - `SoundPick` shows Mix as on only when a mix exists. Picking Mix starts one when there is none or it is out of date.
 - The editor reloads the project on mount and on `plan` or `status` events for its slug. `chat` events do not reload.

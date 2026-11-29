@@ -18,6 +18,7 @@ import { planChanges } from "../engine/changes.ts";
 import { type ActionData, type ActionName, Actions, isAction } from "../engine/api.ts";
 import { finishSend, loadReview, saveNote, setItem, startSend } from "./review.ts";
 import { qcState } from "../media/qc.ts";
+import { noteFrame } from "../media/render.ts";
 import { mixState } from "../media/previewmix.ts";
 import { planIndex } from "../engine/insert.ts";
 import { trashProject } from "./trash.ts";
@@ -753,8 +754,14 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
         changed();
       },
       note: (change) => {
-        saveNote(dir, timeline(dir).words, change);
+        const id = saveNote(dir, timeline(dir).words, change);
         changed();
+        // A drawing also gets the frame under it, with the marks on it, for Claude to look at.
+        if (change.drawing && id && change.t !== undefined)
+          noteFrame(projects, slug, change.t, join(dir, `checks/notes/${id}.png`), join(dir, `checks/notes/${id}.jpg`))
+            .then(changed)
+            .catch((e) => console.error(`note ${id}: ${e.message}`));
+        return { id };
       },
       // Every open note and change goes to Claude as one run; its answers come back onto them.
       "review-send": () => {

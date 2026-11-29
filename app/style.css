@@ -539,6 +539,12 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 .notebox { flex: none; width: 100%; max-width: 640px; display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--accent); box-shadow: var(--shadow); }
 .notebox input { flex: 1; background: transparent; border: 0; padding: 6px 0; }
 .notebox input:focus { border: 0; }
+.notebox button.on { border-color: var(--accent); color: var(--accent); background: var(--wash); }
+/* Marks drawn on the frame for a note (app/Ink.tsx), over the picture. The red is the marks' own
+   colour, as drawn on the video, the same in either theme. */
+.nrow img.drawing { display: block; max-width: 100%; max-height: 220px; border-radius: 6px; border: 1px solid var(--line); background: var(--stage); }
+.ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; cursor: crosshair; touch-action: none; }
+.ink path { fill: none; stroke: #ff3b30; stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Inspector: one graphic, edited by hand, in its own column left of Claude. */
 .inspector { grid-column: 3; grid-row: 1; margin-left: 6px; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); font-size: 12px; }
