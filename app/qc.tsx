@@ -112,8 +112,8 @@ function measure() {
     }
     const o = opacity(el);
     if (o < 0.05) continue;
-    // The hook's own plate and scrim are what it sits on, not something it could run into.
-    if (!el.closest('[data-qc="hook-plate"]') && !el.closest('[data-qc="cover"]')) {
+    // The hook's own plate, selection frame, and scrim are what it sits on, not something it could run into.
+    if (!el.closest('[data-qc="hook-plate"]') && !el.closest('[data-qc="hook"]') && !el.closest('[data-qc="cover"]')) {
       const cs = getComputedStyle(el);
       const bgA = parseFloat((cs.backgroundColor.match(/[\d.]+/g) ?? [])[3] ?? (cs.backgroundColor.startsWith("rgb(") ? "1" : "0"));
       const drawn = (bgA > 0.05 && cs.backgroundColor !== "rgba(0, 0, 0, 0)") || parseFloat(cs.borderTopWidth) > 0 || el instanceof SVGGraphicsElement && !(el instanceof SVGSVGElement) || el.tagName === "IMG";

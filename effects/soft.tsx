@@ -432,7 +432,6 @@ export const TypeVisual: React.FC<Props & { v: V<"type"> }> = ({ shot, time, w, 
   const out = interpolate(s, [0, 0.6], [0, 1], clamp);
   const into = interpolate(s, [0.35, 1], [0, 1], clamp);
   const bigTop = h / 2 - (lines * big * 1.02) / 2 - 40;
-  const caret = Math.floor(time * 2.4) % 2 === 0 || (time >= at && time < typedEnd);
   const sent = v.chips.length ? prog(time, chipT[chipT.length - 1] + 0.4, 0.3) : prog(time, settleAt + 0.8, 0.3);
   const typed = (text: string) =>
     text.split(/(\/\S+)/).map((part, i) => (part.startsWith("/") ? <span key={i} style={{ color: c.accentText }}>{part}</span> : <React.Fragment key={i}>{part}</React.Fragment>));
@@ -486,7 +485,6 @@ export const TypeVisual: React.FC<Props & { v: V<"type"> }> = ({ shot, time, w, 
           }}
         >
           {typed(shown)}
-          <span style={{ display: "inline-block", width: big * 0.07, height: big * 0.86, marginLeft: big * 0.04, translate: `0 ${big * 0.12}px`, background: c.accent, borderRadius: 4, opacity: caret ? 1 : 0 }} />
         </div>
       )}
     </div>

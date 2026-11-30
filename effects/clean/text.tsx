@@ -45,14 +45,12 @@ export const Center: React.FC<{ y: number; children: React.ReactNode; style?: Re
 // 12% over ink, as a solid colour, so QC reads the colour the text really sits on.
 export const Chip: React.FC<{ t: number; at: number; name: string; y: number }> = ({ t, at, name, y }) => {
   if (t < at) return null;
-  const typing = t < at + 0.3 + name.length * 0.035;
   return (
     <div style={{ position: "absolute", left: 0, right: 0, top: y, display: "flex", justifyContent: "center", ...blurIn(t, at) }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "14px 28px", borderRadius: 999, background: "#222C27", border: "1.5px solid rgba(183,205,191,0.35)", fontFamily: MONO, fontSize: 36, color: C.sage }}>
         <span style={{ width: 12, height: 12, borderRadius: 6, background: C.sage }} />
         <span>
           <Typed s={`/${name.replace(/^\//, "")}`} t={t} at={at + 0.25} />
-          <span style={{ opacity: typing || Math.floor(t * 2) % 2 ? 1 : 0, marginLeft: 2 }}>▍</span>
         </span>
       </div>
     </div>
@@ -63,6 +61,13 @@ export const Chip: React.FC<{ t: number; at: number; name: string; y: number }> 
 // and a chunk made only of connective words is set small, so the eye skips it.
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9']/g, "");
 const SMALL = new Set("a an and the to of it is in on for with that this then so or as at by be can you your you'll it's there's there are which they if i'll".split(" "));
+const EDITORIAL_SMALL = new Set([
+  ...SMALL,
+  "i", "my", "we", "our", "me", "us", "he", "she", "his", "her", "their", "them",
+  "was", "were", "has", "have", "had", "will", "would", "could", "should", "do", "does", "did",
+  "not", "but", "just", "from", "into", "onto", "over", "about", "what", "when", "where", "how",
+  "who", "why", "all", "one", "out", "up", "down", "like", "you're", "they're", "we're", "i'm", "called",
+]);
 export type CleanChunk = { text: string; start: number; end: number; small: boolean };
 export function chunkClean(words: Word[]): CleanChunk[] {
   const out: CleanChunk[] = [];
@@ -71,6 +76,44 @@ export function chunkClean(words: Word[]): CleanChunk[] {
     const stop = /[.,?!]$/.test(words[i].text);
     if (!stop && SMALL.has(norm(words[i].text)) && i + 1 < words.length && words[i + 1].start - words[i].end < 0.3) c.push(words[++i]);
     out.push({ text: c.map((x) => x.text.replace(/[.,?!]+$/, "")).join(" "), start: c[0].start, end: c[c.length - 1].end, small: c.every((x) => SMALL.has(norm(x.text))) });
+  }
+  return out;
+}
+
+export type EditorialWord = { text: string; norm: string; start: number; end: number; small: boolean; acronym: boolean; accent: boolean };
+export type EditorialChunk = { words: EditorialWord[]; start: number; end: number; index: number };
+
+const isAcronymOrNumber = (raw: string): boolean => {
+  const clean = raw.replace(/[.,?!:;'"()[\]]+/g, "");
+  if (clean.length >= 2 && /^[A-Z0-9]+$/.test(clean) && /[A-Z]/.test(clean)) return true;
+  if (/\d/.test(clean)) return true;
+  return false;
+};
+
+// Editorial captions: groups up to 2 leading connective words + 1 focal word (capped at ~22 chars so
+// phrases sit on one balanced line) while keeping each word's timestamp for soft blur-in reveals.
+export function chunkEditorial(words: (Word & { accent?: boolean })[]): EditorialChunk[] {
+  const out: EditorialChunk[] = [];
+  let i = 0;
+  while (i < words.length) {
+    const group: (Word & { accent?: boolean })[] = [words[i]];
+    const chars = () => group.reduce((n, w) => n + w.text.length + 1, -1);
+    while (
+      group.length < 3 &&
+      i + 1 < words.length &&
+      !/[.,?!]$/.test(group[group.length - 1].text) &&
+      words[i + 1].start - group[group.length - 1].end < 0.35 &&
+      EDITORIAL_SMALL.has(norm(group[group.length - 1].text)) &&
+      chars() + 1 + words[i + 1].text.length <= 22
+    ) {
+      group.push(words[++i]);
+    }
+    const mapped: EditorialWord[] = group.map((w) => {
+      const text = w.text.replace(/[.,?!]+$/, "");
+      return { text, norm: norm(text), start: w.start, end: w.end, small: EDITORIAL_SMALL.has(norm(text)), acronym: isAcronymOrNumber(text), accent: !!w.accent };
+    });
+    out.push({ words: mapped, start: group[0].start, end: group[group.length - 1].end, index: out.length });
+    i++;
   }
   return out;
 }

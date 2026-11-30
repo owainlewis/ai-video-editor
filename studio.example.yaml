@@ -3,8 +3,8 @@
 # Keys and secrets go in .env, not here (see .env.example).
 
 # Default Edit Style Pack (folder under styles/<id>/pack.yaml).
-# Built-in: ivory-clean, terminal-dark, warm-editorial.
-style: ivory-clean
+# Built-in: cobalt-editorial, ivory-clean, terminal-dark, warm-editorial.
+style: cobalt-editorial
 
 # Which coding agent edits projects from the chat panel and CLI.
 agent:

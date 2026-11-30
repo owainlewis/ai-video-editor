@@ -74,8 +74,6 @@ export const PromptView: React.FC<{
   const s = Math.min(1.15, w / P.width, h / (totalH + 20));
   const markP = b.markAt !== undefined ? k(t, b.markAt, 0.35) : 0;
   const press = b.sendAt !== undefined ? k(t, b.sendAt, 0.25) : 0;
-  // The caret is solid while it types, then blinks; it goes once the prompt is sent.
-  const caret = press === 0 && (t < b.t1 + 0.4 || Math.floor((t - b.t1) * 1.8) % 2 === 0);
 
   // One line of what has been typed so far, split where the marked phrase starts and ends.
   let offset = 0;
@@ -89,7 +87,6 @@ export const PromptView: React.FC<{
       text: plain.slice(cuts[j], x),
       marked: !!mark && cuts[j] >= mark.from && x <= mark.to,
     }));
-    const end = n > a && n <= e && (n < e || i === L.lines.length - 1);
     return (
       <div key={i} style={{ height: lineH, lineHeight: `${lineH}px`, whiteSpace: "pre" }}>
         {parts.map((p, j) =>
@@ -114,18 +111,6 @@ export const PromptView: React.FC<{
               {p.marked && p.text.slice(p.text.trimEnd().length)}
             </React.Fragment>
           ) : null,
-        )}
-        {(end || (n === 0 && i === 0)) && caret && (
-          <span
-            style={{
-              display: "inline-block",
-              width: 3,
-              height: L.size * 1.05,
-              marginLeft: 2,
-              verticalAlign: "middle",
-              background: c.text,
-            }}
-          />
         )}
       </div>
     );

@@ -48,8 +48,8 @@ export type FontFace = z.infer<typeof FontFace>;
 export const EntranceKind = z.enum(["blur-rise", "slide-up", "scale-pop", "fade", "cut"]);
 export const ExitKind = z.enum(["cut", "fade", "blur-out"]);
 export const TransitionKind = z.enum(["hard-cut", "cross-fade", "slide-up", "slide-left", "whip-pan", "flash", "zoom-cut"]);
-export const SurfacePattern = z.enum(["none", "grid", "dots", "blueprint", "paper"]);
-export const CaptionStyle = z.enum(["keyword", "chunk", "pill", "clean"]);
+export const SurfacePattern = z.enum(["none", "grid", "fine-grid", "dots", "blueprint", "paper"]);
+export const CaptionStyle = z.enum(["keyword", "chunk", "pill", "clean", "editorial"]);
 
 export const StylePack = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "pack id must be lowercase letters, numbers, and hyphens"),
@@ -81,7 +81,7 @@ export const StylePack = z.object({
     displayTracking: z.number(),
     displayLeading: z.number(),
     displayCase: z.enum(["none", "lowercase", "uppercase"]).default("lowercase"),
-    accentStyle: z.enum(["italic", "colour", "highlight"]).default("italic"),
+    accentStyle: z.enum(["italic", "colour", "highlight", "selection"]).default("italic"),
     fonts: z.array(FontFace).default([]),
   }),
 

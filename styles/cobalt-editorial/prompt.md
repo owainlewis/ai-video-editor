@@ -1,0 +1,23 @@
+# Cobalt Editorial Style Guide
+
+Adapted from minimalist technical editorial reels (see `refs/`) for high-clarity split-screen video.
+
+## Core Aesthetic
+- **Dual-polarity canvases on a subtle grid**: Alternate shots between **warm alabaster (`tone: "light"`, `#F2F0EA`)** and **deep carbon (`tone: "dark"`, `#0A0B0D`)** on a fine architectural square grid with a gentle vignette. Polarity flips reset viewer attention at section boundaries without noisy transitions.
+- **Split-screen workhorse**: Lead with 45 / 10 / 45 split-screen shots (floating crisp cards, browser captures, code editors, or architecture flows on top; editorial mixed-weight caption band in the middle; speaker footage below). Punctuate major theses with short dark (`bg: "ink"`) or alabaster (`bg: "paper"`) typographic cards.
+
+## Signature Typography
+- **Sentence case, never forced lowercase**: Preserve natural capitalization (`Google`, `Claude Code`, `MCP`, `EGM`).
+- **Three-voice editorial rhythm in captions (`captions: editorial`)**:
+  1. Connective words (`and`, `where`, `you`, `with`, `the`) sit in muted regular Inter (400).
+  2. Focal words land in crisp bold Inter (700) in high-contrast ink (`#111214` on light, `#F7F8FA` on dark), arriving with a soft blur-dissolve.
+  3. Key editorial emphasis words listed in `accents` render in **Instrument Serif Italic** (`1.22x` optical scale) for magazine-grade contrast (`where you *upload*`, `slow *down*`).
+  4. Technical acronyms (`AI`, `EGM`, `MCP`, `API`) and numbers (`10x`, `99%`) automatically sit inside the **cobalt blue vector selection frame** (`#3B6CF5` / `#4F7EFF`) with diagonal circular anchor handles.
+- **Hooks & Card Beats**:
+  - Wrap the focal phrase of `hook.text` in `*asterisks*` so it renders inside the cobalt selection frame against muted Inter words (`"Google's free *AI plugin* for better code."`).
+  - Inside `beats` or `list` cards, use `*phrase*` for a cobalt selection frame and `_phrase_` for Instrument Serif italic (`"Two types of _agent_"`, `"Draft the *spec* first"`).
+
+## Visuals & Pacing
+- Keep visuals crisp, airy, and monochrome-first: pure white floating cards on light stages, `#14161A` elevated cards with hairline borders on dark stages, cobalt blue (`#3B6CF5` / `#4F7EFF`) reserved strictly for the active focal node, selection frame, or highlight.
+- Prefer real product captures, clean `flow` diagrams (`row`, `fan-out`, `before-after`, `cycle`), `code` views, `prompt` / `doc` cards, and `logos`.
+- Change visual state or flip light/dark tone every 2–4 seconds so the top panel stays alive.

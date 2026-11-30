@@ -45,7 +45,6 @@ export const CodeView: React.FC<{ v: CodeV; time: number; start: number; w: numb
   // The live mark: the newest one that has landed, fading as the next one lands.
   const marks = v.marks.map((m, j) => ({ ...m, to: m.to ?? m.from, t: b.marks[j], end: b.marks[j + 1] ?? Infinity }));
   const lit = (i: number) => marks.some((m) => t >= m.t && t < m.end && i + 1 >= m.from && i + 1 <= m.to);
-  const typing = !diff && v.typed && b.lines.findIndex((l) => t >= l.t0 && t < l.t1 + 0.5);
   const typedChars = (i: number) => {
     const { t0, t1 } = b.lines[i];
     return Math.floor(v.lines[i].text.length * Math.min(1, Math.max(0, (t - t0) / Math.max(0.01, t1 - t0))));
@@ -126,8 +125,6 @@ export const CodeView: React.FC<{ v: CodeV; time: number; start: number; w: numb
                     {diff && <div style={{ position: "relative", width: L.sign, flex: "none", color: l.diff === "del" ? UI.delInk : UI.addInk, fontWeight: 700, opacity: tint }}>{l.diff === "del" ? "-" : l.diff === "add" ? "+" : ""}</div>}
                     <div style={{ position: "relative", opacity: l.diff === "add" ? Math.min(1, Math.max(0, (added - 0.6) / 0.4)) : l.diff === "del" ? 1 - 0.35 * struck : 1, transform: l.diff === "add" && added < 1 ? `translateX(${Math.round((1 - added) * -36)}px)` : undefined }}>
                       {runs.map((r, j) => <span key={j} style={{ color: SYNTAX[r.kind] }}>{r.text}</span>)}
-                      {/* The caret while a line types, and for a moment after. */}
-                      {typing === i && <span style={{ display: "inline-block", width: Math.max(3, Math.round(f * 0.1)), height: Math.round(f * 1.1), marginLeft: 1, verticalAlign: "middle", background: pal.accent, opacity: t < t1 || Math.floor(t * 3) % 2 ? 1 : 0 }} />}
                       {struck > 0 && <div style={{ position: "absolute", left: -4, top: "50%", height: Math.max(3, f * 0.09), marginTop: -Math.max(1.5, f * 0.045), width: `calc(${struck * 100}% + 8px)`, background: UI.delInk, borderRadius: 2 }} />}
                     </div>
                   </>

@@ -24,9 +24,9 @@ import { Speaker } from "../Speaker";
 import { bandFor } from "../theme";
 import { VisualView } from "../Visuals";
 import { DEFAULT_PACK, type ResolvedStylePack } from "../../engine/pack";
-import { packToBrand, packToCleanPalette, ShotTransition, StageSurface, StylePackProvider } from "../pack";
+import { EditorialCaption, packSerifAccent, packToBrand, packToCleanPalette, ShotTransition, StageSurface, StyledLine, StylePackProvider } from "../pack";
 import { C, H, lerp, move, type Palette, PaletteContext, usePalette, W } from "./kit";
-import { blurIn, Center, Chip, chunkClean, display, GREEN, INK, Typed, WHITE } from "./text";
+import { blurIn, Center, Chip, chunkClean, chunkEditorial, display, GREEN, INK, Typed, WHITE } from "./text";
 import { HOOK, HOOK_BAND } from "../../engine/resolve";
 import { Hook, underHook } from "./hook";
 import { isLaid, LaidView } from "./laid";
@@ -152,25 +152,29 @@ export const Clean: React.FC<Resolved> = (r) => {
   const { shot } = shotAt(r.shots, time);
   const words = useMemo(() => r.chunks.flatMap((c) => c.words), [r.chunks]);
   const chunks = useMemo(() => chunkClean(words), [words]);
+  const editorialChunks = useMemo(() => (pack.layout.captions === "editorial" ? chunkEditorial(words) : []), [words, pack.layout.captions]);
   const faceless = !r.video && !r.cut && !r.standIn;
   const palMode = r.palette ?? pack.layout.defaultPalette;
-  const pal = packToCleanPalette(pack, palMode);
+  const lightPal = packToCleanPalette(pack, "light");
   const darkPal = packToCleanPalette(pack, "forest");
+  const basePal = palMode === "forest" ? darkPal : lightPal;
   const packBrand = packToBrand(pack);
   const soft = packBrand ? { ...DEFAULT_SOFT_THEME, brand: packBrand } : DEFAULT_SOFT_THEME;
   const isCustomColors = !!packBrand;
+  const pal = isCustomColors && shot?.tone ? (shot.tone === "dark" ? darkPal : lightPal) : basePal;
+  const customTrack = pack.typography.displayTracking !== DEFAULT_PACK.typography.displayTracking ? `${pack.typography.displayTracking}em` : undefined;
   const disp = (size: number): React.CSSProperties => ({
     ...display(size),
     fontFamily: pack.typography.displayFamily,
     fontWeight: pack.typography.displayWeight,
+    ...(customTrack ? { letterSpacing: customTrack } : {}),
     textTransform: pack.typography.displayCase,
   });
-  if (!shot) return <AbsoluteFill style={{ background: pal.stage }} />;
+  if (!shot) return <AbsoluteFill style={{ background: basePal.stage }} />;
 
   const paper = shot.layout === "card" && shot.bg === "paper";
-  // Type on the light stage and on paper is neutral black (2026-11-26); on dark/custom packs it reads
-  // the pack's own text ink; over footage and on dark cards it stays white.
   const onStage = shot.layout === "split" || shot.layout === "diagram";
+  const darkSurface = shot.layout === "card" ? !paper : shot.layout === "full" || shot.layout === "over" ? true : pal.name === "forest";
   const ink = isCustomColors
     ? onStage
       ? pal.text
@@ -182,6 +186,8 @@ export const Clean: React.FC<Resolved> = (r) => {
       : onStage
         ? pal.text
         : WHITE;
+  const mutedInk = darkSurface ? pack.colors.dark.muted : pack.colors.light.muted;
+  const accentColor = darkSurface ? pack.colors.dark.accent : pack.colors.light.accent;
   const glass = shot.layout === "over";
   const v = shot.visual;
 
@@ -196,27 +202,34 @@ export const Clean: React.FC<Resolved> = (r) => {
   const hit = shot.hit && time >= shot.hit.at && time < shot.hit.until ? shot.hit : undefined;
 
   // The caption: one chunk, sized by weight, placed by the layout. Hidden under any other text.
-  const ch = [...chunks].reverse().find((c) => c.start <= time + 0.02);
+  const editorial = pack.layout.captions === "editorial";
+  const ch = editorial ? undefined : [...chunks].reverse().find((c) => c.start <= time + 0.02);
   const next = ch ? chunks[chunks.indexOf(ch) + 1] : undefined;
+  const ech = editorial ? [...editorialChunks].reverse().find((c) => c.start <= time + 0.02) : undefined;
+  const enext = ech ? editorialChunks[editorialChunks.indexOf(ech) + 1] : undefined;
+  const activeEnd = editorial ? (ech ? Math.min(enext?.start ?? Infinity, ech.end + 0.5) : -1) : (ch ? Math.min(next?.start ?? Infinity, ch.end + 0.5) : -1);
   // A custom card that carries the words itself (props.caption false) has no caption over it.
   const quiet = v?.kind === "custom" && v.props?.caption === false;
-  const capOn = r.captions && ch && time < Math.min(next?.start ?? Infinity, ch.end + 0.5) && !hit && !beat && !list && !quiet;
+  const capOn = r.captions && (editorial ? !!ech : !!ch) && time < activeEnd && !hit && !beat && !list && !quiet;
   const cp = (() => {
     switch (shot.layout) {
       // In the band, centred: on the stage colour, clear of the panel and the footage.
-      case "split": return { y: BAND.top + (BAND.height - sz(100)) / 2, size: sz(100) };
-      case "over": return { y: GLASS.top + GLASS.height + y(120), size: sz(92) };
-      case "diagram": return shot.inside ? { y: y(960) - sz(52), size: sz(76) } : { y: y(1520), size: sz(84) };
-      case "card": return { y: y(900), size: sz(120) };
+      case "split": {
+        const s = sz(editorial ? 76 : 100);
+        return { y: BAND.top + (BAND.height - s) / 2, size: s };
+      }
+      case "over": return { y: GLASS.top + GLASS.height + y(120), size: sz(editorial ? 74 : 92) };
+      case "diagram": return shot.inside ? { y: y(960) - sz(52), size: sz(editorial ? 68 : 76) } : { y: y(1520), size: sz(editorial ? 74 : 84) };
+      case "card": return { y: y(900), size: sz(editorial ? 96 : 120) };
       // In the middle of the frame, where a hit lands.
-      default: return { y: g.low, size: sz(130) };
+      default: return { y: g.low, size: sz(editorial ? 94 : 130) };
     }
   })();
   // On a split the hit sits on the seam like the caption, and a tag stacks it upward: nothing but the
   // seam word crosses onto the speaker's panel.
   // On a split the hit sits in the band, a little smaller, with its tag above it in the panel.
   const split = shot.layout === "split";
-  const hitSize = sz(split ? 150 : 176);
+  const hitSize = sz(split ? (editorial ? 116 : 150) : (editorial ? 140 : 176));
   const hitY = glass ? GLASS.top + GLASS.height + y(90) : shot.layout === "diagram" ? y(1560) : split ? BAND.top + (BAND.height - hitSize) / 2 : g.low - 10;
 
   return (
@@ -224,7 +237,7 @@ export const Clean: React.FC<Resolved> = (r) => {
     <SoftThemeContext.Provider value={soft}>
     <PaletteContext.Provider value={pal}>
     <AbsoluteFill className={`pack-${pack.id}`} style={{ background: bgOf(shot, pal, pack, isCustomColors) }}>
-      <StageSurface pack={pack} tone={pal.name === "forest" ? "dark" : "light"} faint={pal.faint} isCard={shot.layout === "card"} />
+      <StageSurface pack={pack} tone={darkSurface ? "dark" : "light"} faint={darkSurface ? darkPal.faint : lightPal.faint} isCard={shot.layout === "card"} />
       {/* One continuous speaker video, never unmounted; hidden where a picture or card covers it. */}
       {!faceless && <Speaker r={{ ...r, split: "half" }} shot={{ ...shot, layout: speakerLayout(shot) }} time={time} frameH={g.h} />}
       {shot.layout === "full" && !shot.picture && !faceless && <AbsoluteFill style={{ background: "linear-gradient(transparent 50%, rgba(0,0,0,0.3) 75%, rgba(0,0,0,0.45))" }} />}
@@ -243,10 +256,11 @@ export const Clean: React.FC<Resolved> = (r) => {
         const last = lastKept(r.shots, i);
         const from = Math.round(s.start * r.fps);
         const end = r.shots[last].end;
+        const visPal = s.layout === "over" ? darkPal : isCustomColors && s.tone ? (s.tone === "dark" ? darkPal : lightPal) : basePal;
         return (
           <Sequence key={`v${i}`} from={from} durationInFrames={Math.max(1, Math.round(end * r.fps) - from)} premountFor={15} name={`${i + 1} ${s.layout} ${s.visual.kind}`}>
             <ShotTransition time={time} start={s.start} end={end} pack={pack}>
-              <PaletteContext.Provider value={s.layout === "over" ? darkPal : pal}>
+              <PaletteContext.Provider value={visPal}>
                 <Visual r={r} s={{ ...s, end }} time={time} hooked={underHook(r, s)} g={g} />
               </PaletteContext.Provider>
             </ShotTransition>
@@ -265,9 +279,9 @@ export const Clean: React.FC<Resolved> = (r) => {
 
       {list && (
         <>
-          {list.title && <Center y={y(640)} style={{ ...disp(sz(96)), color: ink, ...blurIn(time, shot.start) }}>{list.title}</Center>}
+          {list.title && <Center y={y(640)} style={{ ...disp(sz(96)), color: ink, ...blurIn(time, shot.start) }}><StyledLine text={list.title} pack={pack} accent={accentColor} ink={ink} muted={mutedInk} dark={darkSurface} /></Center>}
           {list.items.map((it, i) => (
-            <Center key={i} y={y(800) + i * sz(150)} style={{ ...disp(sz(110)), color: ink, ...blurIn(time, list.times?.[i] ?? shot.start + i * 0.12) }}>{it.text}</Center>
+            <Center key={i} y={y(800) + i * sz(150)} style={{ ...disp(sz(110)), color: ink, ...blurIn(time, list.times?.[i] ?? shot.start + i * 0.12) }}><StyledLine text={it.text} pack={pack} accent={accentColor} ink={ink} muted={mutedInk} dark={darkSurface} /></Center>
           ))}
         </>
       )}
@@ -275,20 +289,22 @@ export const Clean: React.FC<Resolved> = (r) => {
       {beat && (() => {
         const size = sz(beatSize(beat));
         return (
-          <Center y={g.h / 2 - size * 0.62} style={{ ...disp(size), color: ink, ...(beat.cased ? { textTransform: "none" as const } : {}) }}>
-            {beat.typed ? <Typed s={beat.text} t={time} at={beat.at} per={0.05} /> : beat.text}
+          <Center y={g.h / 2 - size * 0.62} style={{ ...disp(size), color: ink, ...(beat.cased ? { textTransform: "none" as const } : {}), ...(!beat.typed && editorial ? blurIn(time, beat.at) : {}) }}>
+            {beat.typed ? <Typed s={beat.text} t={time} at={beat.at} per={0.05} /> : <StyledLine text={beat.text} pack={pack} accent={accentColor} ink={ink} muted={mutedInk} dark={darkSurface} time={time} at={beat.at} />}
           </Center>
         );
       })()}
-      {beats?.line && time >= lineAt && <Center y={y(1150)} style={{ ...disp(sz(64)), color: ink, ...blurIn(time, lineAt) }}>{beats.line.text}</Center>}
+      {beats?.line && time >= lineAt && <Center y={y(1150)} style={{ ...disp(sz(64)), color: editorial ? mutedInk : ink, fontWeight: editorial ? 400 : pack.typography.displayWeight, ...blurIn(time, lineAt) }}><StyledLine text={beats.line.text} pack={pack} accent={accentColor} ink={ink} muted={mutedInk} dark={darkSurface} time={time} at={lineAt} /></Center>}
 
       {hit && (
         <>
           <Center y={hitY} style={{ ...disp(hitSize), color: ink }}>
-            <Typed s={hit.text} t={time} at={hit.at} per={0.045} />
+            {pack.typography.accentStyle === "selection" && /[*_]/.test(hit.text)
+              ? <StyledLine text={hit.text} pack={pack} accent={accentColor} ink={ink} muted={mutedInk} dark={darkSurface} time={time} at={hit.at} />
+              : <Typed s={hit.text} t={time} at={hit.at} per={0.045} />}
           </Center>
           {hit.tag && (
-            <Center y={split ? hitY - sz(104) : hitY + sz(150)} style={{ ...disp(sz(84)), color: ink }}>
+            <Center y={split ? hitY - sz(104) : hitY + sz(150)} style={{ ...disp(sz(84)), color: editorial ? mutedInk : ink, ...(editorial ? packSerifAccent(pack, mutedInk, "1em") : {}) }}>
               <Typed s={hit.tag} t={time} at={hit.at + hit.text.length * 0.045 + 0.05} per={0.04} />
             </Center>
           )}
@@ -300,7 +316,12 @@ export const Clean: React.FC<Resolved> = (r) => {
 
       <Hook r={r} shot={shot} time={time} faceless={faceless} g={g.reel ? undefined : { ...g.hook, h: g.h }} />
 
-      {capOn && ch && (() => {
+      {capOn && editorial && ech && (
+        <Center y={cp.y} style={{ lineHeight: 1.05, ...(shot.layout === "full" ? { textShadow: "0 2px 24px rgba(0,0,0,0.65)" } : {}) }}>
+          <EditorialCaption chunk={ech} time={time} size={cp.size} pack={pack} ink={ink} muted={mutedInk} accent={accentColor} dark={darkSurface} hasExplicitAccents={words.some((w) => w.accent)} />
+        </Center>
+      )}
+      {capOn && !editorial && ch && (() => {
         const size = ch.small ? cp.size * 0.6 : cp.size;
         return (
           <Center y={cp.y} style={{ ...disp(size), color: ink, marginTop: ch.small ? cp.size * 0.25 : 0 }}>

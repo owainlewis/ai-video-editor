@@ -123,10 +123,11 @@ export const Lights: React.FC<{ s: number }> = ({ s }) => (
 // Characters of `text` typed by `time`, starting at `at`, at `cps` characters a second.
 export const typed = (text: string, time: number, at: number, cps: number) => text.slice(0, Math.max(0, Math.floor((time - at) * cps)));
 
-// A block caret that blinks while idle and holds solid while typing.
-export const Caret: React.FC<{ time: number; color: string; busy?: boolean; w?: string; h?: string; bar?: boolean }> = ({ time, color, busy, w = "0.6em", h = "1.2em", bar }) => (
-  <span style={{ display: "inline-block", width: bar ? "0.09em" : w, minWidth: bar ? 3 : undefined, height: h, marginLeft: bar ? 2 : 0, verticalAlign: bar ? "-0.2em" : "-0.22em", background: color, opacity: busy || Math.floor(time * 1.9) % 2 === 0 ? 1 : 0 }} />
-);
+// Terminal block caret (returns null for vertical bar carets on prose/prompt text).
+export const Caret: React.FC<{ time: number; color: string; busy?: boolean; w?: string; h?: string; bar?: boolean }> = ({ time, color, busy, w = "0.6em", h = "1.2em", bar }) =>
+  bar ? null : (
+    <span style={{ display: "inline-block", width: w, height: h, verticalAlign: "-0.22em", background: color, opacity: busy || Math.floor(time * 1.9) % 2 === 0 ? 1 : 0 }} />
+  );
 
 // A shimmer: a lighter band sweeping left to right through the letters, as a working line does. One
 // inline run, so a flex row around it never spaces its letters apart.

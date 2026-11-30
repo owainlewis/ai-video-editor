@@ -67,7 +67,8 @@ const framesFor = (s: ResolvedShot, duration: number) => {
 const cleanBg = (r: Resolved, s: ResolvedShot) => {
   const pack = r.pack ?? DEFAULT_PACK;
   const isCustom = !!r.pack && (JSON.stringify(pack.colors) !== JSON.stringify(DEFAULT_PACK.colors) || pack.typography.sans !== DEFAULT_PACK.typography.sans);
-  const p = r.pack ? packToCleanPalette(pack, r.palette ?? pack.layout.defaultPalette) : PALETTES[r.palette ?? "light"];
+  const mode = isCustom && s.tone ? (s.tone === "dark" ? "forest" : "light") : (r.palette ?? pack.layout.defaultPalette);
+  const p = r.pack ? packToCleanPalette(pack, mode) : PALETTES[mode];
   return s.layout === "split"
     ? p.stage
     : s.layout === "card"

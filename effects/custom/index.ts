@@ -9,6 +9,7 @@
 // tried in projects/lab-*, each graduating to the kit once Owain picks it twice.
 import type React from "react";
 import type { ResolvedShot } from "../../engine/schema";
+import { AgentPipe } from "./agentpipe";
 import { Delta } from "./delta";
 import { Hero } from "./hero";
 import { LogoStage } from "./logostage";
@@ -17,6 +18,7 @@ import { T3App } from "./t3app";
 
 export type CustomProps = { shot: ResolvedShot; time: number; props: Record<string, unknown>; times: number[]; width: number; height: number; panel: boolean };
 export const CUSTOM: Record<string, React.FC<CustomProps>> = {
+  agentpipe: AgentPipe,
   delta: Delta,
   hero: Hero,
   logostage: LogoStage,
@@ -25,4 +27,4 @@ export const CUSTOM: Record<string, React.FC<CustomProps>> = {
 };
 // Drawn to hold still: the frame stays put and only the parts change. A component that does joins
 // this set by its key.
-export const STILL = new Set<string>(["delta"]);
+export const STILL = new Set<string>(["agentpipe", "delta"]);

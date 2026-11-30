@@ -4,9 +4,13 @@
 // which starts again below it; over the speaker it sits in the top third on a soft scrim, its type
 // sized to keep two lines above his brow.
 import React from "react";
+import { Easing, interpolate } from "remotion";
+import { DEFAULT_PACK } from "../../engine/pack";
 import { HOOK, HOOK_BAND, hookParts } from "../../engine/resolve";
 import type { Resolved, ResolvedShot } from "../../engine/schema";
+import { packToBrand, packToCleanPalette, SelectionBox } from "../pack";
 import { faceRect } from "../Speaker";
+import { clamp } from "../theme";
 import { PALETTES, W } from "./kit";
 import { display, INK, WHITE } from "./text";
 
@@ -23,18 +27,28 @@ const BROW = 0.3;
 export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; faceless: boolean; g?: { top: number; size: number; band: number; h: number } }> = ({ r, shot, time, faceless, g }) => {
   const top = g?.top ?? HOOK.top, band = g?.band ?? HOOK_BAND, max = g?.size ?? HOOK.size;
   if (!r.hook || time >= r.hook.until) return null;
+  const pack = r.pack ?? DEFAULT_PACK;
+  const isCustom = !!packToBrand(pack);
   const footage = shot.layout === "full" || shot.layout === "over" || shot.layout === "cutaway";
   const paper = shot.layout === "card" && shot.bg === "paper";
-  // Neutral, not green (Owain, 2026-11-26: "I don't like the green colors on the visual hooks... lean
-  // more into plainer black or white"). The marked phrase is set apart by tone alone: on a light ground
-  // the words are a mid grey and the phrase near-black; on a dark one, soft white and full white.
-  const pal = PALETTES[r.palette ?? "light"];
+  const baseMode = r.palette ?? pack.layout.defaultPalette;
+  const mode = isCustom && shot.tone ? (shot.tone === "dark" ? "forest" : "light") : baseMode;
+  const pal = isCustom ? packToCleanPalette(pack, mode) : PALETTES[mode];
   const dark = footage || (shot.layout === "card" && !paper) || pal.name === "forest";
-  const [color, accent] = dark ? [HOOK_TONE.dark.words, HOOK_TONE.dark.phrase] : [HOOK_TONE.light.words, HOOK_TONE.light.phrase];
+  const selection = pack.typography.accentStyle === "selection";
+  const [color, accent] = isCustom
+    ? dark
+      ? [pack.colors.dark.muted, pack.colors.dark.ink]
+      : [pack.colors.light.muted, pack.colors.light.ink]
+    : dark
+      ? [HOOK_TONE.dark.words, HOOK_TONE.dark.phrase]
+      : [HOOK_TONE.light.words, HOOK_TONE.light.phrase];
+  const boxAccent = dark ? pack.colors.dark.accent : pack.colors.light.accent;
   const head = shot.layout === "full" && !shot.picture && !faceless ? faceRect({ ...r, split: "half" }, shot, time, g?.h) : undefined;
   const face = head && { left: head.left, top: head.top + head.height * BROW, width: head.width, height: head.height * (1 - BROW) };
   const room = face ? face.top - 24 - top : Infinity;
   const size = Math.max(Math.min(56, max), Math.min(max, room / (HOOK.lines * HOOK.lineHeight)));
+  const tracking = pack.typography.displayTracking !== DEFAULT_PACK.typography.displayTracking ? `${pack.typography.displayTracking}em` : undefined;
   return (
     <>
       {shot.layout === "split" && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: band, background: pal.stage }} />}
@@ -46,9 +60,12 @@ export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; fac
           position: "absolute",
           left: (W - HOOK.width) / 2,
           width: HOOK.width,
-          top,
-          ...display(size),
-          lineHeight: HOOK.lineHeight,
+          top: selection ? Math.max(88, top - 10) : top,
+          ...display(selection ? Math.round(size * 0.94) : size),
+          fontFamily: pack.typography.displayFamily,
+          fontWeight: selection ? 500 : pack.typography.displayWeight,
+          ...(tracking ? { letterSpacing: tracking } : {}),
+          lineHeight: selection ? Math.min(HOOK.lineHeight, Math.max(1.06, pack.typography.displayLeading + 0.08)) : HOOK.lineHeight,
           textTransform: "none",
           textAlign: "center",
           textWrap: "balance",
@@ -59,7 +76,14 @@ export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; fac
         {hookParts(r.hook.text).map((p, i, all) => {
           // Punctuation straight after the phrase belongs to it: "manager." ends in black, not grey.
           const tail = (x: string) => /^[.,!?:;]+/.exec(x)?.[0] ?? "";
-          if (i % 2) return <span key={i} style={{ color: accent }}>{p + tail(all[i + 1] ?? "")}</span>;
+          if (i % 2) {
+            const txt = p + tail(all[i + 1] ?? "");
+            if (selection) {
+              const boxP = interpolate(time, [0.1, 0.36], [0, 1], { ...clamp, easing: Easing.bezier(...pack.motion.ease) });
+              return <SelectionBox key={i} accent={boxAccent} color={accent} dark={dark} p={boxP}>{txt}</SelectionBox>;
+            }
+            return <span key={i} style={{ color: accent, fontWeight: 700 }}>{txt}</span>;
+          }
           return i > 0 ? p.slice(tail(p).length) : p;
         })}
       </div>
