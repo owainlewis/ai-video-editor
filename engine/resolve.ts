@@ -540,17 +540,19 @@ export const resolveHook = (
 export const COVER = {
   words: 7,
   // The column stops short of his head (effects/clean/cover.tsx: the card at x 330, his ear at 586).
-  portrait: { size: 108, width: 480, lines: 4 },
-  photo: { size: 136, width: 892, lines: 3 },
+  // The portrait title is one size on every cover, so the grid reads as a set (Owain, 2026-11-29: the
+  // covers were "varying wildly"); a longer title takes a fifth line, which still clears the tiles.
+  portrait: { size: 108, min: 108, width: 480, lines: 5 },
+  photo: { size: 136, min: 102, width: 892, lines: 3 },
 } as const;
 export type CoverLayout = "portrait" | "photo";
 
-// The cover title's size: the layout's size, stepped down until the title fits its lines (a long
-// title on the portrait's narrow column), never under three quarters of it.
+// The cover title's size: the layout's size, stepped down to its `min` until the title fits its lines.
+// The portrait's is fixed (min = size).
 export const coverSize = (title: string, layout: CoverLayout): number => {
-  const { size, width, lines } = COVER[layout];
-  for (let s = size; s >= size * 0.75; s -= 4) if (hookLines(title.toLowerCase(), s, width) <= lines) return s;
-  return Math.ceil(size * 0.75);
+  const { size, min, width, lines } = COVER[layout];
+  for (let s = size; s >= min; s -= 4) if (hookLines(title.toLowerCase(), s, width) <= lines) return s;
+  return min;
 };
 
 // Instagram's profile grid shows the middle 3:4 of a 9:16 cover and draws the reel icon in the tile's

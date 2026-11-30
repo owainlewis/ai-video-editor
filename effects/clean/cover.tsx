@@ -3,7 +3,7 @@
 // apart from the video; the reel never shows it. Two layouts, both lowercase Helvetica Bold:
 //
 //   portrait  his real blank card (library/covers) on its own dark ground, set right, the title top left
-//             in its own column, the real logos in white tiles at his shoulder.
+//             in its own column at one size, the real logos in white tiles at his shoulder.
 //   photo     one of his own photos full bleed (the plan's `photo`, else library/covers/photo.jpg) (black and white with `mono`), darkened at the foot, a
 //             small kicker and the title low on the left, the logos as white marks in pills up top.
 //
@@ -44,38 +44,49 @@ const Title: React.FC<{ text: string; size: number; width: number; style?: React
   </div>
 );
 
-// A logo in a white tile, at its own colours: the real file, never redrawn.
-const TILE = 250;
-// A mark drawn in white (Grok) sits on a black tile instead.
-const Tile: React.FC<{ src: string; name?: string; dark?: boolean; x: number; y: number; turn: number }> = ({ src, name, dark, x, y, turn }) => (
-  <div
-    data-qc="cover-tile"
-    style={{
-      position: "absolute",
-      left: x,
-      top: y,
-      width: TILE,
-      height: TILE,
-      transform: `rotate(${turn}deg)`,
-      borderRadius: TILE * 0.23,
-      background: dark ? "#0B0B0C" : "#FFFFFF",
-      boxShadow: dark ? "0 0 0 1.5px rgba(255,255,255,0.22), 0 30px 70px rgba(0,0,0,0.55)" : "0 0 0 1px rgba(0,0,0,0.05), 0 30px 70px rgba(0,0,0,0.55)",
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 14,
-    }}
-  >
-    <Img src={src} style={{ width: TILE * 0.6, height: name ? TILE * 0.45 : TILE * 0.6, objectFit: "contain" }} />
-    {name && <div style={{ fontFamily: SANS, fontWeight: 700, fontSize: 32, letterSpacing: -0.6, color: dark ? "#FFFFFF" : "#111111" }}>{name.toLowerCase()}</div>}
-  </div>
-);
+// A logo in a white tile, at its own colours: the real file, never redrawn. Every tile is white and
+// holds the mark alone (Owain, 2026-11-29: every cover the same as "i built a software factory"). A
+// mark published in white (Grok, his bot) is shown in its black form, inverted, on the same white tile.
+// A wordmark (Anthropic, Grok) gets a wide tile, so the pair is never two equal squares.
+type Logo = NonNullable<CoverProps["logos"]>[number];
+const Tile: React.FC<{ logo: Logo; size: number; x: number; y: number; turn: number }> = ({ logo, size, x, y, turn }) => {
+  const w = logo.wide ? size * 1.5 : size;
+  const h = logo.wide ? size * 0.66 : size;
+  return (
+    <div
+      data-qc="cover-tile"
+      style={{
+        position: "absolute",
+        left: x,
+        top: y,
+        width: w,
+        height: h,
+        transform: `rotate(${turn}deg)`,
+        borderRadius: Math.min(w, h) * 0.24,
+        background: "#FFFFFF",
+        boxShadow: "0 0 0 1px rgba(255,255,255,0.6) inset, 0 40px 90px rgba(0,0,0,0.6)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Img src={logo.src} style={{ width: w * (logo.wide ? 0.74 : 0.58), height: h * (logo.wide ? 0.5 : 0.58), objectFit: "contain", filter: logo.light ? "invert(1)" : undefined }} />
+    </div>
+  );
+};
+
+// Where the tiles sit: one logo alone, large; two as a pair, the first larger and behind, the second
+// smaller and in front over his shoulder.
+const PLACES = {
+  one: [{ size: 330, x: LEFT, y: 1180, turn: -5 }],
+  two: [{ size: 300, x: LEFT, y: 1110, turn: -7 }, { size: 210, x: LEFT + 250, y: 1330, turn: 6 }],
+};
 
 const Portrait: React.FC<{ cover: CoverProps }> = ({ cover }) => {
   const { width } = COVER.portrait;
   const size = coverSize(cover.title, "portrait");
-  const logos = cover.logos ?? [];
+  const logos = (cover.logos ?? []).slice(0, 2);
+  const places = logos.length === 1 ? PLACES.one : PLACES.two;
   // The card is drawn a little under the frame's width, moved right so his head clears the title's column, his
   // crown just under its first line so his face sits high (Owain, 2026-11-26: "my face is too low");
   // its left edge fades into the ground.
@@ -85,7 +96,7 @@ const Portrait: React.FC<{ cover: CoverProps }> = ({ cover }) => {
       <Img data-qc="cover-card" src={staticFile(cover.image)} style={{ position: "absolute", left: 330, top: 78, width: 1040, height: (1040 * H) / W, maskImage: fade, WebkitMaskImage: fade }} />
       <Title text={cover.title} size={size} width={width} style={{ top: TITLE_TOP }} />
       {logos.map((l, i) => (
-        <Tile key={i} src={l.src} name={l.name} dark={l.dark} {...[{ x: LEFT, y: 1160, turn: -6 }, { x: LEFT + 210, y: 1280, turn: 5 }][i]} />
+        <Tile key={i} logo={l} {...places[i]} />
       ))}
     </div>
   );

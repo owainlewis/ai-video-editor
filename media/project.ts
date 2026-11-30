@@ -2,7 +2,7 @@
 // with every check the house rules need. The editor runs this on every change to the plan, so
 // the player always shows the plan as it is, and problems show next to it.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { Edit, type Resolved, type Word } from "../engine/schema.ts";
 import { type Issue, type ScreenZoom, findAnchor, zoomClashes, chunkWords, cleanSfx, lintClean, lintLeave, lintOnCamera, lintWide, resolveHook, resolveShots, sfxEvents, shotLabel } from "../engine/resolve.ts";
 import { qcPlan, saidTwice } from "../engine/qc.ts";
@@ -111,6 +111,10 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   // The cover is its own image, made in Higgsfield and uploaded apart from the video (2026-11-13).
   // The Instagram caption, posted with the reel; approval copies it beside the video.
   if (clean && !existsSync(join(dir, "caption.txt"))) issues.push({ level: "warn", message: `no caption: write projects/${slug}/caption.txt, the Instagram text posted with the reel` });
+  // Every cover is the drawn portrait, so the profile grid reads as one set (Owain, 2026-11-29: "I'd like
+  // them all to be as good and same layout as the software factory latest one").
+  if (clean && handCover(dir)) issues.push({ level: "warn", message: `${basename(handCover(dir)!)} in the project replaces the drawn cover; every cover is the drawn portrait layout. Move it to assets/ unless Owain asked for it` });
+  if (clean && plan.cover?.layout === "photo") issues.push({ level: "warn", message: `the cover uses the photo layout; every cover is the portrait layout, so the grid reads as one set` });
   // The cover is drawn in code (effects/clean/cover.tsx); a cover.png in the project wins over it.
   // The card comes in from the library at the frame's size (1080 x 1920), and the photo at most 2160
   // tall, so the renderer can serve them, they load at once and are never scaled up; a full-size
@@ -153,7 +157,7 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
           const name = typeof l === "string" ? l : l.logo;
           const src = useLogo(name);
           if (!src) issues.push({ level: "error", message: `the cover's logo "${name}" is not in library/logos` });
-          return src ? [{ src, name: typeof l === "string" ? undefined : l.name, ...(LIGHT_MARKS.has(name) ? { dark: true } : {}) }] : [];
+          return src ? [{ src, name: typeof l === "string" ? undefined : l.name, ...(LIGHT_MARKS.has(name) ? { light: true } : {}), ...(WORDMARKS.has(name) ? { wide: true } : {}) }] : [];
         });
         cover = {
           title: plan.cover.title,
@@ -438,8 +442,10 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   return { resolved, issues };
 }
 
-// The library's logos drawn in white, which go on a dark tile on the cover (effects/clean/cover.tsx).
+// The library's logos drawn in white: the cover shows them inverted, black on its white tile (effects/clean/cover.tsx).
 const LIGHT_MARKS = new Set(["grok", "gradient-bot"]);
+// Logos that are a wordmark, wider than tall: the cover gives them a wide tile.
+const WORDMARKS = new Set(["anthropic", "grok", "deepseek"]);
 
 // The reel's cover image, made in Higgsfield and saved in the project, if there is one.
 export const handCover = (dir: string): string | undefined =>

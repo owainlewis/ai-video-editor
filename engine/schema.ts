@@ -763,7 +763,7 @@ export type Resolved = {
   // The call to action: its words, and where the version without it ends (timeline seconds).
   cta?: { at: string; end: number };
   // The cover on frame 0: the card's file in the project.
-  cover?: { title: string; layout: "portrait" | "photo"; image: string; photo?: string; mono?: boolean; kicker?: string; logos?: { src: string; name?: string; dark?: boolean }[] };
+  cover?: { title: string; layout: "portrait" | "photo"; image: string; photo?: string; mono?: boolean; kicker?: string; logos?: { src: string; name?: string; light?: boolean; wide?: boolean }[] };
   // Draw the cover card alone, as the cover image (`cover`, QC, approval). The reel itself never
   // shows it: the cover is uploaded to Instagram as its own image (Owain, 2026-11-13).
   asCover?: boolean;
