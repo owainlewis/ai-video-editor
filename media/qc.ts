@@ -70,7 +70,7 @@ const cleanBg = (r: Resolved, s: ResolvedShot) => {
   const mode = isCustom && s.tone ? (s.tone === "dark" ? "forest" : "light") : (r.palette ?? pack.layout.defaultPalette);
   const p = r.pack ? packToCleanPalette(pack, mode) : PALETTES[mode];
   return s.layout === "split"
-    ? p.stage
+    ? (s.picture?.place === "top" ? undefined : p.stage)
     : s.layout === "card"
       ? { ink: p.card, paper: isCustom ? pack.colors.light.bg : C.paper, green: isCustom ? pack.colors.dark.bg : GREEN }[s.bg ?? "ink"]
       : s.layout === "diagram"

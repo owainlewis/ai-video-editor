@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Visual } from "../engine/schema.ts";
-import { CAMERA, cameraAt, cameraKeys, FLOW, flowAnchors, flowBeats, flowIssues, flowTimes, layoutFlow, textWidth, type Box, type Flow, type FlowLayout } from "../engine/flow.ts";
+import { CAMERA, cameraAt, cameraKeys, FLOW, flowAnchors, flowBeats, flowIssues, flowShift, flowTimes, layoutFlow, SHIFT, textWidth, type Box, type Flow, type FlowLayout } from "../engine/flow.ts";
 import { CODE, codeBeats, codeChars, codeIssues, codeLayout, codePans, codeTimes, langOf, tokenize, typeSecs, type Code } from "../engine/code.ts";
 import { resolveShots, cleanSfx } from "../engine/resolve.ts";
 import { Edit } from "../engine/schema.ts";
@@ -171,6 +171,25 @@ describe("flow timing", () => {
     const plain = flow("row", ["A", "B"], [{}, { arrow: { label: "x" } }]);
     expect(flowTimes(plain, 0, [1, 2, 0.2])).toEqual([1, 2, 2]);
   });
+  it("keeps what has landed centred along the flow, and ends on the layout", () => {
+    const v = flow("row", ["One", "Two", "Three"]);
+    const L = layoutFlow(v, 960, 700);
+    const times = [0, 2, 4];
+    const mid = (i: number) => L.cards[i].x + L.cards[i].w / 2;
+    // Alone, the first card sits in the middle of the diagram.
+    expect(mid(0) + flowShift(v, L, 0, times, 1).x).toBeCloseTo(L.bounds.x + L.bounds.w / 2);
+    // Two cards: the pair is centred once the move is done.
+    expect((mid(0) + mid(1)) / 2 + flowShift(v, L, 0, times, 3).x).toBeCloseTo(L.bounds.x + L.bounds.w / 2);
+    // Mid move it is between the two, and nothing moves across the flow.
+    const half = flowShift(v, L, 0, times, 2 - SHIFT / 2);
+    expect(half.x).toBeGreaterThan(flowShift(v, L, 0, times, 3).x);
+    expect(half.x).toBeLessThan(flowShift(v, L, 0, times, 1).x);
+    expect(half.y).toBe(0);
+    // The move is over as the last card lands, so it draws in on the layout.
+    expect(flowShift(v, L, 0, times, 4)).toEqual({ x: 0, y: 0 });
+    // A travelling camera frames the parts itself.
+    expect(flowShift({ ...v, camera: "travel" }, L, 0, times, 1)).toEqual({ x: 0, y: 0 });
+  });
   it("strikes the old one in a before/after as the new one lands", () => {
     expect(flowBeats(flow("before-after", ["Old", "New"]), 0, [0.5, 2.5]).strike).toBe(2.5);
   });
@@ -180,8 +199,9 @@ describe("flow timing", () => {
     const { shots, issues } = resolveShots(plan, words, 12);
     expect(issues).toEqual([]);
     expect(shots[0].visual?.times?.map((t) => Math.round(t))).toEqual([0, 6, 4, 10]);
-    // A tick for each node and item.
-    expect(cleanSfx(shots).filter((e) => e.kind === "pop")).toHaveLength(4);
+    // A tick for each node and item, bar the node already there on the reel's first frame.
+    expect(cleanSfx(shots).filter((e) => e.kind === "pop")).toHaveLength(3);
+    expect(flowBeats(shots[0].visual as Parameters<typeof flowBeats>[0], 0, shots[0].visual?.times).nodes[0]).toBeLessThan(0);
   });
   it("flags shapes given the wrong nodes", () => {
     expect(flowIssues(flow("versus", ["A", "B", "C"]))[0]).toMatch(/two nodes/);

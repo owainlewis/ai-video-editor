@@ -241,6 +241,25 @@ class TestLibraryEdgeCases(unittest.TestCase):
                 picked = lib.pick("pop", 0)
             self.assertEqual(picked.shape, (0, 2))
 
+    def test_master_is_one_gain_and_a_peak_ceiling_on_real_ffmpeg(self) -> None:
+        """The master must not ride the voice: quiet and loud passages get the same gain, and only
+        peaks past the ceiling are touched. Run through the real ffmpeg, which a fake cannot stand in for."""
+        from audio.mix import SR, TRUE_PEAK, master_chain
+
+        t = np.arange(SR * 2) / SR
+        quiet = 0.05 * np.sin(2 * np.pi * 220 * t)
+        loud = 0.8 * np.sin(2 * np.pi * 220 * t)
+        with tempfile.TemporaryDirectory() as td:
+            src = _write_wav(Path(td) / "in.wav", np.repeat(np.concatenate([quiet, loud])[:, None], 2, axis=1))
+            out = Path(td) / "out.wav"
+            mix.ffmpeg(["-i", str(src), "-af", master_chain(6.0), "-c:a", "pcm_f32le", str(out)])
+            y, _ = sf.read(out)
+        a = np.abs(y[int(SR * 0.5) : int(SR * 1.5), 0]).max()
+        b = np.abs(y[int(SR * 2.5) : int(SR * 3.5), 0]).max()
+        self.assertAlmostEqual(20 * math.log10(a / 0.05), 6.0, delta=0.2)  # the quiet part: the gain alone
+        self.assertLessEqual(20 * math.log10(b), TRUE_PEAK + 0.1)  # the loud part: held at the ceiling
+        self.assertGreater(20 * math.log10(b), TRUE_PEAK - 1.0)  # and no lower than it needs to be
+
     def test_opening_only_fades_to_silence_by_its_end(self) -> None:
         from audio.mix import SR, opening_only
 

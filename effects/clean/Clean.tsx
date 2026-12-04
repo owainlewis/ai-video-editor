@@ -85,19 +85,29 @@ const bgOf = (s: ResolvedShot, p: Palette, pack: ResolvedStylePack, isCustom: bo
     : s.layout === "card"
       ? { ink: p.card, paper: isCustom ? pack.colors.light.bg : C.paper, green: isCustom ? pack.colors.dark.bg : GREEN }[s.bg ?? "ink"]
       : p.stage;
+// A split with `picture.place === "top"` runs b-roll in the top panel (optionally behind a dark glass
+// overlay) while keeping the speaker in the bottom half.
+const topPic = (s: ResolvedShot) => s.layout === "split" && s.picture?.place === "top";
+const topGlassBox = (g: Geom, hooked: boolean) => {
+  const top = hooked ? g.hook.band + 12 : g.safe;
+  return { left: 44, top, width: W - 88, height: g.panel - top - 32 };
+};
+
 // The speaker's layout in the house Speaker: split is the bottom half, over and full the whole frame.
-const speakerLayout = (s: ResolvedShot): ResolvedShot["layout"] => (s.picture ? "media" : s.layout === "split" ? "split" : s.layout === "full" || s.layout === "over" ? "full" : "media");
+const speakerLayout = (s: ResolvedShot): ResolvedShot["layout"] =>
+  s.picture && !topPic(s) ? "media" : s.layout === "split" ? "split" : s.layout === "full" || s.layout === "over" ? "full" : "media";
 
 // A b-roll shot for this shot's picture, looped, cropped to its box.
 const Picture: React.FC<{ r: Resolved; s: ResolvedShot; first: boolean; time: number; g: Geom }> = ({ r, s, first, time, g }) => {
   if (!s.picture) return null;
-  const split = s.layout === "split";
-  // Dimmed under big centre words; lighter under the glass, whose panel carries the contrast.
-  const filter = s.layout === "full" ? "brightness(0.62)" : s.layout === "over" ? "brightness(0.85)" : undefined;
+  const top = topPic(s);
+  const split = s.layout === "split" && !top;
+  // Dimmed under big centre words; lighter under glass panels, whose frosting carries the contrast.
+  const filter = s.layout === "full" ? "brightness(0.62)" : s.layout === "over" ? "brightness(0.85)" : top ? (s.visual ? "brightness(0.76)" : "brightness(0.92)") : undefined;
   // The opening push: the one eased move a reel gets (1.3x to 1x).
   const push = first ? lerp(1.3, 1, move(time, s.start, 0.7)) : 1;
   return (
-    <div style={{ position: "absolute", left: 0, top: split ? g.foot : 0, width: W, height: split ? g.h - g.foot : g.h, overflow: "hidden" }}>
+    <div style={{ position: "absolute", left: 0, top: split ? g.foot : 0, width: W, height: top ? g.panel : split ? g.h - g.foot : g.h, overflow: "hidden" }}>
       <Video src={staticFile(`${r.slug}/${s.picture.src}`)} muted loop playbackRate={s.picture.rate} trimBefore={Math.round(s.picture.start * r.fps)} objectFit="cover" style={{ width: "100%", height: "100%", filter, scale: String(push) }} />
     </div>
   );
@@ -123,9 +133,16 @@ const Visual: React.FC<{ r: Resolved; s: ResolvedShot; time: number; hooked: boo
   // The kit's laid-out kinds (code, flow) size themselves to the box: on a split the safe panel, under
   // the glass its inside, full frame the middle of the frame clear of the caption.
   const laid = isLaid(v);
-  const b = laid && !bleeds(s)
-    ? s.layout === "split" ? { left: 60, top, width: W - 120, height: PANEL - 40 - top } : s.layout === "over" ? { left: GLASS.left + 48, top: GLASS.top + 48, width: GLASS.width - 96, height: GLASS.height - 96 } : { left: 60, top: g.y(220), width: W - 120, height: g.y(1180) }
-    : bleeds(s) ? { left: 0, top: hooked ? HB : 0, width: W, height: PANEL - (hooked ? HB : 0) } : fillsPanel(s) ? box(s.layout) : v.kind === "image" ? { ...box(s.layout), left: 48, width: W - 96, ...(s.layout === "split" ? { top, height: PANEL - 40 - top } : {}) } : v.kind !== "custom" && s.layout === "split" ? { left: 60, top, width: W - 120, height: PANEL - 40 - top } : hooked && s.layout === "split" ? { left: 0, top, width: W, height: PANEL - top } : box(s.layout);
+  const tg = topPic(s) ? topGlassBox(g, hooked) : undefined;
+  const b = tg
+    ? laid
+      ? { left: tg.left + 36, top: tg.top + 28, width: tg.width - 72, height: tg.height - 56 }
+      : v.kind === "custom"
+        ? tg
+        : { left: tg.left + 28, top: tg.top + 24, width: tg.width - 56, height: tg.height - 48 }
+    : laid && !bleeds(s)
+      ? s.layout === "split" ? { left: 60, top, width: W - 120, height: PANEL - 40 - top } : s.layout === "over" ? { left: GLASS.left + 48, top: GLASS.top + 48, width: GLASS.width - 96, height: GLASS.height - 96 } : { left: 60, top: g.y(220), width: W - 120, height: g.y(1180) }
+      : bleeds(s) ? { left: 0, top: hooked ? HB : 0, width: W, height: PANEL - (hooked ? HB : 0) } : fillsPanel(s) ? box(s.layout) : v.kind === "image" ? { ...box(s.layout), left: 48, width: W - 96, ...(s.layout === "split" ? { top, height: PANEL - 40 - top } : {}) } : v.kind !== "custom" && s.layout === "split" ? { left: 60, top, width: W - 120, height: PANEL - 40 - top } : hooked && s.layout === "split" ? { left: 0, top, width: W, height: PANEL - top } : box(s.layout);
   const Custom = v.kind === "custom" ? CUSTOM[v.name] : undefined;
   return (
     <div style={{ position: "absolute", ...b, overflow: "visible" }}>
@@ -212,17 +229,18 @@ export const Clean: React.FC<Resolved> = (r) => {
   const quiet = v?.kind === "custom" && v.props?.caption === false;
   const capOn = r.captions && (editorial ? !!ech : !!ch) && time < activeEnd && !hit && !beat && !list && !quiet;
   const cp = (() => {
+    const ed = sz(76);
     switch (shot.layout) {
       // In the band, centred: on the stage colour, clear of the panel and the footage.
       case "split": {
-        const s = sz(editorial ? 76 : 100);
+        const s = editorial ? ed : sz(100);
         return { y: BAND.top + (BAND.height - s) / 2, size: s };
       }
-      case "over": return { y: GLASS.top + GLASS.height + y(120), size: sz(editorial ? 74 : 92) };
-      case "diagram": return shot.inside ? { y: y(960) - sz(52), size: sz(editorial ? 68 : 76) } : { y: y(1520), size: sz(editorial ? 74 : 84) };
-      case "card": return { y: y(900), size: sz(editorial ? 96 : 120) };
+      case "over": return { y: GLASS.top + GLASS.height + y(120), size: editorial ? ed : sz(92) };
+      case "diagram": return shot.inside ? { y: y(960) - sz(52), size: sz(editorial ? 68 : 76) } : { y: y(1520), size: editorial ? ed : sz(84) };
+      case "card": return { y: y(900), size: editorial ? ed : sz(120) };
       // In the middle of the frame, where a hit lands.
-      default: return { y: g.low, size: sz(editorial ? 94 : 130) };
+      default: return { y: g.low, size: editorial ? ed : sz(130) };
     }
   })();
   // On a split the hit sits on the seam like the caption, and a tag stacks it upward: nothing but the
@@ -251,12 +269,13 @@ export const Clean: React.FC<Resolved> = (r) => {
       )}
 
       {glass && <div style={{ position: "absolute", ...GLASS, borderRadius: 32, background: "rgba(12,18,15,0.66)", backdropFilter: "blur(28px) saturate(1.1)", border: "1.5px solid rgba(245,245,242,0.14)" }} />}
+      {topPic(shot) && shot.visual && <div style={{ position: "absolute", ...topGlassBox(g, underHook(r, shot)), borderRadius: 28, background: "rgba(12,18,15,0.68)", backdropFilter: "blur(24px) saturate(1.1)", border: "1.5px solid rgba(245,245,242,0.14)" }} />}
       {r.shots.map((s, i) => {
         if (!s.visual || s.keep || (s.layout === "card" && s.visual.kind !== "custom")) return null;
         const last = lastKept(r.shots, i);
         const from = Math.round(s.start * r.fps);
         const end = r.shots[last].end;
-        const visPal = s.layout === "over" ? darkPal : isCustomColors && s.tone ? (s.tone === "dark" ? darkPal : lightPal) : basePal;
+        const visPal = s.layout === "over" || topPic(s) ? darkPal : isCustomColors && s.tone ? (s.tone === "dark" ? darkPal : lightPal) : basePal;
         return (
           <Sequence key={`v${i}`} from={from} durationInFrames={Math.max(1, Math.round(end * r.fps) - from)} premountFor={15} name={`${i + 1} ${s.layout} ${s.visual.kind}`}>
             <ShotTransition time={time} start={s.start} end={end} pack={pack}>
@@ -287,7 +306,8 @@ export const Clean: React.FC<Resolved> = (r) => {
       )}
 
       {beat && (() => {
-        const size = sz(beatSize(beat));
+        const raw = editorial && beats ? Math.min(...beats.items.map(beatSize)) : beatSize(beat);
+        const size = sz(raw);
         return (
           <Center y={g.h / 2 - size * 0.62} style={{ ...disp(size), color: ink, ...(beat.cased ? { textTransform: "none" as const } : {}), ...(!beat.typed && editorial ? blurIn(time, beat.at) : {}) }}>
             {beat.typed ? <Typed s={beat.text} t={time} at={beat.at} per={0.05} /> : <StyledLine text={beat.text} pack={pack} accent={accentColor} ink={ink} muted={mutedInk} dark={darkSurface} time={time} at={beat.at} />}

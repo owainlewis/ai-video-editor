@@ -91,6 +91,9 @@ export function readVersion(project: string, n: number): { plan: string; cut: st
 // Puts version `n` back as the current plan and cut, saved as a new version by `by`, so undo can
 // bring back what it replaced. Returns false when there is no such version or nothing changed.
 export function revertTo(project: string, n: number, by: string): boolean {
+  // A plan edited while nothing was watching (Claude Code with Studio closed) is in no version yet:
+  // save it first, so putting an older one back never destroys it.
+  snapshot(project, "edit");
   const file = fileOf(project, n);
   if (!file) return false;
   restore(project, dirOf(project), file);
@@ -99,6 +102,7 @@ export function revertTo(project: string, n: number, by: string): boolean {
 
 // Restores the previous version. Returns false when there is nothing to undo.
 export function undo(project: string): boolean {
+  snapshot(project, "edit");
   const all = files(project);
   if (all.length < 2) return false;
   move(all[all.length - 1], dirOf(project), redoDir(project));

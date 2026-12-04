@@ -5,7 +5,7 @@
 import React, { useMemo } from "react";
 import { Img, staticFile } from "remotion";
 import type { ResolvedVisual } from "../../engine/schema";
-import { accentOf, ARROW_DRAW, cameraAt, cameraKeys, FLOW, flowBeats, isImageIcon, layoutFlow, TRACK, type FlowLayout } from "../../engine/flow";
+import { accentOf, ARROW_DRAW, cameraAt, cameraKeys, FLOW, flowBeats, flowShift, isImageIcon, layoutFlow, TRACK, type FlowLayout } from "../../engine/flow";
 import { k, move, type Palette, SANS, usePalette } from "./kit";
 
 type FlowV = Extract<ResolvedVisual, { kind: "flow" }>;
@@ -112,7 +112,10 @@ export const FlowView: React.FC<{ v: FlowV; time: number; start: number; end?: n
   const keys = useMemo(() => cameraKeys(v, L, w, h, start, end, v.times ?? []), [v, L, w, h, start, end]);
   const cam = cameraAt(keys, t);
   const inner = <FlowParts v={v} t={t} start={start} w={w} h={h} slug={slug} L={L} />;
-  if (!cam) return inner;
+  if (!cam) {
+    const d = flowShift(v, L, start, v.times ?? [], t);
+    return d.x || d.y ? <div style={{ position: "absolute", left: 0, top: 0, width: w, height: h, transform: `translate(${d.x}px, ${d.y}px)` }}>{inner}</div> : inner;
+  }
   // The travelling camera: the diagram scales about the frame's centre and slides so the camera's
   // point sits there. Parts may run past the box into `room` (full frame: to the frame's edge, which
   // cuts them as the canvas going on); where the box has no room, its edge fades over 24 px rather

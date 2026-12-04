@@ -103,6 +103,13 @@ def duck_graph(gain: float, music_db: float) -> str:
     )
 
 
+def master_chain(lift_db: float) -> str:
+    """The master: one gain, then a limiter at the true-peak ceiling. It runs at four times the sample
+    rate so it sees the peaks between samples, and adds no gain of its own (`level=0`)."""
+    ceiling = 10 ** ((TRUE_PEAK - 0.1) / 20)
+    return f"volume={lift_db:.2f}dB,aresample={SR * 4},alimiter=limit={ceiling:.4f}:attack=3:release=60:level=0,aresample={SR}"
+
+
 def opening_only(bed: np.ndarray, end_s: float, fade_s: float) -> np.ndarray:
     """The bed under the opening only: full level, then an equal-power fade that is silent at `end_s`."""
     out = bed.copy()
@@ -212,7 +219,7 @@ def main(project: Path, config: str = "build/audio.json", out_path: str = "build
         graph = (
             duck_graph(gain, music_db) + ";"
             f"[2:a]volume={fx_db}dB[fx];"
-            f"[v][duck][fx]amix=inputs=3:normalize=0,alimiter=limit={0.99 if mixed else 0.89}:attack=3:release=60{':level=0' if mixed else ''}[mix]"
+            f"[v][duck][fx]amix=inputs=3:normalize=0{',alimiter=limit=0.99:attack=3:release=60:level=0' if mixed else ''}[mix]"
         )
         pre = work / "premaster.wav"
         ffmpeg(["-i", str(work / "voice.wav"), "-i", str(work / "music.wav"), "-i", str(work / "sfx.wav"),
@@ -228,17 +235,22 @@ def main(project: Path, config: str = "build/audio.json", out_path: str = "build
             print(f"  mix: {rel_out} at {_fmt_db(final.get('input_i'))} LUFS (his level), {_fmt_db(final.get('input_tp'))} dBTP")
             return
 
-        # Two-pass loudness normalisation for an exact integrated target.
-        s = loudness(pre)
-        measured = {k: _finite_float(s.get(k)) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")}
-        if all(v is not None for v in measured.values()):
-            norm = (
-                f"loudnorm=I={TARGET_LUFS}:TP={TRUE_PEAK}:LRA=11:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}:"
-                f"measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}:offset={measured['target_offset']}:linear=true"
-            )
-            ffmpeg(["-i", str(pre), "-af", norm, "-ar", str(SR), "-c:a", "pcm_s24le", str(out)])
-        else:
+        # One linear gain to the target, then a peak limiter that only catches what that gain pushes
+        # past the ceiling. Until 2026-12-04 a limiter with auto level on raised the premaster's peaks
+        # to 0 dBFS, so loudnorm could not reach the target with one gain and fell back, silently, to
+        # its dynamic mode: a gain that rides the voice, on every export.
+        measured = _finite_float(loudness(pre).get("input_i"))
+        if measured is None:
             ffmpeg(["-i", str(pre), "-ar", str(SR), "-c:a", "pcm_s24le", str(out)])
+        else:
+            lift = TARGET_LUFS - measured
+            for _ in range(2):
+                ffmpeg(["-i", str(pre), "-af", master_chain(lift), "-ar", str(SR), "-c:a", "pcm_s24le", str(out)])
+                # The limiter takes a little loudness with the peaks; one correction lands the target.
+                got = _finite_float(loudness(out).get("input_i"))
+                if got is None or abs(TARGET_LUFS - got) <= 0.15:
+                    break
+                lift += TARGET_LUFS - got
         final = loudness(out)
         print(f"  mix: {rel_out} at {_fmt_db(final.get('input_i'))} LUFS, {_fmt_db(final.get('input_tp'))} dBTP")
     finally:

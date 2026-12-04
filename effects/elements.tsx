@@ -90,7 +90,7 @@ export const ChartVisual: React.FC<Props & { v: V<"chart"> }> = ({ shot, time, w
               const a = P[i - 2] ?? P[i - 1], b = P[i - 1], d = P[i + 1] ?? q;
               return `C${b.x + (q.x - a.x) / 6} ${b.y + (q.y - a.y) / 6} ${q.x - (d.x - b.x) / 6} ${q.y - (d.y - b.y) / 6} ${q.x} ${q.y}`;
             }).join(" ");
-            const draw = interpolate(time, [times[0], times[n - 1] + 0.7], [0, 1], { ...clamp, easing: ease });
+            const draw = interpolate(time, [times[0], Math.max(times[0] + 0.1, times[n - 1] + 0.7)], [0, 1], { ...clamp, easing: ease });
             const lastOn = p(hi);
             // The head of the line: a dot that climbs with it, and a faint fill under the drawn part.
             const headX = xs[0] + (xs[n - 1] - xs[0]) * draw;

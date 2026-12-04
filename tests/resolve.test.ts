@@ -46,7 +46,18 @@ describe("resolveShots", () => {
       words,
       5,
     );
-    expect(shots[0].visual?.times).toEqual([9 * 0.3 - 0.05, 13 * 0.3 - 0.05].map((x) => expect.closeTo(x)));
+    // The first part lands on the cut, so the panel is never empty; the rest land on their words.
+    expect(shots[0].visual?.times).toEqual([0, 13 * 0.3 - 0.05].map((x) => expect.closeTo(x)));
+  });
+
+  it("reports a shot with no time on screen", () => {
+    const { issues } = resolveShots(plan([{ at: "If", layout: "full" }, { at: "building", layout: "full", shift: 2 }, { at: "software", layout: "full" }]), words, 5);
+    expect(issues.filter((i) => i.level === "error").map((i) => i.message).join()).toMatch(/no time on screen/);
+  });
+
+  it("leaves a card's beats and a window's steps on their words", () => {
+    const beats = resolveShots(plan([{ at: "If", layout: "card", visual: { kind: "beats", items: [{ text: "a", size: "mid", at: "code" }] } }]), words, 5);
+    expect(beats.shots[0].visual?.times).toEqual([expect.closeTo(9 * 0.3 - 0.05)]);
   });
 });
 

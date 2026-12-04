@@ -107,13 +107,15 @@ export const flowEdges = (v: Pick<Flow, "shape" | "nodes">): FlowEdge[] => {
 // two ends lands (a fan-in's arrows run into the hub one after another as it lands); an item on its
 // time, never before its column's header. Before/after strikes the old one as the new one lands.
 export const ARROW_DRAW = 0.4;
+export const OPEN_LEAD = 0.6;
 export const flowBeats = (v: Flow, start: number, times: number[] = []) => {
   const slots = flowSlots(v);
   const timeOf = (pred: (s: FlowSlot) => boolean, fallback: number) => {
     const k = slots.findIndex(pred);
     return k >= 0 && times[k] !== undefined ? times[k] : fallback;
   };
-  const nodes = v.nodes.map((_, i) => Math.max(start, timeOf((s) => s.part === "node" && s.node === i, start + 0.3 + i * 0.5)));
+  // A reel's first frame is the reel: what lands as it opens is already there on frame 0.
+  const nodes = v.nodes.map((_, i) => Math.max(start, timeOf((s) => s.part === "node" && s.node === i, start + 0.3 + i * 0.5))).map((t) => (start <= 0 && t <= 0 ? -OPEN_LEAD : t));
   const used = new Map<number, number>();
   const arrows = flowEdges(v).map((e) => {
     const own = v.nodes[e.owner].arrow?.at ? timeOf((s) => s.part === "arrow" && s.node === e.owner, NaN) : NaN;
@@ -484,6 +486,36 @@ export const layoutFlow = (v: Pick<Flow, "shape" | "nodes">, w: number, h: numbe
   return { axis: "x", size: FLOW.min, sub: z.sub, icon: z.icon, pad: z.pad, radius: z.radius, cards, arrows: [], items: [], itemSize: 26, bounds: boundsOf(cards), fits: false };
 };
 
+const io = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
+
+// ---------- balance while it builds ----------
+
+// A diagram is laid out whole, so a row's first card used to sit alone at the panel's edge until the
+// rest arrived (2026-12-04). While it builds, what has landed sits centred along the flow, and slides
+// over to make room just before each new card, which then draws in where it belongs (riding the move
+// in, it would cross the panel's edge), ending exactly on the layout. Across the flow nothing
+// moves, so a fan's leaves stack without the hub bobbing. Not with a travelling camera, which frames
+// the parts itself, nor a versus or a cycle, whose two sides and ring read as one shape from the start.
+export const SHIFT = 0.5;
+export const flowShift = (v: Flow, L: FlowLayout, start: number, times: number[] = [], t: number): { x: number; y: number } => {
+  if (v.camera === "travel" || v.shape === "versus" || v.shape === "cycle" || L.cards.length < 2) return { x: 0, y: 0 };
+  const b = flowBeats(v, start, times);
+  const order = v.nodes.map((_, i) => i).sort((a, c) => b.nodes[a] - b.nodes[c] || a - c);
+  const mid = (bs: Box[]) => { const u = boundsOf(bs); return L.axis === "x" ? u.x + u.w / 2 : u.y + u.h / 2; };
+  const whole = mid(L.cards);
+  const landed: Box[] = [];
+  let d: number | undefined;
+  for (const i of order) {
+    landed.push(L.cards[i]);
+    const target = whole - mid(landed);
+    // What is there as the shot opens is simply placed; the group eases over ahead of each later card.
+    const p = d === undefined || b.nodes[i] <= b.nodes[order[0]] + 0.01 ? 1 : io(Math.min(1, Math.max(0, (t - (b.nodes[i] - SHIFT)) / SHIFT)));
+    if (p <= 0) break;
+    d = (d ?? target) + (target - (d ?? target)) * p;
+  }
+  return L.axis === "x" ? { x: d ?? 0, y: 0 } : { x: 0, y: d ?? 0 };
+};
+
 // ---------- the travelling camera ----------
 
 // `camera: "travel"` (2026-11-26, from Jeff Su's plugin video): the diagram is laid out to fit the
@@ -536,7 +568,6 @@ export const cameraKeys = (v: Flow, L: FlowLayout, w: number, h: number, start: 
   return keys;
 };
 
-const io = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 // The camera at time `t`: each move eases from wherever the camera is to its key, so moves that
 // overlap blend rather than jump. Zoom moves in log space, so a pull back feels even.
 export const cameraAt = (keys: CameraKey[], t: number): Camera | undefined => {

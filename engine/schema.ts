@@ -516,8 +516,12 @@ export const Layout = z.enum([
 ]);
 
 // The clean style's footage for a shot instead of the speaker: a b-roll shot ("broll:<id>") full
-// frame, or in the bottom panel of a split. `rate` below 1 is slow motion (60 fps sources only).
-export const Picture = z.union([z.string(), z.object({ src: z.string(), start: z.number().min(0).default(0), rate: z.number().min(0.25).max(2).default(1) })]);
+// frame, in the bottom panel of a split, or in the top panel (`place: "top"`) behind a glass overlay
+// while the speaker stays in the bottom half. `rate` below 1 is slow motion (60 fps sources only).
+export const Picture = z.union([
+  z.string(),
+  z.object({ src: z.string(), start: z.number().min(0).default(0), rate: z.number().min(0.25).max(2).default(1), place: z.enum(["bottom", "top"]).optional() }),
+]);
 // A key word or number in bold caps, typed on letter by letter, with an optional Signifier tag under
 // it. Shows from `at` (the shot's start when left out) to `until` (the shot's end when left out).
 const Hit = z.object({ text: z.string(), tag: z.string().optional(), at: Anchor.optional(), until: Anchor.optional() });
@@ -706,7 +710,7 @@ export type ResolvedShot = {
   keep?: boolean;
   tone?: "light" | "dark";
   // The clean style: times are resolved from the anchors.
-  picture?: { src: string; start: number; rate: number };
+  picture?: { src: string; start: number; rate: number; place?: "bottom" | "top" };
   bg?: "ink" | "paper" | "green";
   hit?: { text: string; tag?: string; at: number; until: number };
   title?: { lines: [string, string]; at: number };

@@ -11,7 +11,7 @@ Adapted from minimalist technical editorial reels (see `refs/`) for high-clarity
 - **Three-voice editorial rhythm in captions (`captions: editorial`)**:
   1. Connective words (`and`, `where`, `you`, `with`, `the`) sit in muted regular Inter (400).
   2. Focal words land in crisp bold Inter (700) in high-contrast ink (`#111214` on light, `#F7F8FA` on dark), arriving with a soft blur-dissolve.
-  3. Key editorial emphasis words listed in `accents` render in **Instrument Serif Italic** (`1.22x` optical scale) for magazine-grade contrast (`where you *upload*`, `slow *down*`).
+  3. Key editorial emphasis words listed in `accents` render in **Instrument Serif Italic** (`1.08x` optical scale so height matches Inter cleanly) for magazine-grade contrast (`where you *upload*`, `slow *down*`).
   4. Technical acronyms (`AI`, `EGM`, `MCP`, `API`) and numbers (`10x`, `99%`) automatically sit inside the **cobalt blue vector selection frame** (`#3B6CF5` / `#4F7EFF`) with diagonal circular anchor handles.
 - **Hooks & Card Beats**:
   - Wrap the focal phrase of `hook.text` in `*asterisks*` so it renders inside the cobalt selection frame against muted Inter words (`"Google's free *AI plugin* for better code."`).
@@ -21,6 +21,7 @@ Adapted from minimalist technical editorial reels (see `refs/`) for high-clarity
 - Keep visuals crisp, airy, and monochrome-first: pure white floating cards on light stages, `#14161A` elevated cards with hairline borders on dark stages, cobalt blue (`#3B6CF5` / `#4F7EFF`) reserved strictly for the active focal node, selection frame, or highlight.
 - Prefer real product captures, clean `flow` diagrams (`row`, `fan-out`, `before-after`, `cycle`), `code` views, `prompt` / `doc` cards, and `logos`.
 - Change visual state or flip light/dark tone every 2–4 seconds so the top panel stays alive.
+- **B-roll hybrid rhythm**: Always open on Owain's face under the hook (clean split or direct-to-camera) rather than starting on B-roll. Once the hook lands, mix in B-roll from the library without repeating clips: use `split` with `picture: { src: "broll:<id>", place: "top" }` for top-half B-roll behind a frosted dark glass diagram while Owain speaks below, `over` for full-frame B-roll behind a dark glass overlay, and short `full` B-roll breathers (`tone: "dark"`).
 
 ## Architecture & Graph Motion Graphics
 For multi-step technical systems, agent pipelines, and software architecture explanations, use the registered Cobalt Editorial custom graph templates (`kind: "custom"`) shown in `refs/graph-*.jpg`. All four support both `tone: "light"` and `tone: "dark"` and anchor every stage transition to exact spoken words in `at`:

@@ -126,6 +126,9 @@ export const visualAnchors = (v: VisualSpec): (string | undefined)[] => {
   }
 };
 
+// The kinds that draw nothing until their first part lands: no window, page or card of their own.
+export const STAGE_KINDS = new Set<string>(["flow", "list", "steps", "checklist", "logos", "kpi", "bento", "pipeline", "words", "focus", "map", "gallery", "float", "windows", "beats"]);
+
 // `cut`: the words are the cut's (engine/cut.ts), which can reorder and drop what was said. A shot
 // whose anchor now plays earlier is found anyway and moved to where its words play, and a shot
 // whose words were cut out is left out with a warning, so graphics follow the words through a re-cut.
@@ -164,6 +167,11 @@ export const resolveShots = (plan: EditPlan, words: Word[], duration: number, fp
     shots.push({ start, end: duration, layout: s.layout, visual: s.visual, sfx: s.sfx, anchor: s.at, index: i, src: s, header, ...(s.id ? { id: s.id } : {}), ...(s.keep ? { keep: true } : {}), ...(s.zoom ? { zoom: s.zoom } : {}), ...(tone ? { tone } : {}), ...(s.note ? { note: s.note } : {}), ...clean(s) });
   }
   for (let k = 0; k < shots.length - 1; k++) shots[k].end = shots[k + 1].start;
+  // A shot that ends where it starts, or before (a `shift` past the next shot, two anchors a few
+  // milliseconds apart), draws nothing or crashes what animates over its length.
+  shots.forEach((sh, k) => {
+    if (sh.index >= 0 && sh.end <= sh.start && duration > 0) issues.push({ level: "error", message: `"${sh.anchor}" has no time on screen (${sh.start.toFixed(2)}s to ${sh.end.toFixed(2)}s)${k + 1 < shots.length ? `: the next shot, "${shots[k + 1].anchor}", starts on it` : ""}; move its anchor, its shift, or drop it` });
+  });
   shotIds(shots).forEach((id, k) => (shots[k].id = id));
 
   // The clean style's words on screen (a hit, a title, a chip) land on their own words, searched
@@ -235,6 +243,14 @@ export const resolveShots = (plan: EditPlan, words: Word[], duration: number, fp
       from = j + 1;
       return Math.max(shot.start, words[j].start - CUT_LEAD);
     });
+    // The stage is never empty (2026-12-04: split shots opened on a blank panel for a second or two
+    // while the voice ran up to the first part's word). Where the parts are all there is to see, the
+    // first one lands on the cut; the rest keep their words.
+    if (STAGE_KINDS.has(v.kind) && (shot.layout === "split" || shot.layout === "diagram" || shot.layout === "over")) {
+      const own = v.kind === "flow" ? times.slice(0, v.nodes.length) : v.kind === "beats" ? times.slice(0, v.items.length) : times;
+      const first = own.indexOf(Math.min(...own));
+      if (first >= 0) times[first] = shot.start;
+    }
     // A flow's unanchored arrows and a code view's lines are timed by what they join or follow.
     shot.visual = { ...v, times: v.kind === "code" ? codeTimes(v, shot.start, times) : v.kind === "flow" ? flowTimes(v, shot.start, times) : times };
     const own = v.kind === "flow" ? flowIssues(v) : v.kind === "code" ? codeIssues(v) : v.kind === "prompt" ? promptIssues(v) : v.kind === "doc" ? docIssues(v) : v.kind === "gallery" ? galleryIssues(v) : [];
@@ -647,7 +663,7 @@ export const cleanSfx = (shots: ResolvedShot[]): SfxEvent[] => {
     // A flow ticks as each node and item lands; its arrows draw in silence.
     if (v.kind === "flow") {
       const b = flowBeats(v, s.start, times);
-      for (const t of [...b.nodes, ...b.items.flat()]) ev.push({ kind: "pop", t, gain: 0.55, exact: true });
+      for (const t of [...b.nodes, ...b.items.flat()]) if (t >= 0) ev.push({ kind: "pop", t, gain: 0.55, exact: true });
     }
     // Keys under each line that types; a tick for each change in a diff and each marked range.
     if (v.kind === "code") {

@@ -15,7 +15,7 @@ import { useClip } from "./broll.ts";
 import { cameraOnTimeline, clipLevels, clipPath, clips, timeline } from "./bin.ts";
 import { clippedWords, joins, loudJoins, mapTimes, placed } from "../engine/cut.ts";
 import { resolveParts } from "../engine/parts.ts";
-import { resolveCta } from "../engine/cta.ts";
+import { END_HOLD, resolveCta } from "../engine/cta.ts";
 import { MAIN } from "../engine/schema.ts";
 import { DEFAULT_PACK } from "../engine/pack.ts";
 import { configProblem, coverCard, defaultStylePack } from "./config.ts";
@@ -427,7 +427,8 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
     else music = { ...music, end: words[i].start };
   }
   writeJson(join(dir, exportCut ? "build/audio.export.json" : "build/audio.json"), {
-    duration: meta.duration,
+    // A reel's mix runs through the hold on its last frame, so the music fades out there.
+    duration: meta.duration + (youtube ? 0 : END_HOLD),
     canvas: plan.canvas,
     music,
     voiceGain: plan.voiceGain,

@@ -185,7 +185,7 @@ export async function renderFinal(
       p.on("close", (code, signal) => (code === 0 ? ok() : fail(new Error(`render failed:\n${tail || (signal ? `signal ${signal}` : `exit ${code}`)}`))));
     });
     if (preview) renameSync(drawn, out);
-    else holdEnd(drawn, out, resolved.duration, END_HOLD, log, is4k);
+    else holdEnd(drawn, out, resolved.duration, END_HOLD, log, is4k, join(projects, slug, "build/mix.wav"));
   } catch (e) {
     rmSync(drawn, { force: true });
     throw e;

@@ -326,7 +326,7 @@ describe("takes on a graphic", () => {
     const v = resolveVariants(dir)!;
     expect(v.items[0].problems).toEqual([]);
     expect(v.items[0].resolved?.visual?.kind).toBe("focus");
-    expect((v.items[0].resolved?.visual as { times: number[] }).times.map((t) => Math.round(t * 10) / 10)).toEqual([4, 4.5, 5.5]);
+    expect((v.items[0].resolved?.visual as { times: number[] }).times.map((t) => Math.round(t * 10) / 10)).toEqual([1.5, 4.5, 5.5]); // the first lands on the cut
     expect(v.items[1].problems.join()).toMatch(/never said/);
   });
 });

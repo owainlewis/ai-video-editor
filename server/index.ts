@@ -754,8 +754,15 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       place: ({ card, at }) => placeCard(projects, slug, card, at),
       parts: (change) => changeParts(projects, slug, change),
       stop: () => stop(slug),
-      undo: () => ({ ok: undo(dir) }),
-      redo: () => ({ ok: redo(dir) }),
+      // Not under a running note: Claude would keep editing on top of the older plan.
+      undo: () => {
+        if (isRunning(slug)) throw Object.assign(new Error("Claude is still working on a note"), { code: 409 });
+        return { ok: undo(dir) };
+      },
+      redo: () => {
+        if (isRunning(slug)) throw Object.assign(new Error("Claude is still working on a note"), { code: 409 });
+        return { ok: redo(dir) };
+      },
       revert: ({ from }) => {
         if (isRunning(slug)) throw Object.assign(new Error("Claude is still working on a note"), { code: 409 });
         if (!readVersion(dir, from)) throw Object.assign(new Error(`no version ${from}`), { code: 404 });

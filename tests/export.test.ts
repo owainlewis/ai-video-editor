@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { exportOverOriginal, keptRanges, verifyExport } from "../media/export.ts";
-import { holdEnd, NO_CTA, REEL_H264_FLAGS, renderNoCta } from "../media/nocta.ts";
+import { holdEnd, NO_CTA, noCtaCut, REEL_H264_FLAGS, renderNoCta } from "../media/nocta.ts";
 import { previewMix } from "../media/previewmix.ts";
 import { coverStill, renderFinal, verifyReel } from "../media/render.ts";
 
@@ -156,6 +156,19 @@ describe("atomic exports preserve last good output on failure", () => {
     holdEnd(src, out, 10, 0.6);
     expect(readFileSync(out, "utf8")).toBe("new-final");
     expect(readdirSync(join(dir, "renders"))).toEqual(["final.mp4"]);
+  });
+
+  it("the version without the call to action drops the sounds that lead into its shot, and never holds its card", () => {
+    const sfx = [{ kind: "pop", t: 20 }, { kind: "whoosh", t: 23.05 }, { kind: "riser", t: 22.3 }, { kind: "pop", t: 22.9 }, { kind: "thud", t: 23.3 }];
+    // The pause holds the cut: the picture ends where the voice does.
+    const roomy = noCtaCut(23.2, [{ start: 0 }, { start: 10 }, { start: 23.25 }], 30, sfx);
+    expect(roomy.picture).toBe(23.2);
+    expect(roomy.sfx.map((s) => s.t)).toEqual([20, 22.9]);
+    // Words back to back: the call to action's shot starts before the pause's middle, so the picture stops a frame before it.
+    const tight = noCtaCut(1.8, [{ start: 0 }, { start: 1.7667 }], 30, []);
+    expect(tight.picture).toBeCloseTo(1.7667 - 1 / 30);
+    // A whoosh for an earlier shot stays.
+    expect(noCtaCut(23.2, [{ start: 0 }, { start: 23.25 }], 30, [{ kind: "whoosh", t: 9.82 }]).sfx).toHaveLength(1);
   });
 
   it("renderNoCta keeps the existing final-no-cta.mp4 intact when encode fails", () => {

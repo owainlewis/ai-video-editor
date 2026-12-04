@@ -26,13 +26,15 @@ export const REEL_H264_FLAGS = (is4k = false): string[] => [
   `colorprim=bt709:transfer=bt709:colormatrix=bt709:vbv-maxrate=${is4k ? 45000 : 20000}:vbv-bufsize=${is4k ? 90000 : 40000}`,
 ];
 
-// Hold a video's last frame `seconds` longer, in silence: how every reel ends (END_HOLD).
-export function holdEnd(from: string, out: string, length: number, seconds: number, log?: Log, is4k = false) {
+// Hold a video's last frame `seconds` longer: how every reel ends (END_HOLD). `mix`: the reel's mix,
+// which runs through the hold, so the music fades out over it and a last sound rings out; without
+// it the hold is silent (until 2026-12-04 it always was, and the music faded under the last words).
+export function holdEnd(from: string, out: string, length: number, seconds: number, log?: Log, is4k = false, mix?: string) {
   mkdirSync(dirname(out), { recursive: true });
   const tmp = tempSibling(out);
   try {
     ffmpeg([
-      "-i", from, "-filter_complex", `[0:v]tpad=stop_mode=clone:stop_duration=${seconds}[v];[0:a]apad[a]`,
+      "-i", from, ...(mix ? ["-i", mix] : []), "-filter_complex", `[0:v]tpad=stop_mode=clone:stop_duration=${seconds}[v];[${mix ? 1 : 0}:a]apad[a]`,
       "-map", "[v]", "-map", "[a]", ...REEL_H264_FLAGS(is4k),
       "-c:a", "aac", "-b:a", "320k", "-t", (length + seconds).toFixed(4), "-movflags", "+faststart", tmp,
     ], log);
@@ -45,7 +47,17 @@ export function holdEnd(from: string, out: string, length: number, seconds: numb
 
 export const NO_CTA = "renders/final-no-cta.mp4";
 
-type AudioConfig = { duration: number; sfx: { t: number }[]; voiceEnd?: number };
+type AudioConfig = { duration: number; sfx: { t: number; kind?: string }[]; voiceEnd?: number };
+
+// What the version without the call to action keeps of the full reel's sounds and picture. A sound
+// from the pause on belongs to the call to action's graphics, and so does the whoosh or riser that
+// leads into its shot from just before the pause. The picture stops a frame before that shot when
+// the pause is too short to hold the cut (words back to back), so the held frame is never its card.
+export const noCtaCut = (end: number, shots: { start: number }[], fps: number, sfx: AudioConfig["sfx"]) => {
+  const next = shots.find((s) => s.start > 0 && s.start >= end - 0.15);
+  const leads = (s: AudioConfig["sfx"][number]) => !!next && ((s.kind === "whoosh" && s.t >= next.start - 0.25) || (s.kind === "riser" && s.t >= next.start - 1.05));
+  return { picture: next ? Math.min(end, next.start - 1 / fps) : end, sfx: sfx.filter((s) => s.t < end && !leads(s)) };
+};
 
 // `config`: the audio settings the full export was mixed with (build/audio.json, or
 // build/audio.export.json for a cut).
@@ -58,8 +70,8 @@ export function renderNoCta(dir: string, r: Resolved, final: string, config: str
   const end = r.cta.end;
   const length = noCtaLength(r.cta);
   const cfg = readJson<AudioConfig>(join(dir, config));
-  // A sound that lands from the pause on belongs to the call to action's graphics.
-  writeJson(join(dir, "build/audio.nocta.json"), { ...cfg, duration: length, voiceEnd: end, sfx: cfg.sfx.filter((s) => s.t < end) });
+  const kept = noCtaCut(end, r.shots ?? [], r.fps ?? 30, cfg.sfx);
+  writeJson(join(dir, "build/audio.nocta.json"), { ...cfg, duration: length, voiceEnd: end, sfx: kept.sfx });
   run("uv", ["run", "--quiet", "--with", "numpy", "--with", "scipy", "--with", "soundfile", "python", "-m", "audio.mix", dir, "build/audio.nocta.json", "build/mix-nocta.wav"], { log });
   mkdirSync(join(dir, "renders"), { recursive: true });
   const tmp = tempSibling(out);
@@ -67,8 +79,8 @@ export function renderNoCta(dir: string, r: Resolved, final: string, config: str
     const is4k = size[0] * size[1] > 1920 * 1080;
     ffmpeg([
       // Cut on the input, not with trim: tpad after trim never sees the end, so no frame was held.
-      "-t", end.toFixed(4), "-i", final, "-i", join(dir, "build/mix-nocta.wav"),
-      "-filter_complex", `[0:v]tpad=stop_mode=clone:stop_duration=${CTA_TAIL}[v]`,
+      "-t", kept.picture.toFixed(4), "-i", final, "-i", join(dir, "build/mix-nocta.wav"),
+      "-filter_complex", `[0:v]tpad=stop_mode=clone:stop_duration=${(length - kept.picture).toFixed(4)}[v]`,
       "-map", "[v]", "-map", "1:a", ...REEL_H264_FLAGS(is4k),
       "-c:a", "aac", "-b:a", "320k", "-t", length.toFixed(4), "-movflags", "+faststart", tmp,
     ], log);

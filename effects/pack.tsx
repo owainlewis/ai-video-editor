@@ -295,7 +295,7 @@ export const SelectionBox: React.FC<{
 };
 
 // Editorial serif italic style driven by the active pack's serif token.
-export const packSerifAccent = (pack: ResolvedStylePack, color: string, scale = "1.18em"): React.CSSProperties => ({
+export const packSerifAccent = (pack: ResolvedStylePack, color: string, scale = "1.08em"): React.CSSProperties => ({
   fontFamily: pack.typography.serif,
   fontStyle: "italic",
   fontWeight: 400,
@@ -327,7 +327,7 @@ export const StyledLine: React.FC<{
           return <SelectionBox key={i} accent={accent} color={ink} dark={dark} p={boxP}>{part.slice(1, -1)}</SelectionBox>;
         }
         if (part.startsWith("_") && part.endsWith("_") && part.length > 2) {
-          return <span key={i} style={packSerifAccent(pack, ink, "1.18em")}>{part.slice(1, -1)}</span>;
+          return <span key={i} style={packSerifAccent(pack, ink, "1.08em")}>{part.slice(1, -1)}</span>;
         }
         return <span key={i} style={{ fontWeight: 400, color: muted }}>{part}</span>;
       })}
@@ -391,7 +391,7 @@ export const EditorialCaption: React.FC<{
           );
         }
         if (isItalic) {
-          return <span key={idx} style={{ ...reveal, ...packSerifAccent(pack, ink, "1.22em") }}>{w.text}</span>;
+          return <span key={idx} style={{ ...reveal, ...packSerifAccent(pack, ink, "1.08em") }}>{w.text}</span>;
         }
         if (w.small) {
           return <span key={idx} style={{ ...reveal, fontWeight: 400, letterSpacing: `${Math.max(-0.04, pack.typography.displayTracking * 0.78)}em`, color: muted }}>{w.text}</span>;

@@ -29,7 +29,8 @@ export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; fac
   if (!r.hook || time >= r.hook.until) return null;
   const pack = r.pack ?? DEFAULT_PACK;
   const isCustom = !!packToBrand(pack);
-  const footage = shot.layout === "full" || shot.layout === "over" || shot.layout === "cutaway";
+  const topPic = shot.layout === "split" && shot.picture?.place === "top";
+  const footage = shot.layout === "full" || shot.layout === "over" || shot.layout === "cutaway" || topPic;
   const paper = shot.layout === "card" && shot.bg === "paper";
   const baseMode = r.palette ?? pack.layout.defaultPalette;
   const mode = isCustom && shot.tone ? (shot.tone === "dark" ? "forest" : "light") : baseMode;
@@ -51,8 +52,8 @@ export const Hook: React.FC<{ r: Resolved; shot: ResolvedShot; time: number; fac
   const tracking = pack.typography.displayTracking !== DEFAULT_PACK.typography.displayTracking ? `${pack.typography.displayTracking}em` : undefined;
   return (
     <>
-      {shot.layout === "split" && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: band, background: pal.stage }} />}
-      {footage && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: band + 260, background: "linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.38) 55%, rgba(0,0,0,0))" }} />}
+      {shot.layout === "split" && !topPic && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: band, background: pal.stage }} />}
+      {footage && <div data-qc="hook-plate" style={{ position: "absolute", left: 0, top: 0, width: W, height: topPic ? band + 80 : band + 260, background: "linear-gradient(rgba(0,0,0,0.68), rgba(0,0,0,0.42) 60%, rgba(0,0,0,0))" }} />}
       {face && <div data-qc="face" style={{ position: "absolute", ...face }} />}
       <div
         data-qc="hook"
