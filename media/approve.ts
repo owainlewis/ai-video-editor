@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { type ApprovalFacts, type ApprovalRecord, type ApprovalState, approvalState, day, exportReady, fileTitle, thisWeek, WEEKLY_TARGET } from "../engine/approve.ts";
 import type { Issue } from "../engine/resolve.ts";
+import { type Airtime, syncAirtime } from "./airtime.ts";
 import { uploadCover } from "./coverkit.ts";
 import { isExportLocked } from "./lock.ts";
 import { NO_CTA } from "./nocta.ts";
@@ -46,6 +47,9 @@ export type Options = {
   // Approve with a drawn card even when the plan has no `cover`. Off by default: a reel went out with
   // its first frame as the cover (Owain, 2026-11-23: "didn't have a correct cover").
   plainCover?: boolean;
+  // Airtime: false leaves it out (the editor sends it in the background after); a client for tests;
+  // left out, the one set up in .env, or none without AIRTIME_TOKEN.
+  airtime?: Airtime | null | false;
 };
 
 const fail = (message: string, code = 409) => Object.assign(new Error(message), { code });
@@ -187,9 +191,11 @@ export async function approve(projects: string, slug: string, opts: Options = {}
     if (prev.folder !== into && existsSync(prev.folder)) moveToTrash(prev.folder, opts.trash);
   } else if (prev) for (const f of [prev.video, prev.cover]) if (existsSync(f)) moveToTrash(f, opts.trash);
 
-  const record: ApprovalRecord = { at: now.toISOString(), folder: into, video, ...(withoutCta ? { noCta } : {}), cover, title };
+  // The Airtime posts of an earlier approval are kept, so sending again updates them.
+  const record: ApprovalRecord = { at: now.toISOString(), folder: into, video, ...(withoutCta ? { noCta } : {}), cover, title, ...(prev?.airtime ? { airtime: prev.airtime } : {}) };
   writeJson(recordFile(dir), record);
-  return record;
+  if (opts.airtime === false) return record;
+  return syncAirtime(dir, record, { airtime: opts.airtime, log: opts.log, now, slug });
 }
 
 // Take a reel out of the approved folder: its files go to the Trash and the record goes.

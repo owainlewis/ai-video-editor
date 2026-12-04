@@ -186,7 +186,7 @@ const HalfStage: React.FC<{ r: Resolved; k: number; children: React.ReactNode }>
 // A brand's type over the house's: every element set in Helvetica takes the brand's font, and the
 // Signifier italic accent sets upright in it at its line's weight, keeping its colour. Mono (code) is left alone.
 export const BrandType: React.FC<{ brand: Brand }> = ({ brand }) => (
-  <style>{`.brand [style*="Helvetica"]{font-family:${brand.font}!important}.brand [style*="Signifier"]{font-family:${brand.font}!important;font-style:normal!important;font-weight:inherit!important}`}</style>
+  <style>{`.wide-brand [style*="Helvetica"]{font-family:${brand.font}!important}.wide-brand [style*="Signifier"]{font-family:${brand.font}!important;font-style:normal!important;font-weight:inherit!important}`}</style>
 );
 
 export const Wide: React.FC<Resolved> = (r) => {
@@ -206,13 +206,13 @@ export const Wide: React.FC<Resolved> = (r) => {
   // A cinematic title dims the picture a little so the line holds. No scrim, no gradient.
   const titled = shot.layout === "over" && (shot.visual?.kind === "title" || shot.visual?.kind === "words");
   const dim = titled ? interpolate(time, [shot.start, shot.start + 0.6, shot.end - 0.5, shot.end], [1, 0.62, 0.62, 1], clamp) : 1;
-  const rootClass = [brand ? "brand" : "", `pack-${pack.id}`].filter(Boolean).join(" ");
+  const rootClass = [r.brand ? "wide-brand" : "", `pack-${pack.id}`].filter(Boolean).join(" ");
 
   return (
     <StylePackProvider pack={pack}>
     <SoftThemeContext.Provider value={theme}>
     <AbsoluteFill className={rootClass} style={{ background: r.alpha ? "transparent" : "#0E0E0D" }}>
-      {brand && <BrandType brand={brand} />}
+      {r.brand && brand && <BrandType brand={brand} />}
       {black && !r.alpha && designed(shot) && <Backdrop r={r} shots={r.shots} index={index} time={time} />}
       {black && shot.layout === "media" && shot.visual && solid(shot) && (
         <AbsoluteFill style={{ opacity: fadeK(r.shots, index, time) }}>

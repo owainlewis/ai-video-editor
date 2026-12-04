@@ -15,7 +15,30 @@ export type ApprovalState = "draft" | "exported" | "approved" | "stale";
 // approved folder, "<YYYY-MM-DD> <title>", holding `reel.mp4`, `image.jpg` and `caption.txt` (Owain, 2026-11-13),
 // and `reel-no-cta.mp4`, the reel without its call to action, for TikTok and LinkedIn (2026-11-14).
 // `folder` is missing on a record from before then, when the two files sat loose.
-export type ApprovalRecord = { at: string; folder?: string; video: string; noCta?: string; cover: string; title: string };
+export type ApprovalRecord = { at: string; folder?: string; video: string; noCta?: string; cover: string; title: string; airtime?: AirtimeRecord };
+
+// A reel's posts in Airtime (useairtime.com, Owain's content planner; 2026-11-30): one Instagram post
+// with the full reel, and TikTok and LinkedIn posts with the reel without its call to action, each on
+// its own. Kept so approving again updates the same posts instead of adding
+// new ones. `sent` is the caption last sent to each post: a caption Owain has since changed in Airtime
+// is left alone.
+export type AirtimePlatform = "instagram" | "tiktok" | "linkedin";
+export type AirtimeRecord = {
+  at: string;
+  posts: Partial<Record<AirtimePlatform, { id: string; sent: string }>>;
+  error?: string;
+};
+
+// The caption for TikTok and LinkedIn, where Owain does not answer comments (2026-11-14): the
+// "Comment AGENT and I'll send you..." ask at the end is cut, and the rest of its paragraph kept.
+export function captionWithoutAsk(caption: string): string {
+  const paras = caption.trim().split(/\n\s*\n/);
+  const last = paras[paras.length - 1] ?? "";
+  const at = last.search(/\bComment\s+["“]?[A-Z]{2,}["”]?/);
+  if (at < 0) return caption.trim();
+  const kept = last.slice(0, at).trim();
+  return [...paras.slice(0, -1), ...(kept ? [kept] : [])].join("\n\n").trim();
+}
 
 // The facts the state is read from, as file times in ms.
 export type ApprovalFacts = {

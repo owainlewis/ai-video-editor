@@ -21,3 +21,4 @@ __pycache__/
 .env
 studio.yaml
 .sessions/
+.impeccable/hook.cache.json

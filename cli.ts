@@ -23,7 +23,8 @@
 //   npm run studio -- render <slug> --part <name>  the same for one part only, to renders/part-<name>.mp4
 //   npm run studio -- render <slug> --from <s> --to <s>   the same for a stretch of the timeline
 //   npm run studio -- approve <slug>              copy a reel's export, image and caption to the approved folder (STUDIO_APPROVED)
-//   npm run studio -- unapprove <slug>            move them to the Trash again
+//   npm run studio -- airtime <slug>              send an approved reel to Airtime again (approve does it; AIRTIME_TOKEN in .env)
+//   npm run studio -- unapprove <slug>            move them to the Trash again, and its Airtime posts back to Editing
 //   npm run studio -- approved                    approved reels, newest first, and this week's count
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -45,7 +46,8 @@ import { brollFolder, describeLibrary, indexLibrary, searchLibrary } from "./med
 import { checkSuggestions } from "./server/suggest.ts";
 import { frameSheets, scanCamera } from "./media/scan.ts";
 import { readJson, ROOT, run, writeJson } from "./media/tools.ts";
-import { approve, folderLabel, listApproved, unapprove, weekCount } from "./media/approve.ts";
+import { approve, folderLabel, listApproved, loadRecord, unapprove, weekCount } from "./media/approve.ts";
+import { airtime, syncAirtime, withdrawReel } from "./media/airtime.ts";
 import { day } from "./engine/approve.ts";
 import { startServer } from "./server/index.ts";
 import { report, runChecks } from "./media/doctor.ts";
@@ -309,9 +311,20 @@ async function main() {
       console.log(`This week: ${w.count} of ${w.target} approved.`);
       return;
     }
+    case "airtime": {
+      const slug = need(target);
+      const record = loadRecord(join(projects, slug));
+      if (!record) throw new Error(`${slug} is not approved; approve it first`);
+      const a = airtime();
+      if (!a) throw new Error("no Airtime token: set AIRTIME_TOKEN in .env");
+      const r = await syncAirtime(join(projects, slug), record, { airtime: a, log, slug });
+      if (r.airtime?.error) process.exitCode = 1;
+      return;
+    }
     case "unapprove": {
       const r = unapprove(projects, need(target));
       console.log(`Moved to the Trash:\n  ${r.video}\n  ${r.cover}`);
+      await withdrawReel(r, { log });
       return;
     }
     case "approved": {
@@ -395,7 +408,7 @@ async function main() {
       return;
     }
     default:
-      console.log("Commands: doctor, demo, serve, style <list|show|clone|validate|from-image>, context <slug>, ingest <file>, check <slug>, qc <slug>, stills <slug> --at <s>, frames <slug>, scan <slug> --ref <s>, capture <slug> <url>, signin <name> <url>, render <slug> [--part <name> | --from <s> --to <s>] [--force], approve <slug>, unapprove <slug>, approved");
+      console.log("Commands: doctor, demo, serve, style <list|show|clone|validate|from-image>, context <slug>, ingest <file>, check <slug>, qc <slug>, stills <slug> --at <s>, frames <slug>, scan <slug> --ref <s>, capture <slug> <url>, signin <name> <url>, render <slug> [--part <name> | --from <s> --to <s>] [--force], approve <slug>, airtime <slug>, unapprove <slug>, approved");
   }
 }
 

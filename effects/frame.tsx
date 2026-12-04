@@ -97,7 +97,7 @@ export const Digits: React.FC<{ value: number; size: number }> = ({ value, size 
     out.push(
       // Each digit rolls inside its own window, as wide as a digit plus a little air: tight tracking
       // made the windows narrower than the digits and clipped the zeros together (Owain, 2026-10-25).
-      <span key={k} style={{ display: "inline-block", width: "0.6em", textAlign: "center", letterSpacing: 0, height: size, overflow: "hidden", verticalAlign: "top" }}>
+      <span key={k} style={{ display: "inline-block", width: "0.64em", margin: "0 -0.015em", textAlign: "center", letterSpacing: 0, height: size, overflow: "hidden", verticalAlign: "top" }}>
         <span style={{ display: "block", translate: `0 ${-(shown % 10) * size}px` }}>
           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((x, i) => (
             <span key={i} style={{ display: "block", height: size, lineHeight: `${size}px` }}>
@@ -107,7 +107,7 @@ export const Digits: React.FC<{ value: number; size: number }> = ({ value, size 
         </span>
       </span>,
     );
-    if (k % 3 === 0 && k) out.push(<span key={`c${k}`} style={{ letterSpacing: 0, marginRight: "0.02em" }}>,</span>);
+    if (k % 3 === 0 && k) out.push(<span key={`c${k}`} style={{ letterSpacing: 0, margin: "0 -0.02em" }}>,</span>);
   }
   return <>{out}</>;
 };
@@ -128,7 +128,7 @@ const Odometer: React.FC<Props & { v: V<"odometer"> }> = ({ shot, time, v }) => 
   // As big as the frame allows: a six-digit count at 260 px runs off a 9:16 frame.
   const { width } = useVideoConfig();
   const chars = Math.max(...steps.map((s) => Math.round(s.value).toLocaleString("en-US").length));
-  const size = Math.min(260, Math.floor((width * 0.84) / (chars * 0.62)));
+  const size = Math.min(260, Math.floor((width * 0.84) / (chars * 0.7)));
   return (
     <AbsoluteFill>
       <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity: 1 - hit, filter: `blur(${hit * 10}px)`, scale: String(1 - hit * 0.06) }}>

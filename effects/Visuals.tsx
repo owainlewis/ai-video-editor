@@ -559,8 +559,8 @@ const StatVisual: React.FC<Props & { v: V<"stat"> }> = ({ shot, time, w, h, v })
   const unit = (shown.match(/[^\d,.]+$/) ?? [""])[0];
   const size = Math.min(v.value.length > 6 ? 220 : 300, Math.floor((w * 0.95) / (final.length * 0.52)));
   return (
-    <div style={{ width: w, height: h, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 30 }}>
-      <div style={{ fontFamily: t.sans, fontWeight: 700, fontSize: Math.min(size, (w * 0.95) / (v.value.length * 0.6)), whiteSpace: "nowrap", lineHeight: 0.9, letterSpacing: "-0.035em", color: c.ink, fontVariantNumeric: "tabular-nums" }}>
+    <div style={{ width: w, height: h, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 44 }}>
+      <div style={{ fontFamily: t.sans, fontWeight: 700, fontSize: Math.min(size, (w * 0.95) / (v.value.length * 0.6)), whiteSpace: "nowrap", lineHeight: 1.0, letterSpacing: "-0.055em", color: c.ink, ...(v.hit ? {} : { fontVariantNumeric: "tabular-nums" }) }}>
         {/* A trailing unit ("12x", "40%") gets its own breathing room: tight tracking jammed the x into the 2 (Owain, 2026-10-25). */}
         {unit ? (
           <>

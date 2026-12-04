@@ -22,15 +22,14 @@ const when = (v: { times?: number[] }, n: number, shot: ResolvedShot) => v.times
 const leave = (time: number, shot: ResolvedShot) => 1 - prog(time, shot.end - 0.35, 0.35, easeInOut);
 const plain = (s: string) => s.replace(/\*/g, "");
 
-// A line with its *marked* words in Signifier italic and a thin rule that draws under them after it
-// lands. A rule, not a highlighter box: on black a translucent box reads as a grey slab.
-const Line: React.FC<{ text: string; time: number; at: number; accent: string; light: boolean }> = ({ text, time, at, accent }) => (
+// A line with its *marked* words in serif italic. No underline: serif italic contrast carries
+// emphasis on its own (Owain, 2026-12-01).
+const Line: React.FC<{ text: string; time: number; at: number; accent: string; light: boolean }> = ({ text }) => (
   <>
     {runs(text).map((r, i) =>
       r.marked ? (
         <span key={i} style={{ position: "relative", display: "inline-block", fontFamily: t.serif, fontStyle: "italic", fontWeight: 400, letterSpacing: "-0.01em", fontSize: "1.08em" }}>
           {r.text}
-          <span style={{ position: "absolute", left: "0.04em", right: "0.04em", bottom: "-0.1em", height: "0.05em", minHeight: 2, background: accent, transformOrigin: "left", scale: `${prog(time, at + 0.45, 0.4, easeInOut)} 1` }} />
         </span>
       ) : (
         <React.Fragment key={i}>{r.text}</React.Fragment>

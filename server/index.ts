@@ -25,6 +25,7 @@ import { mixState } from "../media/previewmix.ts";
 import { planIndex } from "../engine/insert.ts";
 import { trashProject } from "./trash.ts";
 import { approval, approve, approvedFolder, folderLabel, loadRecord, unapprove } from "../media/approve.ts";
+import { syncAirtime, withdrawReel } from "../media/airtime.ts";
 import { changeParts, dropBroll, editShot, moveShotEnd, moveShotStart, placeCard } from "./insert.ts";
 import { decide, loadSuggestions, SUGGEST } from "./suggest.ts";
 import { listAssets, saveAsset } from "./assets.ts";
@@ -799,13 +800,16 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       // Approving a reel copies its export and draws its cover (a few seconds); the request waits.
       approve: async () => {
         idle();
-        const record = await approve(projects, slug);
+        const record = await approve(projects, slug, { airtime: false });
         broadcast({ type: "status", slug });
+        // Uploading to Airtime takes a while; it runs after, and approved.json records how it went.
+        void syncAirtime(join(projects, slug), record, { slug, log: (l) => console.log(`[airtime ${slug}] ${l}`) }).then(() => broadcast({ type: "status", slug }));
         return { ok: true, record };
       },
       unapprove: () => {
-        unapprove(projects, slug);
+        const record = unapprove(projects, slug);
         broadcast({ type: "status", slug });
+        void withdrawReel(record, { log: (l) => console.log(`[airtime ${slug}] ${l}`) });
       },
       // Show the approved video in Finder, or the folder when the file has been moved on.
       reveal: () => {

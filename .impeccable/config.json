@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "reports/em-accelerator-graphics.html"
+        ],
+        "createdAt": "2026-11-28T10:10:04.204Z",
+        "reason": "Mockup of a real client brand: violet and lilac are EM Accelerator's own colours, measured from emaccelerator.com"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "reports/em-accelerator-graphics.html"
+        ],
+        "createdAt": "2026-11-28T10:10:04.224Z",
+        "reason": "Page subtitle #6B5C7A on #F6F2FA measures about 5.6:1; the one real failure (coral kicker) was fixed"
+      }
+    ]
+  }
+}

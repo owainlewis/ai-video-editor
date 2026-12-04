@@ -22,7 +22,7 @@ To add a graphic: export a `React.FC<CustomProps>` from a file here, then import
 
 The props and beats each graphic reads are in its source.
 
-The registry is empty today. The stage moves drawn for one YouTube study (`stage.tsx`) were deleted on 2026-11-14 with the old library cards; git history has them.
+Registered graphics live in `index.ts`, including the reusable Cobalt Editorial graph set (`dag`, `fanout`, `loop`, `arch`, backed by shared primitives in `graphkit.tsx` and reference stills in `styles/cobalt-editorial/refs/graph-*.jpg`) as well as lab experiments (`agentpipe`, `delta`, `hero`, `logostage`, `morph`, `t3app`).
 
 ## Invariants
 
