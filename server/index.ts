@@ -45,6 +45,29 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
 };
 
+const AUDIO_EXTS = new Set([".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aif", ".aiff", ".opus"]);
+const GROUP_ORDER: Record<string, number> = { reels: 0, youtube: 1, focus: 2, uplift: 3, dark: 4, downloads: 5 };
+
+export function listMusicTracks(root = join(ROOT, "library/music")): { path: string; group: string; name: string }[] {
+  const out: { path: string; group: string; name: string }[] = [];
+  const walk = (dir: string, rel: string, depth: number) => {
+    if (depth > 3 || !existsSync(dir)) return;
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name.startsWith(".")) continue;
+      const nextRel = rel ? `${rel}/${ent.name}` : ent.name;
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) walk(full, nextRel, depth + 1);
+      else if (ent.isFile() && AUDIO_EXTS.has(extname(ent.name).toLowerCase())) {
+        const group = rel.split("/")[0] || "library";
+        const name = ent.name.slice(0, -extname(ent.name).length);
+        out.push({ path: nextRel, group, name });
+      }
+    }
+  };
+  walk(root, "", 0);
+  return out.sort((a, b) => (GROUP_ORDER[a.group] ?? 9) - (GROUP_ORDER[b.group] ?? 9) || a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+}
+
 const send = (res: ServerResponse, code: number, data: unknown) => {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(data));
@@ -296,6 +319,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
     if (parts[0] === "busy") return send(res, 200, { notes: runningNotes() });
     // Where approved reels go (STUDIO_APPROVED), for the desktop app's menu.
     if (parts[0] === "approved-folder") return send(res, 200, { path: approvedFolder() });
+    if (parts[0] === "music" && req.method === "GET") return send(res, 200, { tracks: listMusicTracks() });
 
     if (parts[0] === "upload" && req.method === "POST") {
       const name = url.searchParams.get("name") ?? "clip.mp4";
@@ -715,6 +739,30 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
         snapshot(dir, "edit");
         planChanged(slug);
       },
+      music: ({ off, track, start, under }) => {
+        const editFile = join(dir, "edit.json");
+        const current = readJson<Record<string, unknown>>(editFile);
+        let nextMusic: unknown;
+        if (off) {
+          nextMusic = false;
+        } else {
+          const prev = current.music && typeof current.music === "object" ? (current.music as Record<string, unknown>) : {};
+          if (track !== undefined) {
+            const musicRoot = join(ROOT, "library/music");
+            const file = safePath(musicRoot, track);
+            if (!file || !existsSync(file)) throw Object.assign(new Error(`music track not found: ${track}`), { code: 400 });
+          }
+          nextMusic = {
+            ...prev,
+            ...(track !== undefined ? { track } : {}),
+            ...(start !== undefined ? { start } : {}),
+            ...(under !== undefined ? { under } : {}),
+          };
+        }
+        writeJson(editFile, { ...current, music: nextMusic });
+        snapshot(dir, "edit");
+        planChanged(slug);
+      },
       suggest: () => {
         ask(projects, slug, "Suggest graphics for this video", undefined, 0, emit, changed, SUGGEST(slug));
       },
@@ -889,6 +937,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       });
     if (serveFile(clipsFolder(), req, res, "/library")) return;
     if (serveFile(stylesDir(), req, res, "/style-assets")) return;
+    if (serveFile(join(ROOT, "library/music"), req, res, "/music-library")) return;
     if (serveFile(projects, req, res)) return;
     vite.middlewares(req, res);
   });

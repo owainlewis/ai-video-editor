@@ -892,4 +892,40 @@ describe("local HTTP server security, resilience, and SSE boot ID", () => {
       rmSync(binDir, { recursive: true, force: true });
     }
   });
+
+  it("lists library music tracks and updates project music safely", async () => {
+    const host = `localhost:${port}`;
+    const listRes = await rawReq(port, "/api/music", { headers: { host } });
+    expect(listRes.status).toBe(200);
+    const { tracks } = JSON.parse(listRes.body) as { tracks: { path: string; group: string; name: string }[] };
+    expect(Array.isArray(tracks)).toBe(true);
+
+    // Reject path traversal or nonexistent tracks.
+    expect(
+      (await rawReq(port, "/api/projects/good/music", { method: "POST", headers: { host, "content-type": "application/json" }, body: JSON.stringify({ track: "../../etc/passwd" }) })).status,
+    ).toBe(400);
+    expect(
+      (await rawReq(port, "/api/projects/good/music", { method: "POST", headers: { host, "content-type": "application/json" }, body: JSON.stringify({ track: "reels/does-not-exist.mp3" }) })).status,
+    ).toBe(400);
+
+    // Update start/under and turn music off cleanly.
+    const setRes = await rawReq(port, "/api/projects/good/music", {
+      method: "POST",
+      headers: { host, "content-type": "application/json" },
+      body: JSON.stringify({ ...(tracks[0] ? { track: tracks[0].path } : {}), start: 24, under: 14 }),
+    });
+    expect(setRes.status).toBe(200);
+    const saved = JSON.parse(readFileSync(join(projectsDir, "good/edit.json"), "utf8"));
+    expect(saved.music.start).toBe(24);
+    expect(saved.music.under).toBe(14);
+    if (tracks[0]) expect(saved.music.track).toBe(tracks[0].path);
+
+    const offRes = await rawReq(port, "/api/projects/good/music", {
+      method: "POST",
+      headers: { host, "content-type": "application/json" },
+      body: JSON.stringify({ off: true }),
+    });
+    expect(offRes.status).toBe(200);
+    expect(JSON.parse(readFileSync(join(projectsDir, "good/edit.json"), "utf8")).music).toBe(false);
+  });
 });

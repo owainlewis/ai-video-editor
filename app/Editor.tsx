@@ -5,7 +5,7 @@ import { type Beat, beatAt, reelBeats } from "../engine/beats";
 import { deleteRange, type Levels, rippleDelete, splitAt, wholeCut } from "../engine/cut";
 import type { CutPlan, Resolved, ResolvedShot } from "../engine/schema";
 import { noteTime } from "../engine/review";
-import { api, clock, type Issue, type Project } from "./api";
+import { api, clock, type Issue, type MusicTrack, type Project } from "./api";
 import { BeatBar } from "./Beats";
 import { playhead, usePlayhead } from "./playhead";
 import { Preflight } from "./Preflight";
@@ -75,6 +75,226 @@ export const SoundPick: React.FC<{ slug: string; p: Project; on: boolean; set: (
       </button>
       {on && p.mix && !p.mix.fresh && !running && <button onClick={make} title="The plan's sound changed since this mix was made">Remix</button>}
     </div>
+  );
+};
+
+type PlanMusic = { off: boolean; track: string; start: number; under: number };
+
+const parsePlanMusic = (plan?: string): PlanMusic => {
+  try {
+    const raw = JSON.parse(plan ?? "{}").music;
+    if (raw === false) return { off: true, track: "", start: 0, under: 12 };
+    if (raw && typeof raw === "object") {
+      return {
+        off: false,
+        track: typeof raw.track === "string" ? raw.track : "",
+        start: typeof raw.start === "number" ? raw.start : 0,
+        under: typeof raw.under === "number" ? raw.under : 12,
+      };
+    }
+  } catch {}
+  return { off: false, track: "", start: 0, under: 12 };
+};
+
+const shortTrackName = (track: string) => {
+  const base = track.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "";
+  return base.replace(/^ES_/, "");
+};
+
+const MusicPick: React.FC<{
+  slug: string;
+  current: PlanMusic;
+  tracks: MusicTrack[];
+  running: boolean;
+  onApplied: () => void;
+  onError: (msg: string) => void;
+}> = ({ slug, current, tracks, running, onApplied, onError }) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [track, setTrack] = useState(current.track);
+  const [start, setStart] = useState(current.start);
+  const [under, setUnder] = useState(current.under);
+  const [playing, setPlaying] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+
+  const stopPreview = () => {
+    if (audio.current) {
+      audio.current.pause();
+      audio.current.removeAttribute("src");
+      audio.current.load();
+    }
+    setPlaying(false);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      stopPreview();
+      return;
+    }
+    setTrack(current.track || tracks[0]?.path || "");
+    setStart(current.start);
+    setUnder(current.under);
+    setQuery("");
+    const down = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key);
+      stopPreview();
+    };
+  }, [open]);
+
+  const playAt = (nextTrack: string, nextStart: number) => {
+    if (!nextTrack) return;
+    if (!audio.current) audio.current = new Audio();
+    const el = audio.current;
+    const url = `/music-library/${nextTrack.split("/").map(encodeURIComponent).join("/")}`;
+    const same = el.getAttribute("src") === url;
+    if (!same) el.src = url;
+    const seekAndPlay = () => {
+      try {
+        el.currentTime = Math.max(0, nextStart);
+      } catch {}
+      void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    };
+    el.onended = () => setPlaying(false);
+    if (same && el.readyState >= 1) seekAndPlay();
+    else {
+      el.onloadedmetadata = seekAndPlay;
+      el.load();
+    }
+  };
+
+  const togglePreview = () => {
+    if (playing) stopPreview();
+    else playAt(track, start);
+  };
+
+  const jump = (sec: number) => {
+    const next = Math.max(0, Math.round(sec));
+    setStart(next);
+    if (playing && track) playAt(track, next);
+  };
+
+  const selectTrack = (p: string, autoPlay = false) => {
+    setTrack(p);
+    if (autoPlay || playing) playAt(p, start);
+  };
+
+  const apply = async (off = false) => {
+    setSaving(true);
+    stopPreview();
+    try {
+      if (off) {
+        await api.post(slug, "music", { off: true });
+      } else {
+        await api.post(slug, "music", { track: track || undefined, start: Math.max(0, start), under: Math.min(30, Math.max(4, under)) });
+      }
+      onApplied();
+      if (!running) void api.post(slug, "mix").catch(() => {});
+      setOpen(false);
+    } catch (e) {
+      onError(String((e as Error).message ?? e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const q = query.trim().toLowerCase();
+  const filtered = q ? tracks.filter((t) => t.name.toLowerCase().includes(q) || t.group.toLowerCase().includes(q)) : tracks;
+  const groups = Array.from(new Set(filtered.map((t) => t.group)));
+  const label = current.off ? "Music off" : current.track ? shortTrackName(current.track) : "Music";
+
+  return (
+    <span className="menu music-menu" ref={box}>
+      <button
+        className={`music-btn ${open ? "on" : ""}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        title={current.off ? "Music is off; click to pick a track" : `${current.track || "Auto music"} · start ${current.start}s · -${current.under} dB`}
+      >
+        <span className="note" aria-hidden>♫</span>
+        <span className="label">{label}</span>
+        {!current.off && current.start > 0 && <span className="meta">{current.start}s</span>}
+      </button>
+      {open && (
+        <div className="pop music-pop">
+          <div className="music-head">
+            <strong>Music</strong>
+            <button className="quiet" disabled={saving} onClick={() => void apply(true)} title="Remove background music from this project">
+              Turn off
+            </button>
+          </div>
+          <input
+            type="search"
+            className="music-search"
+            placeholder={`Filter ${tracks.length} tracks…`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoFocus
+          />
+          <div className="music-controls">
+            <button className={`audition ${playing ? "on" : ""}`} onClick={togglePreview} disabled={!track} title="Instantly audition the selected track from this start time">
+              {playing ? "■ Stop" : "▶ Audition"}
+            </button>
+            <label className="num">
+              <span>Start</span>
+              <input type="number" min={0} max={600} step={1} value={start} onChange={(e) => jump(Number(e.target.value) || 0)} />
+              <span>s</span>
+            </label>
+            <label className="num">
+              <span>Under</span>
+              <input type="number" min={4} max={30} step={1} value={under} onChange={(e) => setUnder(Number(e.target.value) || 12)} />
+              <span>dB</span>
+            </label>
+          </div>
+          <div className="music-jumps">
+            {[0, 20, 45, 75].map((sec) => (
+              <button key={sec} className={start === sec ? "on" : ""} onClick={() => jump(sec)}>{sec}s</button>
+            ))}
+            <button onClick={() => jump(start - 10)} title="10 seconds earlier">-10s</button>
+            <button onClick={() => jump(start + 10)} title="10 seconds later">+10s</button>
+          </div>
+          <div className="music-list">
+            {groups.length === 0 && <p className="muted small pad-s">No matching tracks in library/music.</p>}
+            {groups.map((g) => (
+              <div key={g} className="music-group">
+                <div className="music-group-label">{g}</div>
+                {filtered
+                  .filter((t) => t.group === g)
+                  .map((t) => {
+                    const active = track === t.path;
+                    return (
+                      <div key={t.path} className={`music-row ${active ? "on" : ""}`}>
+                        <button className="pick" onClick={() => selectTrack(t.path, false)} title={t.path}>
+                          {t.name.replace(/^ES_/, "")}
+                        </button>
+                        <button
+                          className="play-one"
+                          onClick={() => (playing && active ? stopPreview() : selectTrack(t.path, true))}
+                          title={playing && active ? "Stop preview" : "Audition this track"}
+                        >
+                          {playing && active ? "■" : "▶"}
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            ))}
+          </div>
+          <div className="music-foot">
+            <span className="muted small ellipsis">{track ? shortTrackName(track) : "None selected"}</span>
+            <button className="primary" disabled={saving || !track} onClick={() => void apply(false)}>
+              {saving ? "Saving…" : "Apply & Mix"}
+            </button>
+          </div>
+        </div>
+      )}
+    </span>
   );
 };
 
@@ -356,11 +576,13 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
 
   const aspect = r ? compositionFor(r.canvas).width / compositionFor(r.canvas).height : 9 / 16;
   const fitted = useFit(screen, aspect, !!(r && p?.words));
-  // Available Edit Style Packs, loaded once and refreshed when packs change.
+  // Available Edit Style Packs and music library tracks.
   const [styles, setStyles] = useState<{ id: string; name: string }[]>([]);
+  const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([]);
   useEffect(() => {
     const load = () => api.styles().then((res) => setStyles(res.packs.map((x) => ({ id: x.id, name: x.name })))).catch(() => {});
     load();
+    api.music().then((res) => setMusicTracks(res.tracks)).catch(() => {});
     return api.events((ev) => ev.type === "styles" && load());
   }, []);
 
@@ -384,13 +606,14 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
     seek(t);
   };
   const errors = p.issues?.filter((i) => i.level === "error") ?? [];
-  const music = (() => {
+  const planMusic = parsePlanMusic(p.plan);
+  const music = !planMusic.off && (!!planMusic.track || (() => {
     try {
       return !!JSON.parse(p.plan ?? "{}").music;
     } catch {
       return false;
     }
-  })();
+  })());
   const rendering = p.status && !p.status.done;
   const review = p.review;
   // A reel whose final export is current is approved from here; Approve is then the next step.
@@ -429,6 +652,14 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
               ))}
             </select>
           )}
+          <MusicPick
+            slug={slug}
+            current={planMusic}
+            tracks={musicTracks}
+            running={!!rendering}
+            onApplied={() => setMixed(true)}
+            onError={setDropError}
+          />
           <button className="icon" onClick={() => api.post(slug, "undo")} disabled={(p.versions?.length ?? 0) < 2} title="Undo: go back to the previous version of the plan and cut (⌘Z)" aria-label="Undo">
             <UndoIcon />
           </button>

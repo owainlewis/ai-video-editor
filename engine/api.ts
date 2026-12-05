@@ -18,6 +18,12 @@ export const Actions = {
     provider: z.enum(["claude", "codex", "agy", "custom", "external"]).optional(),
   }),
   style: z.object({ style: z.string().min(1) }),
+  music: z.object({
+    off: z.boolean().optional(),
+    track: z.string().min(1).optional(),
+    start: z.number().finite().min(0).optional(),
+    under: z.number().finite().min(4).max(30).optional(),
+  }),
   suggest: none,
   decide: z.object({ id: z.string(), accept: z.boolean(), note: z.string().default("") }),
   drop: z.object({ ref: z.string().min(1), at: z.number(), length: z.number().default(3) }),

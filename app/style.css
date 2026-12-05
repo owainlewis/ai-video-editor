@@ -143,6 +143,35 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
 .menu .pop .what { flex: 1; text-align: left; }
 .menu .pop kbd { font: 11px/1 ui-monospace, Menlo, monospace; color: var(--faint); background: none; border: 0; padding: 0; }
 .menu .pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+/* Music picker popover in the editor toolbar: instant track audition + start/ducking + Apply & Mix. */
+.bar .music-btn { height: 28px; padding: 0 9px; gap: 6px; font-size: 12px; max-width: 190px; }
+.bar .music-btn .note { color: var(--accent); font-size: 12px; flex: none; }
+.bar .music-btn .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .music-btn .meta { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; flex: none; }
+.menu .pop.music-pop { width: 350px; padding: 10px; gap: 8px; }
+.music-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.bar .music-pop button.quiet { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 3px 6px; }
+.bar .music-pop button.quiet:hover:not(:disabled) { color: var(--ink); background: var(--raise); }
+.music-search { width: 100%; padding: 6px 9px; font-size: 12px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--bg); color: var(--ink); }
+.music-controls { display: flex; align-items: center; gap: 8px; }
+.bar .music-pop button.audition { padding: 5px 10px; font-size: 12px; border-radius: 6px; flex: none; }
+.bar .music-pop button.audition.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.music-controls .num { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.music-controls .num input { width: 52px; padding: 4px 6px; font-size: 12px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--bg); color: var(--ink); font-variant-numeric: tabular-nums; }
+.music-jumps { display: flex; gap: 4px; flex-wrap: wrap; }
+.bar .music-jumps button { flex: 1; padding: 3px 6px; font-size: 11px; border-radius: 5px; font-variant-numeric: tabular-nums; }
+.bar .music-jumps button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.music-list { max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); padding: 4px; display: flex; flex-direction: column; gap: 4px; }
+.music-group-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); padding: 4px 6px 2px; }
+.music-row { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.music-row.on { background: var(--accent-soft); }
+.bar .music-row button.pick { flex: 1; min-width: 0; border: 0; background: transparent; justify-content: flex-start; text-align: left; padding: 5px 6px; font-size: 12px; font-weight: 400; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-row.on button.pick { font-weight: 600; color: var(--accent); }
+.bar .music-row button.play-one { flex: none; width: 26px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 10px; border-radius: 5px; }
+.bar .music-row button.play-one:hover { background: var(--raise); color: var(--ink); }
+.music-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+.music-foot .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pad-s { padding: 8px; }
 /* The plan's checks: a dot and a count, red with any error, amber with only warnings. */
 button.issues, .bar button.issues { border: 0; font-size: 12px; font-weight: 500; color: var(--ink-2); padding: 5px 10px; border-radius: 999px; background: var(--raise); }
 button.issues i { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }

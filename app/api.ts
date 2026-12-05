@@ -77,6 +77,7 @@ export type Event =
   | { type: "chat"; slug: string; message: ChatMessage | { role: "status"; text: string } };
 
 export type StylePackInfo = { id: string; name: string; description: string; extends?: string; hasPrompt: boolean; refs: string[]; hasSfx: boolean; hasMusic: boolean };
+export type MusicTrack = { path: string; group: string; name: string };
 export type AgentProvider = "claude" | "codex" | "agy" | "custom" | "external";
 export type StylesResponse = { packs: StylePackInfo[]; default: string; agent: { provider: AgentProvider; model?: string } };
 
@@ -136,6 +137,7 @@ const json = async <T,>(res: Response): Promise<T> => {
 export const api = {
   projects: () => fetch("/api/projects").then((r) => json<ProjectSummary[]>(r)),
   styles: () => fetch("/api/styles").then((r) => json<StylesResponse>(r)),
+  music: () => fetch("/api/music").then((r) => json<{ tracks: MusicTrack[] }>(r)),
   context: (slug: string, opts: { note?: string; start?: number; end?: number; at?: number } = {}) => {
     const q = new URLSearchParams();
     if (opts.note) q.set("note", opts.note);

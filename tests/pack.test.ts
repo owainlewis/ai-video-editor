@@ -22,13 +22,12 @@ afterEach(() => {
 });
 
 describe("built-in starter style packs", () => {
-  it("discovers and validates ivory-clean, terminal-dark, and warm-editorial", () => {
+  it("discovers and validates ivory-clean and cobalt-editorial", () => {
     const packs = listStylePacks();
     const ids = packs.map((p) => p.id);
     expect(ids).toContain("ivory-clean");
-    expect(ids).toContain("terminal-dark");
-    expect(ids).toContain("warm-editorial");
-    for (const id of ["ivory-clean", "terminal-dark", "warm-editorial"]) {
+    expect(ids).toContain("cobalt-editorial");
+    for (const id of ["ivory-clean", "cobalt-editorial"]) {
       expect(validateStylePack(id)).toEqual([]);
       const loaded = loadStylePack(id);
       expect(loaded.pack.prompt).toBeTruthy();
@@ -40,16 +39,12 @@ describe("built-in starter style packs", () => {
     expect(ivory.colors.light.accent).toBe(DEFAULT_PACK.colors.light.accent);
     expect(packToBrand(ivory)).toBeUndefined();
 
-    const term = loadStylePack("terminal-dark").pack;
-    expect(term.colors.light.accent).toBe("#38BDF8");
-    expect(term.motion.entrance).toBe("slide-up");
-    expect(packToBrand(term)?.light.accent).toBe("#38BDF8");
-    expect(packToCleanPalette(term, "light").accent).toBe("#38BDF8");
-
-    const warm = loadStylePack("warm-editorial").pack;
-    expect(warm.motion.transition.kind).toBe("cross-fade");
-    expect(warm.motion.transition.duration).toBeCloseTo(0.22);
-    expect(warm.surface.pattern).toBe("paper");
+    const cobalt = loadStylePack("cobalt-editorial").pack;
+    expect(cobalt.colors.light.accent).toBe("#3B6CF5");
+    expect(cobalt.motion.entrance).toBe("blur-rise");
+    expect(cobalt.surface.pattern).toBe("fine-grid");
+    expect(packToBrand(cobalt)?.light.accent).toBe("#3B6CF5");
+    expect(packToCleanPalette(cobalt, "light").accent).toBe("#3B6CF5");
   });
 });
 
@@ -119,18 +114,18 @@ describe("pack resolution in projects and large asset staging", () => {
     mkdirSync(join(dir, "build"), { recursive: true });
     writeFileSync(join(dir, "project.json"), JSON.stringify({ duration: 3, size: [1080, 1920] }));
     writeFileSync(join(dir, "transcript.json"), JSON.stringify([{ text: "hello", start: 0.2, end: 0.6 }, { text: "world", start: 0.7, end: 1.2 }]));
-    writeFileSync(join(dir, "edit.json"), JSON.stringify({ title: "Dark Test", canvas: "reel", style: "terminal-dark", face: { x: 0.5, y: 0.3, h: 0.2 }, shots: [{ at: "hello", layout: "card", visual: { kind: "beats", items: [{ text: "hello" }] } }] }));
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ title: "Pack Test", canvas: "reel", style: "cobalt-editorial", face: { x: 0.5, y: 0.3, h: 0.2 }, shots: [{ at: "hello", layout: "card", visual: { kind: "beats", items: [{ text: "hello" }] } }] }));
 
     const { resolved, issues } = resolveProject(projects, "p1");
     expect(issues.filter((i) => i.level === "error")).toEqual([]);
     expect(resolved?.style).toBe("clean");
-    expect(resolved?.pack?.id).toBe("terminal-dark");
-    expect(resolved?.palette).toBe("forest");
+    expect(resolved?.pack?.id).toBe("cobalt-editorial");
+    expect(resolved?.palette).toBe("light");
 
     // Explicit palette in edit.json still overrides the pack default.
-    writeFileSync(join(dir, "edit.json"), JSON.stringify({ title: "Dark Test", canvas: "reel", style: "terminal-dark", palette: "light", face: { x: 0.5, y: 0.3, h: 0.2 }, shots: [{ at: "hello", layout: "card", visual: { kind: "beats", items: [{ text: "hello" }] } }] }));
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ title: "Pack Test", canvas: "reel", style: "cobalt-editorial", palette: "forest", face: { x: 0.5, y: 0.3, h: 0.2 }, shots: [{ at: "hello", layout: "card", visual: { kind: "beats", items: [{ text: "hello" }] } }] }));
     const explicit = resolveProject(projects, "p1");
-    expect(explicit.resolved?.palette).toBe("light");
+    expect(explicit.resolved?.palette).toBe("forest");
   });
 
   it("stages pack assets > 512 KB into the project folder for standalone Remotion renders", () => {
@@ -159,33 +154,32 @@ describe("pack resolution in projects and large asset staging", () => {
       join(dir, "transcript.json"),
       JSON.stringify([
         { text: "intro", start: 0.0, end: 0.4 },
-        { text: "next", start: 3.8, end: 4.2 },
+        { text: "next", start: 4.3, end: 4.7 },
       ]),
     );
-    // Warm editorial declares mood: uplift, under: 15, openingOnly: true; omit music in edit.json.
+    // Cobalt editorial declares mood: focus, under: 12; omit music in edit.json.
     writeFileSync(
       join(dir, "edit.json"),
       JSON.stringify({
-        title: "Warm Test",
+        title: "Cobalt Test",
         canvas: "reel",
-        style: "warm-editorial",
+        style: "cobalt-editorial",
         face: { x: 0.5, y: 0.3, h: 0.2 },
         shots: [{ at: "intro", layout: "card", visual: { kind: "beats", items: [{ text: "intro" }] } }],
       }),
     );
     resolveProject(projects, "p2");
     const audio = JSON.parse(readFileSync(join(dir, "build/audio.json"), "utf8"));
-    expect(audio.music.mood).toBe("uplift");
-    expect(audio.music.under).toBe(15);
-    expect(audio.music.end).toBeGreaterThan(0);
+    expect(audio.music.mood).toBe("focus");
+    expect(audio.music.under).toBe(12);
 
     // Explicit music: false overrides pack defaults.
     writeFileSync(
       join(dir, "edit.json"),
       JSON.stringify({
-        title: "Warm Test",
+        title: "Cobalt Test",
         canvas: "reel",
-        style: "warm-editorial",
+        style: "cobalt-editorial",
         music: false,
         face: { x: 0.5, y: 0.3, h: 0.2 },
         shots: [{ at: "intro", layout: "card", visual: { kind: "beats", items: [{ text: "intro" }] } }],
@@ -194,7 +188,7 @@ describe("pack resolution in projects and large asset staging", () => {
     resolveProject(projects, "p2");
     expect(JSON.parse(readFileSync(join(dir, "build/audio.json"), "utf8")).music).toBe(false);
 
-    // Terminal dark enforces maxCardSeconds: 3.5 -> a 3.8s card warns (under ivory-clean's 4s it does not).
+    // Ivory clean enforces maxCardSeconds: 4 -> a 4.25s card warns (under cobalt-editorial's 4.5s it does not).
     const cardPlan = {
       title: "Card Limit Test",
       canvas: "reel",
@@ -204,18 +198,18 @@ describe("pack resolution in projects and large asset staging", () => {
         { at: "next", layout: "full" },
       ],
     };
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "cobalt-editorial" }));
+    const cobaltRes = resolveProject(projects, "p2");
+    expect(cobaltRes.issues.some((i) => i.message.includes("full-screen card holds"))).toBe(false);
+
     writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "ivory-clean" }));
     const ivoryRes = resolveProject(projects, "p2");
-    expect(ivoryRes.issues.some((i) => i.message.includes("full-screen card holds"))).toBe(false);
-
-    writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "terminal-dark" }));
-    const darkRes = resolveProject(projects, "p2");
-    expect(darkRes.issues.some((i) => i.message.includes("within 3.5 s"))).toBe(true);
+    expect(ivoryRes.issues.some((i) => i.message.includes("within 4 s"))).toBe(true);
 
     // Switching packs changes itemHash even when style/palette/layout match, invalidating review/QC cache.
     writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "ivory-clean", palette: "light" }));
     const a = resolveProject(projects, "p2").resolved!;
-    writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "warm-editorial", palette: "light" }));
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...cardPlan, style: "cobalt-editorial", palette: "light" }));
     const b = resolveProject(projects, "p2").resolved!;
     expect(a.style).toBe(b.style);
     expect(a.palette).toBe(b.palette);
