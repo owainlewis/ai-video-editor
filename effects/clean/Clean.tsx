@@ -89,8 +89,10 @@ const bgOf = (s: ResolvedShot, p: Palette, pack: ResolvedStylePack, isCustom: bo
 // overlay) while keeping the speaker in the bottom half.
 const topPic = (s: ResolvedShot) => s.layout === "split" && s.picture?.place === "top";
 const topGlassBox = (g: Geom, hooked: boolean) => {
-  const top = hooked ? g.hook.band + 12 : g.safe;
-  return { left: 44, top, width: W - 88, height: g.panel - top - 32 };
+  const pad = g.reel ? 64 : 36;
+  const top = hooked ? g.hook.band + 12 : pad;
+  const bottom = hooked ? (g.reel ? 40 : 24) : pad;
+  return { left: 44, top, width: W - 88, height: g.panel - top - bottom };
 };
 
 // The speaker's layout in the house Speaker: split is the bottom half, over and full the whole frame.
