@@ -120,13 +120,15 @@ describe("approving a reel", () => {
     expect(approval(dir).state).toBe("approved");
   });
 
-  it("puts the project's caption beside the reel, and none when it has none", async () => {
-    reel("a", { caption: "Comment AGENT and I'll send the link.  " });
+  it("puts the project's caption beside the reel (CTA first with divider), and none when it has none", async () => {
+    reel("a", { caption: 'Agents attach proof.\n\nIf you want a guide, comment "AGENT" below, and I\'ll send it across.  ' });
     reel("b", { title: "Other" });
     const now = day("2026-11-13T12:00:00");
     const a = await approve(projects, "a", { plainCover: true, cover, now });
     await approve(projects, "b", { plainCover: true, cover, now });
-    expect(readFileSync(join(a.folder!, "caption.txt"), "utf8")).toBe("Comment AGENT and I'll send the link.\n");
+    expect(readFileSync(join(a.folder!, "caption.txt"), "utf8")).toBe(
+      'If you want a guide, comment "AGENT" below, and I\'ll send it across.\n\n---\n\nAgents attach proof.\n',
+    );
     expect(files()).toEqual(["2026-11-13 Other/image.jpg", "2026-11-13 Other/reel.mp4", "2026-11-13 Two types of agent/caption.txt", "2026-11-13 Two types of agent/image.jpg", "2026-11-13 Two types of agent/reel.mp4"]);
   });
 

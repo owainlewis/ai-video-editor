@@ -29,15 +29,71 @@ export type AirtimeRecord = {
   error?: string;
 };
 
+const ASK = /\b[Cc]omment\s+["“]?[A-Z]{2,}["”]?/;
+const DIVIDER = /^-{3,}$/;
+
+function sentenceStart(text: string, at: number): number {
+  const before = text.slice(0, at);
+  let start = 0;
+  for (const m of before.matchAll(/[.!?]["”']?\s+/g)) start = m.index! + m[0].length;
+  return start;
+}
+
+// Split an Instagram caption into its comment CTA and its body, whether the CTA sits first
+// (preferred, separated by `---`) or at the end (legacy). Returns null when there is no ask.
+export function splitCaption(caption: string): { ask: string; body: string; askFirst: boolean; hasDivider: boolean } | null {
+  const paras = caption
+    .trim()
+    .replace(/\r\n/g, "\n")
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (!paras.length) return null;
+
+  const firstAt = paras[0].search(ASK);
+  if (firstAt >= 0) {
+    const rest = paras.slice(1);
+    const hasDivider = rest.length > 0 && DIVIDER.test(rest[0]);
+    const start = hasDivider ? 0 : sentenceStart(paras[0], firstAt);
+    const ask = paras[0].slice(start).trim();
+    const before = paras[0].slice(0, start).trim();
+    const tail = hasDivider ? rest.slice(1) : rest;
+    const body = [...(before ? [before] : []), ...tail].join("\n\n").trim();
+    return { ask, body, askFirst: start === 0, hasDivider };
+  }
+
+  const last = paras[paras.length - 1];
+  const lastAt = last.search(ASK);
+  if (lastAt >= 0) {
+    const start = sentenceStart(last, lastAt);
+    const ask = last.slice(start).trim();
+    const kept = last.slice(0, start).trim();
+    let before = paras.slice(0, -1);
+    if (!kept && before.length && DIVIDER.test(before[before.length - 1])) before = before.slice(0, -1);
+    const body = [...before, ...(kept ? [kept] : [])].join("\n\n").trim();
+    return { ask, body, askFirst: false, hasDivider: false };
+  }
+
+  return null;
+}
+
+// The Instagram caption (2026-12-07): when there is both a comment CTA and a body, put the CTA
+// first, followed by `---`, then the body so the ask shows above the fold.
+export function instagramCaption(caption: string): string {
+  const trimmed = caption.trim();
+  if (!trimmed) return "";
+  const split = splitCaption(trimmed);
+  if (!split || !split.body) return trimmed;
+  return `${split.ask}\n\n---\n\n${split.body}`;
+}
+
 // The caption for TikTok and LinkedIn, where Owain does not answer comments (2026-11-14): the
-// "Comment AGENT and I'll send you..." ask at the end is cut, and the rest of its paragraph kept.
+// comment CTA (at the start before `---`, or at the end) is cut, keeping the body.
 export function captionWithoutAsk(caption: string): string {
-  const paras = caption.trim().split(/\n\s*\n/);
-  const last = paras[paras.length - 1] ?? "";
-  const at = last.search(/\bComment\s+["“]?[A-Z]{2,}["”]?/);
-  if (at < 0) return caption.trim();
-  const kept = last.slice(0, at).trim();
-  return [...paras.slice(0, -1), ...(kept ? [kept] : [])].join("\n\n").trim();
+  const trimmed = caption.trim();
+  if (!trimmed) return "";
+  const split = splitCaption(trimmed);
+  return split ? split.body : trimmed;
 }
 
 // The facts the state is read from, as file times in ms.

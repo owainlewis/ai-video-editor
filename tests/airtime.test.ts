@@ -2,13 +2,50 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type ApprovalRecord, captionWithoutAsk } from "../engine/approve.ts";
+import { type ApprovalRecord, captionWithoutAsk, instagramCaption } from "../engine/approve.ts";
 import { type Airtime, mcpClient, sendReel, syncAirtime, withdrawReel } from "../media/airtime.ts";
 
+describe("instagramCaption", () => {
+  const cta = 'If you want a full guide on using REVIEW.md in Claude Code, comment "AGENT" below, and I\'ll send it across.';
+  const body = [
+    "Claude Code now supports REVIEW.md across every plan, not just Team and Enterprise.",
+    "Drop a REVIEW.md file in your repository, and Claude reads it and applies your rules directly during code review.",
+    "It's a simple way to flag known problem areas in your codebase and enforce consistent team standards.",
+  ].join("\n\n");
+
+  it("keeps a CTA-first caption with divider as-is", () => {
+    const caption = `${cta}\n\n---\n\n${body}`;
+    expect(instagramCaption(caption)).toBe(caption);
+  });
+
+  it("adds the divider when the CTA is already first without one", () => {
+    expect(instagramCaption(`${cta}\n\n${body}`)).toBe(`${cta}\n\n---\n\n${body}`);
+  });
+
+  it("moves a trailing CTA to the top with a divider", () => {
+    expect(instagramCaption(`${body}\n\n${cta}`)).toBe(`${cta}\n\n---\n\n${body}`);
+    expect(instagramCaption('Top.\n\nThe good news: you can copy this pattern yourself. Comment "AGENT" and I\'ll send you a guide.')).toBe(
+      'Comment "AGENT" and I\'ll send you a guide.\n\n---\n\nTop.\n\nThe good news: you can copy this pattern yourself.',
+    );
+  });
+
+  it("leaves CTA-only and no-CTA captions without a stray divider", () => {
+    expect(instagramCaption("Comment AGENT and I'll send the link.  ")).toBe("Comment AGENT and I'll send the link.");
+    expect(instagramCaption("Comments are open.\n\nThat's all.")).toBe("Comments are open.\n\nThat's all.");
+  });
+});
+
 describe("captionWithoutAsk", () => {
+  it("cuts a leading CTA and divider", () => {
+    const cta = 'If you want a full guide on using REVIEW.md in Claude Code, comment "AGENT" below, and I\'ll send it across.';
+    const body = "Claude Code now supports REVIEW.md across every plan, not just Team and Enterprise.\n\nDrop a REVIEW.md file in your repository.";
+    expect(captionWithoutAsk(`${cta}\n\n---\n\n${body}`)).toBe(body);
+    expect(captionWithoutAsk(`Want the guide? Comment "AGENT" below.\n\n---\n\n${body}`)).toBe(body);
+  });
   it("cuts the comment ask at the end", () => {
     expect(captionWithoutAsk('Agents attach proof.\n\nComment "AGENT" and I\'ll send you a guide.')).toBe("Agents attach proof.");
     expect(captionWithoutAsk("Line one.\n\nComment AGENT below and I'll send it across.")).toBe("Line one.");
+    expect(captionWithoutAsk('Line one.\n\nIf you want a full guide on REVIEW.md, comment "AGENT" below and I\'ll send it across.')).toBe("Line one.");
   });
   it("keeps the rest of the ask's paragraph", () => {
     expect(captionWithoutAsk('Top.\n\nThe good news: you can copy this pattern yourself. Comment "AGENT" and I\'ll send you a guide.')).toBe("Top.\n\nThe good news: you can copy this pattern yourself.");
@@ -101,7 +138,7 @@ describe("sending a reel to Airtime", () => {
     const ig = posts.get(r.posts.instagram!.id);
     const tt = posts.get(r.posts.tiktok!.id);
     expect(ig).toMatchObject({ platform: "instagram", status: "Ready", format: "reel", groups: [] });
-    expect(ig.body).toContain("Comment");
+    expect(ig.body).toBe('Comment "AGENT" and I\'ll send you a guide.\n\n---\n\nAgents attach proof.');
     expect(tt.body).toBe("Agents attach proof.");
     expect(tt.file_id).not.toBe(ig.file_id);
     const li = posts.get(r.posts.linkedin!.id);

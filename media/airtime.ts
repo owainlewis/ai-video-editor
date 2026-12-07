@@ -6,7 +6,7 @@
 // The token is AIRTIME_TOKEN in .env. Airtime cannot hold a reel's cover yet (ENG-318).
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { type AirtimePlatform, type AirtimeRecord, type ApprovalRecord, captionWithoutAsk } from "../engine/approve.ts";
+import { type AirtimePlatform, type AirtimeRecord, type ApprovalRecord, captionWithoutAsk, instagramCaption } from "../engine/approve.ts";
 import { envValue, type Log, writeJson } from "./tools.ts";
 
 export const AIRTIME_URL = "https://useairtime.com/mcp";
@@ -125,7 +125,7 @@ export async function sendReel(dir: string, record: ApprovalRecord, a: Airtime, 
   const from = `From Studio${opts.slug ? ` (${opts.slug})` : ""}.`;
   type Post = { platform: AirtimePlatform; format: "reel" | "text"; status: "Ready" | "Writing"; file?: string; body: string; notes: string };
   const plan: Post[] = [
-    { platform: "instagram", format: "reel", status: "Ready", file: full, body: caption, notes: `${from} The full reel, with the call to action. Cover: image.jpg in ${record.folder ?? "the approved folder"}.` },
+    { platform: "instagram", format: "reel", status: "Ready", file: full, body: instagramCaption(caption), notes: `${from} The full reel, with the call to action. Cover: image.jpg in ${record.folder ?? "the approved folder"}.` },
     { platform: "tiktok", format: "reel", status: "Ready", file: cut, body: captionWithoutAsk(caption), notes: `${from} The reel without the call to action.` },
     { platform: "linkedin", format: "text", status: "Writing", body: captionWithoutAsk(caption), notes: `${from} A native LinkedIn post: the reel's caption as a starting draft, to rewrite for LinkedIn.` },
   ];

@@ -4,7 +4,7 @@
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
-import { type ApprovalFacts, type ApprovalRecord, type ApprovalState, approvalState, day, exportReady, fileTitle, thisWeek, WEEKLY_TARGET } from "../engine/approve.ts";
+import { type ApprovalFacts, type ApprovalRecord, type ApprovalState, approvalState, day, exportReady, fileTitle, instagramCaption, thisWeek, WEEKLY_TARGET } from "../engine/approve.ts";
 import type { Issue } from "../engine/resolve.ts";
 import { type Airtime, syncAirtime } from "./airtime.ts";
 import { uploadCover } from "./coverkit.ts";
@@ -136,8 +136,8 @@ export async function approve(projects: string, slug: string, opts: Options = {}
   mkdirSync(folder, { recursive: true });
   const title = readJson<{ title?: string }>(join(dir, "edit.json")).title ?? slug;
   // The Instagram caption, kept beside the plan (not in it, so writing it never makes the export
-  // out of date).
-  const caption = existsSync(join(dir, "caption.txt")) ? readFileSync(join(dir, "caption.txt"), "utf8").trim() : "";
+  // out of date). Formatted CTA-first with a `---` divider when it has both a CTA and a body.
+  const caption = existsSync(join(dir, "caption.txt")) ? instagramCaption(readFileSync(join(dir, "caption.txt"), "utf8")) : "";
   const prev = facts.record;
   const stem = `${day(now)} ${fileTitle(title, slug)}`;
   let name = stem;

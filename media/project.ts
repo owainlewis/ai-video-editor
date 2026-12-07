@@ -16,6 +16,7 @@ import { cameraOnTimeline, clipLevels, clipPath, clips, timeline } from "./bin.t
 import { clippedWords, joins, loudJoins, mapTimes, placed } from "../engine/cut.ts";
 import { resolveParts } from "../engine/parts.ts";
 import { END_HOLD, resolveCta } from "../engine/cta.ts";
+import { splitCaption } from "../engine/approve.ts";
 import { MAIN } from "../engine/schema.ts";
 import { DEFAULT_PACK } from "../engine/pack.ts";
 import { configProblem, coverCard, defaultStylePack } from "./config.ts";
@@ -109,8 +110,16 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
     });
   }
   // The cover is its own image, made in Higgsfield and uploaded apart from the video (2026-11-13).
-  // The Instagram caption, posted with the reel; approval copies it beside the video.
-  if (clean && !existsSync(join(dir, "caption.txt"))) issues.push({ level: "warn", message: `no caption: write projects/${slug}/caption.txt, the Instagram text posted with the reel` });
+  // The Instagram caption, posted with the reel; approval copies it beside the video (CTA first, then ---, then body).
+  const captionFile = join(dir, "caption.txt");
+  if (clean && !existsSync(captionFile)) {
+    issues.push({ level: "warn", message: `no caption: write projects/${slug}/caption.txt, the Instagram text posted with the reel (CTA first, then ---, then the body)` });
+  } else if (clean) {
+    const split = splitCaption(readFileSync(captionFile, "utf8"));
+    if (split && split.body && (!split.askFirst || !split.hasDivider)) {
+      issues.push({ level: "warn", message: `caption: put the CTA first in projects/${slug}/caption.txt, followed by ---, then the body` });
+    }
+  }
   // Every cover is the drawn portrait, so the profile grid reads as one set (Owain, 2026-11-29: "I'd like
   // them all to be as good and same layout as the software factory latest one").
   if (clean && handCover(dir)) issues.push({ level: "warn", message: `${basename(handCover(dir)!)} in the project replaces the drawn cover; every cover is the drawn portrait layout. Move it to assets/ unless Owain asked for it` });
