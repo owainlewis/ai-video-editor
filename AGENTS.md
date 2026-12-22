@@ -6,6 +6,7 @@ Studio is an AI-native video editor driven by declarative plans (`projects/<slug
 
 1. Read `projects/<slug>/transcript.txt` and `projects/<slug>/edit.json` before editing.
 2. Read the active Style Pack's `styles/<pack>/pack.yaml`, `styles/<pack>/prompt.md`, and any reference images in `styles/<pack>/refs/`.
+   For intros, product sequences and screen details, follow [the Workstreams study](docs/studies/workstreams.md). Before adding graphics, identify the actual action, the visible result and the moment to return. Leave clear footage alone.
 3. Anchor every shot and visual reveal to exact spoken words from `transcript.txt`, never raw timestamps.
 4. Edit `projects/<slug>/edit.json` directly. The editor saves a version on every change and reloads live.
 5. For Instagram reels, write `projects/<slug>/caption.txt` with the call to action first, followed by a blank line, `---`, a blank line, and short body paragraphs in plain words from the transcript.

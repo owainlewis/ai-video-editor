@@ -6,6 +6,7 @@
 import { COVER, GRID, HOOK, type Issue, isGraphic as graphic, lastKept, type ScreenZoom, shotLabel as label, zoomAt } from "./resolve.ts";
 import type { Resolved, Word } from "./schema.ts";
 import { isApp } from "./apps.ts";
+import { DETAIL_MOVE } from "./detail.ts";
 import { actionBeats, actionOffset } from "./actions.ts";
 
 // ---------- plan checks ----------
@@ -35,6 +36,20 @@ export const qcPlan = (r: Resolved, words: Word[], notes: (string | undefined)[]
     const v = s.visual!;
     const chain = lastKept(r.shots, i);
     const end = r.shots[chain].end;
+    if (v.kind === "detail") {
+      const times = v.times ?? [];
+      const cut = cuts.find((t) => t > s.start + 0.1 && t < end - 0.1);
+      if (cut !== undefined) issues.push({ level: "warn", message: `${label(s, i)}: footage changes at ${cut.toFixed(2)}s. Verify the target or split the move` });
+      for (const [j, stop] of v.stops.entries()) {
+        const until = times[j + 1] ?? end - DETAIL_MOVE - 1 / r.fps;
+        const hold = until - times[j] - DETAIL_MOVE;
+        if (!Number.isFinite(hold) || hold < 0.25) {
+          issues.push({ level: "error", message: `${label(s, i)}: no time to settle on "${stop.at}". Space the stops or extend the shot` });
+        } else if (hold < 0.8) {
+          issues.push({ level: "warn", message: `${label(s, i)}: only ${hold.toFixed(2)}s to read "${stop.at}" after the move` });
+        }
+      }
+    }
     const text = visualText(v).join(" ");
     const len = end - s.start;
     // Reading time: about a second to take in a card, plus a quarter of a second a word. A reel moves

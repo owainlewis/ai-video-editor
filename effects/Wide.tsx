@@ -42,7 +42,7 @@ const HALF = { x: 150, y: 140, w: WW / 2 - 260, h: WH - 280 };
 // The house graphics fill the frame too: a floating card around big type is the look they replace.
 const HOUSE = new Set(["words", "focus", "map", "shift"]);
 const solid = (s: ResolvedShot) => s.visual?.kind === "chapter" || s.visual?.kind === "journey" || (s.visual?.kind === "title" && !!s.visual.cine) || HOUSE.has(s.visual?.kind ?? "");
-const designed = (s?: ResolvedShot) => s?.layout === "media" || s?.layout === "half";
+const designed = (s?: ResolvedShot) => (s?.layout === "media" && s.visual?.kind !== "detail") || s?.layout === "half";
 // How far in a black-theme shot is (0 the picture, 1 the graphic), fading at the edges it shares
 // with the picture.
 const fadeK = (shots: ResolvedShot[], i: number, time: number, s: ResolvedShot = shots[i]) => {
@@ -247,7 +247,7 @@ export const Wide: React.FC<Resolved> = (r) => {
         if (isFrame(s))
           return (
             <Sequence key={i} from={from} durationInFrames={dur} premountFor={15} name={`${i + 1} ${visual.kind}`}>
-              {black ? (
+              {black && visual.kind !== "detail" ? (
                 <AbsoluteFill style={{ opacity: fadeK(r.shots, i, time, s) }}>
                   <FrameVisual r={r} shot={s} time={time} />
                 </AbsoluteFill>

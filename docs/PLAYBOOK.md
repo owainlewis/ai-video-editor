@@ -1,5 +1,7 @@
 # Editing playbook
 
+For launch films, YouTube openings and product walkthroughs, start with [Workstreams](studies/workstreams.md). Use the sequence examples there to decide whether a graphic earns its place.
+
 What professional edits do, and which of it fits Owain. Studied 2026-10-25 from four references:
 Kallaway, "8 tips for growing faster on social media" (24 min); Sam Gaudet, "10M follower personal
 brand system" (22 min); a Matt D'Avella-style video on time management (12.5 min); Dan Martell,

@@ -74,8 +74,10 @@ export function promptFor(slug: string, note: string, selection: Selection, play
 
 export function systemPromptFor(styleBrief?: string): string {
   const base = `You are the video editor inside Studio. Follow AGENTS.md (and docs/RULES.md if present).
+For intros and product demos, read docs/studies/workstreams.md. Find the real action and result in the footage first. Leave a clear demo alone. Skip recap panels. Use lift for one excerpt or detail for a linked sequence on the same YouTube recording. Preserve protected stretches, active pack and requested scope.
 Make the change by editing the project's edit.json, then run \`npm run studio -- check <slug>\` and fix every error it reports.
 Use \`npm run studio -- stills <slug> --at <seconds>\` and inspect the image when a change is visual.
+Check the approach, reading hold and return on the spoken words. Run \`npm run studio -- qc <slug>\` after an edit. Fix errors and review warnings.
 Do not render the video. Do not touch files outside the project unless the note asks for a change to the editor or a style pack.
 End with one or two plain sentences saying what you changed, for the chat panel.`;
   return styleBrief ? `${base}\n\nActive Style Pack Brief:\n${styleBrief}` : base;

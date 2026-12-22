@@ -115,15 +115,19 @@ export function cardLayout(card: Card, canvas: Canvas): ResolvedShot["layout"] {
 
 // One shot of a project, alone and silent. Without footage the speaker is the placeholder.
 export function shotPlan(r: Resolved, index: number, footage: boolean): Resolved {
+  // For in-place screen moves the footage IS the graphic. A blank source requests the app root.
+  const kind = r.shots[index].visual?.kind;
+  const screen = kind === "detail" || kind === "lift";
+  const include = footage || screen;
   return {
     ...r,
     shots: [r.shots[index]],
     chunks: [],
     sfx: [],
     audio: null,
-    video: footage ? r.video : "",
-    preview: footage ? { video: r.preview?.video } : undefined,
-    cut: footage ? r.cut?.map((c) => ({ ...c, audio: undefined })) : undefined,
+    video: footage ? r.video : screen ? (r.preview?.video || r.video) : "",
+    preview: include ? { video: r.preview?.video } : undefined,
+    cut: include ? r.cut?.map((c) => ({ ...c, audio: undefined })) : undefined,
   };
 }
 

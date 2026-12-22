@@ -4,16 +4,17 @@
 import React from "react";
 import { Video } from "@remotion/media";
 import { AbsoluteFill, getRemotionEnvironment, interpolate, OffthreadVideo, Sequence, staticFile, useVideoConfig } from "remotion";
+import { detailPose } from "../engine/detail";
 import { UI_KINDS, UiVisual } from "./ui";
 import type { Resolved, ResolvedShot } from "../engine/schema";
 import { easeInOut, FAST, In, lerp, Mark, markColor, MOVE, prog, runs, STAG } from "./motion";
 import { pal, usePal, useSoftTheme, type V } from "./soft";
 import { CutVideo } from "./cut";
-import { t as type } from "./theme";
+import { gradeFilter, t as type } from "./theme";
 
 type Props = { r: Resolved; shot: ResolvedShot; time: number };
 
-export const FRAME_KINDS = new Set(["odometer", "lift", ...UI_KINDS]);
+export const FRAME_KINDS = new Set(["odometer", "lift", "detail", ...UI_KINDS]);
 export const isFrame = (s: ResolvedShot) => s.layout === "media" && !!s.visual && (FRAME_KINDS.has(s.visual.kind) || (s.visual.kind === "chapter" && !!s.visual.hit));
 
 // Footage from the shot's own start. Exports read frames exactly (OffthreadVideo), so the picture
@@ -156,6 +157,35 @@ const Odometer: React.FC<Props & { v: V<"odometer"> }> = ({ shot, time, v }) => 
   );
 };
 
+// One live decoder. Keep the same source pixels under the matte throughout the move.
+const Detail: React.FC<Props & { v: V<"detail"> }> = ({ r, shot, time, v }) => {
+  const id = React.useId().replace(/:/g, "");
+  const p = detailPose(v.stops, v.times ?? [], time, shot.end, r.fps);
+  return (
+    <AbsoluteFill style={{ overflow: "hidden", background: "#09090a" }}>
+      <Footage r={r} from={shot.start} style={{
+        left: p.left, top: p.top, width: 1920 * p.scale, height: 1080 * p.scale, filter: gradeFilter(r.grade),
+      }} />
+      {p.dim > 0 && (
+        <svg width={1920} height={1080} style={{ position: "absolute", opacity: p.dim }}>
+          <defs>
+            <radialGradient id={id + "light"} cx="38%" cy="22%" r="80%">
+              <stop stopColor="#1a1a1c" />
+              <stop offset="1" stopColor="#050506" />
+            </radialGradient>
+            <mask id={id + "cut"} maskUnits="userSpaceOnUse" x={0} y={0} width={1920} height={1080}>
+              <rect width="100%" height="100%" fill="white" />
+              <rect {...p.window} rx={p.radius} fill="black" />
+            </mask>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}light)`} mask={`url(#${id}cut)`} />
+          <rect {...p.window} rx={p.radius} fill="none" stroke="white" strokeOpacity={0.12} />
+        </svg>
+      )}
+    </AbsoluteFill>
+  );
+};
+
 // ---------- focus lift: the paragraph comes off the page, larger, over the blurred screen ----------
 const Lift: React.FC<Props & { v: V<"lift"> }> = ({ r, shot, time, v }) => {
   // Lifts over MOVE as the shot starts; settles back over MOVE so it is flat again when the shot ends.
@@ -186,6 +216,7 @@ const Lift: React.FC<Props & { v: V<"lift"> }> = ({ r, shot, time, v }) => {
 export const FrameVisual: React.FC<Props> = (p) => {
   const v = p.shot.visual!;
   if (v.kind === "odometer") return <Odometer {...p} v={v} />;
+  if (v.kind === "detail") return <Detail {...p} v={v} />;
   if (v.kind === "lift") return <Lift {...p} v={v} />;
   if (UI_KINDS.has(v.kind)) return <UiVisual shot={p.shot} time={p.time} />;
   if (v.kind === "chapter") return <Chapter {...p} v={v} />;

@@ -99,6 +99,7 @@ export const visualAnchors = (v: VisualSpec): (string | undefined)[] => {
       return [v.at];
     case "chart": return v.points.map((pt) => pt.at);
     case "odometer": return [...v.steps.map((x) => x.at), ...(v.result ? [v.result.at] : [])];
+    case "detail": return v.stops.map((stop) => stop.at);
     case "lift": return [v.from, v.to];
     case "cli":
     case "claudeapp":
@@ -216,6 +217,9 @@ export const resolveShots = (plan: EditPlan, words: Word[], duration: number, fp
     if ((v.kind === "quote" || v.kind === "title") && v.sync) {
       shot.visual = { ...v, words: syncWords(v.text, words, shot.index, shot.start, shots[k + 1]?.start ?? duration) };
       continue;
+    }
+    if (v.kind === "detail" && (plan.canvas !== "youtube" || shot.layout !== "media")) {
+      issues.push({ level: "error", message: `detail in "${shot.anchor}" needs YouTube media layout` });
     }
     const anchors = visualAnchors(v);
     if (!anchors.length) continue;
@@ -361,6 +365,8 @@ export const sfxEvents = (shots: ResolvedShot[]): SfxEvent[] => {
       if (shots[i + 1]?.layout !== "side") whoosh(s.end - MOVE_S, 0.36);
     }
     if (!v) return;
+    // One continuous camera move over live footage. Keep any explicit cut sound above.
+    if (v.kind === "detail") return;
     if (v.kind === "lift") {
       whoosh(s.start);
       whoosh(s.end - MOVE_S, 0.32);
@@ -462,7 +468,7 @@ export const lintWide = (shots: ResolvedShot[], duration: number): Issue[] => {
     // A full-frame card that waits for its first word is a blank screen (Owain, 2026-11-09).
     const v = s.layout === "media" ? s.visual : undefined;
     const first = v && "times" in v ? v.times?.[0] : v && "words" in v && Array.isArray(v.words) ? (v.words[0] as number | undefined) : undefined;
-    if (first !== undefined && first - s.start > 1) issues.push({ level: "warn", message: `${label}: the card is blank for ${(first - s.start).toFixed(1)}s; start the shot on its first word` });
+    if (v?.kind !== "detail" && first !== undefined && first - s.start > 1) issues.push({ level: "warn", message: `${label}: the card is blank for ${(first - s.start).toFixed(1)}s; start the shot on its first word` });
     // Owain does not like lower thirds (2026-10-24): only when he asks for one.
     if (s.visual?.kind === "lower") issues.push({ level: "warn", message: `${label}: a lower third; Owain does not like them, so use one only when he asks` });
     // A punch-in re-renders the whole picture from the working copy, which shifts its colour and

@@ -204,6 +204,17 @@ export const Visual = z.discriminatedUnion("kind", [
     label: z.string(),
     result: z.object({ text: z.string(), at: Anchor.optional() }).optional(),
   }),
+  // Follow details in one uninterrupted recording. Coordinates use the wide design frame.
+  z.object({
+    kind: z.literal("detail"),
+    stops: z.array(z.object({
+      at: Anchor,
+      region: Rect.refine(([x, y, w, h]) =>
+        x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1920 && y + h <= 1080,
+        "Use a positive region inside 1920x1080"),
+      isolate: z.boolean().optional(),
+    })).min(1).max(5),
+  }),
   // Focus lift over a screen recording: `region` of the frame ([x, y, w, h] in 1920x1080 pixels)
   // lifts off the blurred page as a card and settles back as the shot ends. `mark` highlights a
   // phrase inside it, sweeping from the word `from` to the word `to` as they are said.
