@@ -22,7 +22,7 @@ export const fps = 4;
 export const width = 135,
   height = 240;
 export const pixels = width * height;
-export function inspectFrames(frames: Uint8Array, duration: number): Finding[] {
+export function inspectFrames(frames: Uint8Array, duration: number, portrait = false): Finding[] {
   if (!frames.length || frames.length % pixels || Math.abs(frames.length / pixels / fps - duration) > 0.3)
     throw new Error("Incomplete video in the review pass.");
   const issues: Finding[] = [];
@@ -30,7 +30,8 @@ export function inspectFrames(frames: Uint8Array, duration: number): Finding[] {
     blankTop = 0,
     blankBottom = 0,
     mirrored = 0;
-  const panel = width * 108;
+  // The portrait caption starts at row 182. Compare only the image above it.
+  const panel = width * (portrait ? 182 : 108);
   for (let i = 0; i < frames.length / pixels; i++) {
     const at = i / fps;
     if (at >= duration - 0.2) break;
@@ -41,7 +42,7 @@ export function inspectFrames(frames: Uint8Array, duration: number): Finding[] {
       upper = 0,
       lower = 0;
     for (let j = width; j < panel - width; j++) {
-      const k = pixels - panel + j;
+      const k = portrait ? j : pixels - panel + j;
       const a = frames[base + j],
         b = frames[base + k];
       movement += Math.abs(a - frames[ref + j]) + Math.abs(b - frames[ref + k]);
@@ -51,10 +52,10 @@ export function inspectFrames(frames: Uint8Array, duration: number): Finding[] {
     }
     if (movement > panel * 3) still = i;
     if (i - still === fps * 3)
-      issues.push({ at: still / fps, code: "hold", message: "Both panels hold for three seconds. Check the reveal." });
+      issues.push({ at: still / fps, code: "hold", message: "The picture holds for three seconds. Check the reveal." });
     blankTop = upper < panel * 0.35 ? blankTop + 1 : 0;
     blankBottom = lower < panel * 0.35 ? blankBottom + 1 : 0;
-    mirrored = difference < panel * 1.5 && !blankTop && !blankBottom ? mirrored + 1 : 0;
+    mirrored = !portrait && difference < panel * 1.5 && !blankTop && !blankBottom ? mirrored + 1 : 0;
     if (blankTop === fps || blankBottom === fps)
       issues.push({
         at: at - 0.75,
@@ -96,6 +97,7 @@ export function audit(shots: Shot[], frames: Finding[], lufs: number, peak: numb
       s.population &&
       s.support !== "population" &&
       s.support !== "sample" &&
+      s.support !== "canvas" &&
       !s.clip
     )
       add("chart", "Use the lower half to show the count from this source.");
@@ -104,6 +106,13 @@ export function audit(shots: Shot[], frames: Finding[], lufs: number, peak: numb
       if (s.support === "wave" || s.support === "footage")
         add("wave", "The waveform adds no evidence. Look for a relevant shot.");
     }
+    if (
+      s.support === "canvas" &&
+      s.graphic === "title" &&
+      shots[i - 1]?.graphic === "title" &&
+      shots[i - 2]?.graphic !== "title"
+    )
+      add("titles", "Back-to-back titles. Show what changes or add a capture.");
     if (s.graphic === "kinetic")
       add("transcript", "The top repeats the captions. Mark a short phrase or add a capture.");
     if (s.screen && (s.screen.size[0] < 900 || s.screen.size[1] < 540))

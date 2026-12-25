@@ -11,7 +11,7 @@ On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `
 
 ## Default reel style
 
-New reels use two 1080 × 864 panels. Graphics and screen evidence stay above the fixed 192px off-white caption band. A supporting graphic, voice waveform or B-roll plays below. Each caption uses the same 78px Inter font and baseline. The native [motion library](../motion/src/split.rs) includes logo cards, typing, excerpts, linked steps, action buttons and transitions. The [picture planner](../../engine/reel-art.ts) chooses from the actual words. Most cuts are straight. Chapter boundaries can get a warm burn, terminal and repository scenes a short glitch. Effects are spaced by at least three seconds.
+New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. A take places the illustration above the speaker with a fixed 192px off-white caption band. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
 
 Separate up to ten scripts with `---` alone on a line. Generate once to queue them serially. Open individual drafts from Projects while the rest finish. The same API returns `{slugs: [...]}` for a batch. Each script can have up to 6,000 characters.
 
@@ -33,17 +33,17 @@ Write one numbered item per paragraph. The parser recognises numbered chapters, 
 
 Use **Add A-roll** with a single clean, centred read of the same script under ten minutes. Trim false starts first. The whole recording plays at its own pace. Studio aligns the graphics to your words and retimes screen footage to preserve the visible action. The take fills the lower panel throughout. Frame your face near the centre of a landscape shot or in the upper half of a vertical one. Drop the file on the reel to upload it. Different wording can cause a mismatch. The original faceless version remains available. **Save MP4** saves whichever version is selected.
 
-The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. The voice waveform fills missing footage. Silent footage is selected in filename order, preferring shots long enough for each line. The first audio file in music is the bed. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
+The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. New drafts use only the footage you name. The first audio file in music is the bed. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
 
 ## Reviewing a draft
 
 Open **Automated review** to jump to a flagged moment. **First cut** and **Revised** keep the same playhead position. **Save MP4** uses the selected cut. A recorded take always owns the lower panel and has a separate report.
 
-Studio checks the encoded file for timing, dimensions, decode errors, audio levels and missing sound. It compares both panels at four samples per second, excluding the caption bar. It also checks the edit plan for repeated captions, filler panels, runs of stock footage, small captures and some common scripted reactions. Those checks can miss bad edits or flag a deliberate hold. They cannot verify facts, pronunciation, taste, the relevance of a clip or a claim about audience retention.
+Studio checks the encoded file for timing, dimensions, decode errors, audio levels and missing sound. It examines the portrait image or compares the two panels at four samples per second, excluding the caption bar. It also checks the edit plan for repeated captions, filler panels, runs of stock footage, small captures and some common scripted reactions. Those checks can miss bad edits or flag a deliberate hold. They cannot verify facts, pronunciation, taste, the relevance of a clip or a claim about audience retention.
 
-Studio can replace an echo with a chart, a tool from the script or local footage. A long stat can get a slow push. A revision must clear at least one finding without introducing another. Studio can restore a regressed shot and check once more. If the revision fails, the first cut stays active. If the first encode fails technical validation, the job fails before updating the active version.
+A sustained hold can get a slow push. Consecutive titles get flagged for a human edit. Older split drafts can replace echoing text with a chart, a tool from the script or local footage. A revision must clear at least one finding without introducing another. Studio can restore a regressed shot and check once more. If the revision fails, the first cut stays active. If the first encode fails technical validation, the job fails before updating the active version.
 
-For a code change, add a silent note to the end of the capture line. Use a short label and two different values of up to 24 characters each. Verify them against the actual code. The first spoken beat on the line gets the diff in the lower panel. A-roll replaces it.
+For a code change, add a silent note to the end of the capture line. Use a short label and two different values of up to 24 characters each. Verify them against the actual code. The first spoken beat gets the diff below the capture. With A-roll, the top panel cuts from a still image to the diff. A screen recording plays through instead so its result stays visible.
 
 ```text
 [show: styles.png] The extra margin pushes this button down. [change: #tickets | margin-top: 32px -> margin-top: 0]
@@ -65,5 +65,27 @@ curl -sS --data-binary @take.mov -H 'Content-Type: video/quicktime' "http://127.
 ```
 
 The optional JSON fields `music` and `musicStart` select a filename relative to the music folder and a cue in seconds, for example `{"music":"Alternates/Strings.wav","musicStart":12.5}`. Explicit selections use light compression, a small dip around the speech band and a longer fade. This choice stays with the project for A-roll. Separate requests can run concurrently.
+
+### Directing a specific moment
+
+Pass optional `visuals` to the same POST. Pick an exact phrase within one sentence. Studio finds that phrase again in the take and uses its timed caption to cue the illustration. The instruction is silent. Keep these directions in the agent request so the script box stays speakable.
+
+```json
+{
+  "script": "[show: layout.png] See the orange button?\nOur REVIEW.md flags this.\nFor this example the review reads main, ignoring the feature branch.",
+  "visuals": [
+    { "on": "orange button", "kind": "capture", "title": "Spot the bug", "target": [0.72, 0.91] },
+    { "on": "flags this", "kind": "file", "title": "REVIEW.md", "lines": ["Flag top margins", "on buttons."] },
+    { "on": "reads main", "kind": "branches", "title": "REVIEW.md", "lines": ["main", "feature"] }
+  ]
+}
+```
+
+Supply your own layout.png in the captures folder. A target is the fraction across and down the uncropped image. The capture headline appears only in portrait. Add one `lines` entry alongside `target` to call out an exact value at readable size. Verify this text against the source. Studio draws it from your instruction. One direction per beat. Use a unique phrase, including its case. A capture requires a `[show]` line. A `[change]` cue already directs its own shot.
+
+- **branches** highlights the first of two labels and rules out the second. Check that choice yourself.
+- **compare** replaces the first line with the second in a diff. **sequence** shows two or three steps.
+- **file**, **quote** and **title** take optional supporting lines. **terminal** types its title. A title or supporting line can have up to 32 characters.
+- Edit as new preserves the directions when changing speed. Rewriting the script in the text box clears the directions to avoid attaching a cue to the wrong sentence. Use separate requests for individually directed scripts.
 
 The project folder contains reel.json, workspace/ for takes, and renders/ for versioned 1080 × 1920, 30 fps MP4s and timing plans. The status endpoint returns the active faceless and camera filenames. Read /<slug>/renders/<filename> from the same server. This is a separate Fframes workflow. Import a finished video to use the classic edit.json timeline.

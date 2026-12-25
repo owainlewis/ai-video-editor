@@ -9,6 +9,7 @@ import { screenSize, capturePath, reelMusic, reelAssets, reelFolders, reelRuntim
 import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from "./tools.ts";
 import { improves, repairs, restoreRegressions, regressions, type Review } from "../engine/reel-qa.ts";
 import { inspectReel } from "./reel-qa.ts";
+import { scene, attachDirections } from "../engine/reel-direction.ts";
 import { setStatus } from "./ingest.ts";
 
 const [, , dir, id, recording] = process.argv;
@@ -93,12 +94,41 @@ function prepareScreen(root: string, name: string, i: number, length: number, pr
   return { file, size, timing };
 }
 
+function soundPattern(graphic: string, focus: string) {
+  switch (graphic) {
+    case "file":
+    case "terminal":
+      return /key/i;
+    case "compare":
+    case "branches":
+    case "sequence":
+    case "action":
+    case "flow":
+    case "comment":
+    case "cta":
+      return /click|tap/i;
+    case "stat":
+      return /accent|chime/i;
+    case "chapter":
+      return Number(focus) % 2 === 1 ? /whoosh|thud/i : null;
+    default:
+      return null;
+  }
+}
+
 function produce() {
   const draft = readJson<Draft>(join(dir, "reel.json"));
   const beats = scriptBeats(draft.script);
+  const editorial = draft.style === "editorial";
+  const visuals = attachDirections(beats, draft.visuals);
   const paths = reelFolders();
   if (!existsSync(binary))
     throw new Error("Run npm run reel:setup in Studio to install the local narrator and Fframes.");
+  if (
+    editorial &&
+    (!existsSync(join(reelRuntime, "stage", "ember.png")) || !existsSync(join(reelRuntime, "editorial-v1")))
+  )
+    throw new Error("Run npm run reel:setup to install the editorial renderer.");
   cpSync(join(reelRuntime, "stage"), media, { recursive: true });
   const voice = join(media, "voice.wav");
   let starts: number[];
@@ -123,6 +153,7 @@ function produce() {
     const lines = beats.map((b) =>
       b.text
         .replaceAll("\x60", "")
+        .replace(/\b([\w-]+)\.md\b/gi, (_, file: string) => file.toLowerCase() + " dot em dee")
         .replace(/→|->/g, " to ")
         .replace(/\/([a-z]+(?:-[a-z]+)+)\b/gi, (_, cmd: string) => " slash " + cmd.replaceAll("-", " ")),
     );
@@ -192,24 +223,17 @@ function produce() {
       .map((w) => ({ ...w, start: w.start - at }));
     const captions = captionCues(beat.text, spoken, length);
     const art = pictures(beat, captions, i);
+    const direction = editorial ? scene(beat, art, captions, visuals.get(i)) : undefined;
     const previous = prior?.shots[i] ? (prior.shots[i + 1]?.at ?? prior.frames / 30) - prior.shots[i].at : undefined;
     const screen = beat.capture ? prepareScreen(paths.broll, beat.capture, i, length, previous) : undefined;
     const kind = beat.kind;
     let clip: string | undefined, source: string | undefined;
     if (recording) clip = "camera.mp4";
-    else if (clips.length && art.support === "footage") {
+    else if (!editorial && clips.length && art.support === "footage") {
       ({ clip, source } = prepareFootage(i, length, ""));
     }
-    const pattern =
-      kind === "chapter" && Number(beat.focus) % 2 === 1
-        ? /whoosh|thud/i
-        : art.graphic === "terminal"
-          ? /key/i
-          : kind === "stat"
-            ? /accent|chime/i
-            : kind === "flow" || kind === "cta" || art.graphic === "action"
-              ? /click|tap/i
-              : null;
+    const legacy = ["chapter", "stat", "flow", "cta"].includes(kind) ? kind : art.graphic;
+    const pattern = soundPattern(direction?.kind ?? legacy, beat.focus);
     const effect = i && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
     if (effect && !effects.has(effect)) {
       const name = "effect" + effects.size + ".wav";
@@ -219,6 +243,7 @@ function produce() {
     return {
       ...beat,
       ...art,
+      ...(direction && { scene: direction, support: "canvas", graphic: direction.kind, reveal: direction.reveal }),
       screen,
       at,
       kind,
@@ -256,8 +281,8 @@ function produce() {
   const frames = Math.ceil(duration * 30);
   const changes = transitions(shots);
   const plan = {
-    style: "split",
-    levels: levels(voice, frames),
+    style: draft.style ?? "split",
+    levels: editorial ? [] : levels(voice, frames),
     shots: shots.map((s, i) => ({ ...s, transition: changes[i], sustained: false })),
     frames,
     music: !!track,
@@ -284,7 +309,7 @@ function produce() {
       const edits = repairs(plan.shots, first.report.issues, clips.length > 0);
       const holds = plan.shots.map(
         (s, i) =>
-          s.graphic === "stat" &&
+          (s.graphic === "stat" || !!s.scene) &&
           first.report.issues.some(
             (f) => f.code === "hold" && f.at >= s.at - 0.25 && f.at + 3 <= (plan.shots[i + 1]?.at ?? duration) + 0.25,
           ),

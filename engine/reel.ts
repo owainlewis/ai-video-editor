@@ -1,3 +1,4 @@
+import { Visual } from "./reel-direction.ts";
 import { z } from "zod";
 
 export const ReelInput = z
@@ -8,6 +9,7 @@ export const ReelInput = z
       .min(1)
       .max(6000)
       .regex(/[a-z0-9]/i, "Enter a spoken English script."),
+    visuals: z.array(Visual).max(100).optional(),
     music: z.string().min(1).max(255).optional(),
     musicStart: z.number().min(0).max(3600).optional(),
     speed: z.number().min(0.9).max(1.4).default(1.12),
@@ -15,6 +17,7 @@ export const ReelInput = z
   .strict();
 
 export type Draft = z.infer<typeof ReelInput> & {
+  style?: "editorial" | "split";
   slug: string;
   title: string;
   faceless?: string;
