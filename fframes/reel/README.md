@@ -11,7 +11,7 @@ On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `
 
 ## Default reel style
 
-New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. A take places the illustration above the speaker with a fixed 192px off-white caption band. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
+New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a muted green selection. Changes land on the spoken cue. Captures stay at their fitted size. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. A take places the illustration above the speaker with a fixed 192px off-white caption band. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
 
 Separate up to ten scripts with `---` alone on a line. Generate once to queue them serially. Open individual drafts from Projects while the rest finish. The same API returns `{slugs: [...]}` for a batch. Each script can have up to 6,000 characters.
 

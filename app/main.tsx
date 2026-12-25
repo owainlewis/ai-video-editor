@@ -3,13 +3,14 @@ import { createRoot } from "react-dom/client";
 import { watchRestarts } from "./api";
 import { Dialogs } from "./dialog";
 import { Editor } from "./Editor";
+import { References } from "./References";
 import { Gallery } from "./Gallery";
 import { Home } from "./Home";
 import { ScriptReel } from "./ScriptReel";
 import { Review } from "./Review";
 
 // Pages, by hash: #/ lists projects, #/p/<slug> opens one in the editor, #/p/<slug>/review reviews it
-// before rendering, #/gallery plays every graphic.
+// before rendering, #/references is curated. Existing library deep links still work.
 const route = () => (location.hash.startsWith("#/gallery") ? "gallery" : location.hash.match(/^#\/p\/([^/?#]+)/)?.[1]);
 
 const App: React.FC = () => {
@@ -23,7 +24,8 @@ const App: React.FC = () => {
   }, []);
   const reel = location.hash.match(/^#\/reel(?:\/([a-z0-9-]+))?$/);
   if (reel) return <ScriptReel key={reel[1] ?? "new"} slug={reel[1]} />;
-  if (slug === "gallery") return <Gallery />;
+  if (location.hash === "#/gallery" || location.hash.split("?")[0] === "#/references") return <References />;
+  if (slug === "gallery" || location.hash.split("?")[0] === "#/components") return <Gallery />;
   if (slug && /^#\/p\/[^/?#]+\/review/.test(location.hash)) return <Review key={slug} slug={decodeURIComponent(slug)} />;
   return slug ? <Editor key={slug} slug={decodeURIComponent(slug)} /> : <Home />;
 };

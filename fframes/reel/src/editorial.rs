@@ -11,102 +11,71 @@ pub(super) struct Scene {
     target: Option<[f32; 2]>,
 }
 
-const COPPER: &str = "#ff9667";
-const JADE: &str = "#96edd5";
-const INK: &str = "#161721";
+const FOREST: &str = "#16493b";
+const MINT: &str = "#dcebe2";
+const INK: &str = "#17231f";
 
 fn serif<'a>(v: &'a str, y: f32, max: f32, color: &'static str) -> Svgr<'a> {
-    let size = max.min(1330. / v.chars().count().max(1) as f32);
+    let size = max.min(1180. / v.chars().count().max(1) as f32);
     svgr!(<text x="540" y={y} font-size={size} font-family="Georgia" font-style="italic" text-anchor="middle" letter-spacing={-size*0.042} fill={color}>{v}</text>)
-}
-
-// A moving fan of lines catches light behind the foreground object.
-fn silk<'a>(time: f32, portrait: bool) -> Svgr<'a> {
-    use std::fmt::Write;
-    let mut d = String::new();
-    let y = if portrait { 870. } else { 420. };
-    let drift = 155. * (time * 1.35).sin();
-    for i in 0..36 {
-        let k = i as f32;
-        write!(
-            d,
-            "M-20 {} C360 {} 630 {} 1100 {} ",
-            y + 58. + k * 13.,
-            y - 710. + drift + k * 52.,
-            y + 680. - k * 34.,
-            y - 450. + drift + k * 8.
-        )
-        .unwrap();
-    }
-    svgr!(<path d={d} fill="none" stroke="#ffbb80" stroke-width="1.3" opacity="0.23"/>)
 }
 
 impl Scene {
     fn document<'a>(&'a self, t: f32, beat: f32) -> Svgr<'a> {
-        let a = ease(t, -0.12, 0.54);
-        let tilt = format!("rotate({} 540 440)", -10. + a * 5. + 4.5 * ramp(t, 0., 3.));
-        let back = format!("rotate({} 540 440)", -5. + a * 13.);
-        let size = (861. / self.title.chars().count().max(1) as f32).min(94.);
-        let heading = self.title.as_str();
-        let contents = if self.lines.is_empty() && !heading.to_ascii_lowercase().ends_with(".md") {
-            svgr!(<g fill="#a39e96"><rect x="219" y="415" width="486" height="28" rx="8"/><rect x="219" y="478" width="571" height="28" rx="8"/><rect x="219" y="541" width="322" height="28" rx="8"/></g>)
-        } else if self.lines.is_empty() {
-            svgr!(<g><rect x="217" y="426" width="298" height="182" rx="21" stroke={INK} stroke-width="13" fill="none"/>
-            <path d="M249 560 V470 H278 L308 510 L338 470 H367 V560 H337 V517 L308 555 L279 517 V560 Z M397 523 H421 V470 H455 V523 H479 L438 569 Z" fill={INK}/></g>)
-        } else {
-            let lines=self.lines.iter().enumerate().map(|(i,line)|{
-                let y=436.+i as f32*70.;
-                let size=(934./line.chars().count() as f32).min(54.);
-                let visible=ease(t,beat+i as f32*0.12,0.36);
-                svgr!(<g><rect x="205" y={y-size} width={670.*visible} height={size+14.} fill="#ffe1a6"/>
-                <text x="229" y={y} font-size={size} font-family="JetBrains Mono" fill={INK}>{line.as_str()}</text></g>)
-            }).collect::<Vec<_>>();
-            svgr!(<g>{lines}</g>)
-        };
-        svgr!(<g><g transform={back}><rect x="155" y={112.+90.*(1.-a)} width="770" height="674" rx="30" fill="#da6843"/></g>
-        <g transform={tilt}><path d="M164 109 H765 L917 261 V755 H164 Z" fill="#100b07" opacity="0.24"/>
-        <path d="M155 92 H765 L925 252 V740 H155 Z" fill={PAPER}/>
-        <path d="M765 92 L925 252 L745 272 Z" fill="#d7cbbd"/><path d="M765 92 L925 252 H765 Z" fill="#fffefa"/>
-        <text x="215" y="206" font-family="JetBrains Mono" font-size="39" fill="#ac5236">{self.title.rsplit_once('.').map_or("",|(_,ext)|ext).chars().take(10).collect::<String>().to_uppercase()}</text>
-        <text x="209" y="336" font-family="Inter" font-weight="700" font-size={size} letter-spacing={-0.05*size} fill={INK}>{heading}</text>{contents}</g></g>)
+        let size = (1020. / self.title.chars().count().max(1) as f32).min(86.);
+        let n = self.lines.len() as f32;
+        let top = 432. - 100. - 58. * n;
+        let tr = format!("translate(0 {})", top + 28. * (1. - ease(t, -0.08, 0.32)));
+        let lines=self.lines.iter().enumerate().map(|(i,line)|{
+            let y=239.+i as f32*111.;
+            let font=(1190./line.chars().count().max(1) as f32).min(57.);
+            let p=ease(t,beat+0.11*i as f32,0.33);
+            let w=(line.chars().count() as f32*font*0.61+34.).min(796.);
+            svgr!(<g><rect x="160" y={y-font} width={w*p} height={font+20.} rx="5" fill={MINT}/>
+              <text x="176" y={y} fill={INK} font-size={font} font-family="JetBrains Mono">{line.as_str()}</text></g>)
+        }).collect::<Vec<_>>();
+        svgr!(<g transform={tr}>
+          <rect x="92" y="0" width="896" height={200.+116.*n} rx="20" fill="#fff" stroke="#b0bcb5" stroke-width="3"/>
+          <path d="M165 61 H206 L228 83 V140 H165 Z M206 61 V83 H228 M180 102 H212 M180 120 H204" fill="none" stroke={FOREST} stroke-width="5" stroke-linejoin="round"/>
+          <text x="274" y={100.+size*0.35} font-family="Inter" font-size={size} letter-spacing={-size*0.045} font-weight="700" fill={INK}>{self.title.as_str()}</text>
+          {lines}</g>)
     }
 
-    // One file, two candidate branches. Follow the selected path back to its source.
     fn fork<'a>(&'a self, t: f32, beat: f32) -> Svgr<'a> {
-        let read = ease(t, beat, 0.57);
-        let path = label(&self.title, 190., 92., PAPER);
-        let names=self.lines.iter().enumerate().map(|(i,line)|{
-            let x=if i==0 {296.}else{784.};
-            let chosen=i==0 && t>=beat;
-            let size=(640./line.chars().count() as f32).min(67.);
-            svgr!(<g><rect x={x-202.} y="529" width="404" height="138" rx="69" fill={if chosen {JADE}else{"#36303a"}}/>
-            <text x={x} y={598.+size*0.33} text-anchor="middle" font-family="JetBrains Mono" font-size={size} fill={if chosen{INK}else{PAPER}}>{line.as_str()}</text></g>)
+        let a = ease(t, beat, 0.42);
+        let file = label(&self.title, 243., 82., INK);
+        let nodes=self.lines.iter().enumerate().map(|(i,line)|{
+            let x=if i==0 {298.}else{782.};
+            let selected=i==0 && t>=beat;
+            let size=(560./line.chars().count().max(1) as f32).min(66.);
+            svgr!(<g opacity={if i==0{1.}else{1.-0.5*a}}>
+               <rect x={x-206.} y="559" width="412" height="166" rx="17" fill={if selected{MINT}else{"#ffffff"}} stroke={if selected{FOREST}else{"#909e97"}} stroke-width={if selected{4.}else{2.}}/>
+               <text x={x} y={642.+size*0.33} font-family="JetBrains Mono" font-size={size} text-anchor="middle" fill={if selected{FOREST}else{INK}}>{line.as_str()}</text></g>)
         }).collect::<Vec<_>>();
-        let u = 2. * read.min(0.5);
-        let v = 2. * (read - 0.5).max(0.);
-        let x = 296. + 122. * (u * u + v * (2. - v));
-        let y = 376. + 118. * (1. - u).powi(2) - 123. * v * v;
-        svgr!(<g>{path}
-        <path d="M296 580 V494 Q296 376 418 376 Q540 376 540 253 Q540 376 662 376 Q784 376 784 494 V580" fill="none" stroke="#776463" stroke-width="8"/>
-        <path d="M296 580 V494 Q296 376 418 376 Q540 376 540 253" fill="none" stroke={JADE} opacity={read} stroke-width="9"/>
-        {names}<g opacity={read}><circle cx={x} cy={y} r="38" fill={JADE} opacity="0.25"/><circle cx={x} cy={y} r="18" fill={JADE}/>
-        <path d="M753 441 L815 503 M815 441 L753 503" stroke={COPPER} stroke-width="14" stroke-linecap="round" opacity={ease(t,beat+0.34,0.22)}/></g></g>)
+        let x = 298. + 242. * a * a * (3. - 2. * a);
+        let y = 559. - 247. * (1.5 * a - 1.5 * a * a + a * a * a);
+        svgr!(<g>
+          <rect x="158" y="118" width="764" height="194" rx="17" fill="#fff" stroke="#909e97" stroke-width="2"/>
+          {file}
+          <path d="M298 559 C298 435 540 435 540 312 C540 435 782 435 782 559" fill="none" stroke="#909e97" stroke-width="4"/>
+          <path d="M298 559 C298 435 540 435 540 312" fill="none" stroke={FOREST} stroke-width="6" opacity={a}/>
+          {nodes}<circle cx={x} cy={y} r="13" fill={FOREST} opacity={if t>=beat{1.}else{0.}}/></g>)
     }
 
     fn steps<'a>(&'a self, t: f32, beat: f32, len: f32) -> Svgr<'a> {
         let n = self.lines.len() as f32;
-        let start = if self.title.is_empty() { 432. } else { 490. };
-        let title = serif(&self.title, 177., 99., PAPER);
+        let start = if self.title.is_empty() { 432. } else { 485. };
+        let title = label(&self.title, 142., 77., INK);
         let items=self.lines.iter().enumerate().map(|(i,line)|{
-            let y=start+(i as f32-(n-1.)/2.)*189.;
-            let a=ease(t,if i==0{-0.15}else{beat.max(0.24)+(len-beat)*0.5*(i-1) as f32},0.35);
-            let size=(949./line.chars().count().max(1) as f32).min(76.);
+            let y=start+(i as f32-(n-1.)/2.)*218.;
+            let a=ease(t,if i==0{-0.21}else{beat.min(len*0.38).max(0.12)+len*0.27*(i-1) as f32},0.28);
+            let size=(1020./line.chars().count().max(1) as f32).min(65.);
             let last=i+1==self.lines.len();
-            let tr=format!("translate({} {})",52.*(1.-a),y);
-            let no=format!("{:02}",i+1);
-            svgr!(<g transform={tr} opacity={a}><rect x="98" y="-79" width="884" height="158" rx="27" fill={if last {PAPER}else{"#2d2a30"}}/>
-                <text x="148" y="16" font-family="JetBrains Mono" font-size="46" fill={if last{"#af4521"}else{COPPER}}>{no}</text>
-                <text x="264" y={size*0.35} font-family="Inter" font-weight="700" font-size={size} letter-spacing={-size*0.04} fill={if last{INK}else{PAPER}}>{line.as_str()}</text></g>)
+            let tr=format!("translate(0 {})",y+16.*(1.-a));
+            svgr!(<g transform={tr} opacity={a}>
+               <path d="M540 -153 V-76 M529 -90 L540 -76 L551 -90" stroke="#788980" stroke-width="4" fill="none" opacity={if i>0{1.}else{0.}}/>
+               <rect x="135" y="-65" width="810" height="130" rx="16" fill={if last{MINT}else{"#fff"}} stroke="#81948a" stroke-width="3"/>
+               <text x="540" y={size*0.35} text-anchor="middle" font-family="Inter" font-weight="700" font-size={size} letter-spacing={-size*0.035} fill={if last{FOREST}else{INK}}>{line.as_str()}</text></g>)
         }).collect::<Vec<_>>();
         svgr!(<g>{title}{items}</g>)
     }
@@ -167,9 +136,9 @@ impl Scene {
                         let a = ease(t, beat + 0.15, 0.24);
                         let font = (1320. / value.chars().count().max(1) as f32).min(75.);
                         let tr = format!("translate(0 {})", cy + 32. * (1. - a));
-                        svgr!(<g opacity={a}><path d={format!("M{x} {y} L{x} {cy}")} stroke={PEACH} stroke-width="6"/>
+                        svgr!(<g opacity={a}><path d={format!("M{x} {y} L{x} {cy}")} stroke={MINT} stroke-width="6"/>
                         <g transform={tr}><rect x="74" y="-83" width="932" height="182" rx="23" fill="#090909" opacity="0.22"/>
-                        <rect x="74" y="-91" width="932" height="182" rx="23" fill={PEACH}/>
+                        <rect x="74" y="-91" width="932" height="182" rx="23" fill={MINT}/>
                         <text x="540" y={font*0.33} font-family="JetBrains Mono" font-size={font} fill={INK} text-anchor="middle">{value.as_str()}</text></g></g>)
                     } else {
                         svgr!(<g/>)
@@ -233,18 +202,18 @@ impl Scene {
                     mark,
                     253.,
                     if title.is_empty() { 214. } else { 133. },
-                    COPPER,
+                    FOREST,
                 );
                 let words = rows(&self.lines, 492., 110., INK, t);
                 svgr!(<g>{head}{words}</g>)
             }
             "stat" => {
                 let a = label(title, 359., 305., PAPER);
-                let b = rows(&self.lines, 600., 85., PEACH, t);
+                let b = rows(&self.lines, 600., 85., MINT, t);
                 svgr!(<g>{a}{b}</g>)
             }
             _ => {
-                let lead = rows(&self.lines, 294., 117., PEACH, t);
+                let lead = rows(&self.lines, 264., 94., MINT, t);
                 let head = serif(
                     title,
                     if self.lines.is_empty() { 509. } else { 549. },
@@ -266,58 +235,26 @@ impl Scene {
         now: f32,
     ) -> Svgr<'a> {
         let portrait = s.clip.is_none();
-        let light = ctx.get_image("ember.png").unwrap();
-        let y = if portrait { -157. } else { -596. };
+        // Keep the stage still. Only the part under discussion should move.
         let paper = matches!(
             self.kind.as_str(),
-            "action" | "tools" | "quote" | "repo" | "comment"
+            "action" | "tools" | "quote" | "repo" | "comment" | "file" | "branches" | "sequence"
         );
-        let bg = if paper {
-            let texture = ctx.get_image("paper.png").unwrap();
-            svgr!(<image href={texture.href()} x="-36" y="-48" width="1152" height="2016"/>)
-        } else {
-            svgr!(<image href={light.href()} x={-180.+140.*(now*0.93).sin()} y={y+117.*(now*0.66).cos()} width="1440" height="2240"/>)
-        };
-        let silk = if paper
-            || matches!(
-                self.kind.as_str(),
-                "title" | "quote" | "branches" | "capture"
-            ) {
-            svgr!(<g/>)
-        } else {
-            silk(now, portrait)
-        };
+        let bg =
+            svgr!(<rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#141715"}}/>);
         let panel = self.panel(s, ctx, frame, t, len, portrait);
-        let amount = if s.sustained { 0.14 } else { 0.072 };
-        // A change of shot size on a spoken cue. Captures always stay at or below native pixels.
-        let punch = if portrait
-            && matches!(
-                self.kind.as_str(),
-                "file" | "branches" | "title" | "compare" | "sequence" | "terminal" | "quote"
-            ) {
-            let at = if self.reveal > 0.25 {
-                self.reveal
-            } else {
-                len * 0.49
-            };
-            let extra = if matches!(self.kind.as_str(), "branches" | "file" | "title") {
-                0.14
-            } else {
-                0.065
-            };
-            extra * ease(t, at - 0.045, 0.16)
+        let scale = if s.sustained {
+            0.95 + 0.05 * ramp(t, 0., len)
         } else {
-            0.
+            1.
         };
-        let scale =
-            1. + punch - amount * (1. - ramp(t, 0., len)) - 0.055 * (1. - ease(t, -0.07, 0.33));
         let art = push(panel, scale, (540., 432.));
         if let Some(file) = &s.clip {
             let image = frame
                 .video_frame_at(ctx, file, now.into(), None)
                 .unwrap()
                 .into_image();
-            return svgr!(<g>{bg}{silk}{art}<image href={image.href()} x="0" y="1056" width="1080" height="864"/></g>);
+            return svgr!(<g>{bg}{art}<image href={image.href()} x="0" y="1056" width="1080" height="864"/></g>);
         }
         let offset = if s.population.is_some() && s.change.is_none() {
             137
@@ -333,12 +270,12 @@ impl Scene {
                 selected,
                 columns: (total as f32 * 2.15).sqrt().ceil() as usize,
             };
-            let body = dots.draw(ease(t, self.reveal.min(len * 0.44), 0.69), 180., 715., JADE);
+            let body = dots.draw(ease(t, self.reveal.min(len * 0.44), 0.69), 180., 715., MINT);
             svgr!(<g transform="translate(0 944)">{body}</g>)
         } else {
             svgr!(<g/>)
         };
-        svgr!(<g>{bg}{silk}<g transform={tr}>{art}</g>{chart}</g>)
+        svgr!(<g>{bg}<g transform={tr}>{art}</g>{chart}</g>)
     }
 }
 

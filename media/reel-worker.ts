@@ -124,10 +124,7 @@ function produce() {
   const paths = reelFolders();
   if (!existsSync(binary))
     throw new Error("Run npm run reel:setup in Studio to install the local narrator and Fframes.");
-  if (
-    editorial &&
-    (!existsSync(join(reelRuntime, "stage", "ember.png")) || !existsSync(join(reelRuntime, "editorial-v1")))
-  )
+  if (editorial && !existsSync(join(reelRuntime, "editorial-v2")))
     throw new Error("Run npm run reel:setup to install the editorial renderer.");
   cpSync(join(reelRuntime, "stage"), media, { recursive: true });
   const voice = join(media, "voice.wav");
@@ -279,7 +276,7 @@ function produce() {
     ]);
   }
   const frames = Math.ceil(duration * 30);
-  const changes = transitions(shots);
+  const changes = editorial ? shots.map(() => "cut") : transitions(shots);
   const plan = {
     style: draft.style ?? "split",
     levels: editorial ? [] : levels(voice, frames),

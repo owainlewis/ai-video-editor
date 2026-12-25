@@ -1,3 +1,4 @@
+import { referenceFile, referenceRequest, referenceRoot } from "./references.ts";
 import { reelRequest } from "./reels.ts";
 import type { Draft } from "../engine/reel.ts";
 // Studio's local server. Serves the editor (Vite), the project files (with byte ranges so video
@@ -42,6 +43,7 @@ import type { Resolved } from "../engine/schema.ts";
 import { lastKept } from "../engine/resolve.ts";
 
 const TYPES: Record<string, string> = {
+  ".mov": "video/quicktime", ".webm": "video/webm",
   ".mp4": "video/mp4", ".m4a": "audio/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".png": "image/png",
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json",
   ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
@@ -305,6 +307,14 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       return send(res, 400, { error: "malformed URL" });
     }
 
+    if (parts[0] === "references") {
+      const root = referenceRoot();
+      if (parts[1] === "media" && parts.length === 3 && !mutating) {
+        if (req.url === "/api/references/media/" + parts[2] && referenceFile(root, parts[2]) && serveFile(root, req, res, "/api/references/media")) return;
+        return send(res, 404, { error: "Missing reference media." });
+      }
+      return send(res, 200, await referenceRequest(root, parts, req, url, () => body(req)));
+    }
     if (parts[0] === "reels") return send(res, 200, await reelRequest(projects, parts, req, url, () => body(req)));
     if (parts[0] === "events") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
