@@ -10,6 +10,7 @@
   "description": "An AI-native video editor: Claude edits a plan, the editor shows it live, and only the final file is rendered.",
   "scripts": {
     "studio": "tsx cli.ts",
+    "reel:setup": "bash fframes/reel/setup.sh",
     "dev": "tsx cli.ts serve",
     "typecheck": "tsc -p .",
     "test": "vitest run",

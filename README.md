@@ -4,6 +4,10 @@ An AI video editor for short-form reels and YouTube videos. You drop in a clip, 
 
 Every graphic is anchored to a spoken word, so it lands on what you say and follows your words through any re-cut. The graphics come from a kit of real components: Claude Code and Codex windows, real web pages, diagrams, code, charts and text cards.
 
+## Make a reel from a script
+
+[Set up the local renderer](fframes/reel/README.md) once, then choose **New reel**. Paste a script and generate a narrated first cut. **Add A-roll** matches a clean read to the script and keeps the faceless cut for comparison. Use **Import video** for the existing timeline editor.
+
 ## Quick start
 
 You need an Apple Silicon Mac (M1 or later). Transcription runs on the Mac with mlx-whisper.

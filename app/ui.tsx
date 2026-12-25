@@ -52,10 +52,8 @@ export const ThemeSwitch: React.FC = () => {
 export const Side: React.FC<{ on: "projects" | "gallery"; count?: number; onNew: () => void }> = ({ on, count, onNew }) => (
   <aside className="sidebar">
     <a className="brand" href="#/">Studio</a>
-    <button className="nav new" onClick={onNew}>
-      <PlusIcon />
-      New project
-    </button>
+    <a className="nav new" href="#/reel"><PlusIcon /> New reel</a>
+    <button className="nav" onClick={onNew}><ProjectsIcon /> Import video</button>
     <a className={`nav ${on === "projects" ? "on" : ""}`} href="#/">
       <ProjectsIcon />
       Projects

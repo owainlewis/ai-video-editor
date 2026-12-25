@@ -1,3 +1,5 @@
+import { reelRequest } from "./reels.ts";
+import type { Draft } from "../engine/reel.ts";
 // Studio's local server. Serves the editor (Vite), the project files (with byte ranges so video
 // seeks) and a small JSON API. It watches every project's edit.json: whenever the plan changes,
 // from the editor, from Claude in the chat panel or from Claude Code in a terminal, it saves a
@@ -303,6 +305,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       return send(res, 400, { error: "malformed URL" });
     }
 
+    if (parts[0] === "reels") return send(res, 200, await reelRequest(projects, parts, req, url, () => body(req)));
     if (parts[0] === "events") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write(`: hi\n\ndata: ${JSON.stringify({ type: "hello", boot })}\n\n`);
@@ -459,6 +462,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
           const dir = join(projects, d.name);
           try {
             const dirMtime = statSync(dir).mtimeMs;
+            const draft = existsSync(join(dir, "reel.json")) ? readJson<Draft>(join(dir, "reel.json")) : null;
             const issues: string[] = [];
             const status = liveStatus(dir);
             let meta: { duration: number; size: [number, number] } | null = null;
@@ -505,9 +509,10 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
                 : status;
             return [{
               slug: d.name,
-              title: plan?.title ?? d.name,
+              title: draft?.title ?? plan?.title ?? d.name,
+              ...(draft ? { scriptReel: true } : {}),
               canvas: plan?.canvas ?? "reel",
-              duration: meta?.duration,
+              duration: draft?.duration ?? meta?.duration,
               status: effectiveStatus,
               modified: Math.max(edited, dirMtime),
               thumb: existsSync(join(dir, "checks/frame.jpg")) ? `${d.name}/checks/frame.jpg` : null,

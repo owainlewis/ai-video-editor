@@ -25,6 +25,7 @@ export type Variants = { start: number; note?: string; items: Take[] };
 // A clip in the project's bin. "main" is the one the project was made from.
 export type BinClip = { id: string; name: string; duration: number; status: Status; ready: boolean };
 export type ProjectSummary = {
+  scriptReel?: boolean;
   slug: string; title: string; canvas: string; duration?: number; status: Status; modified: number; thumb: string | null; exported: boolean; review: { approved: number; total: number } | null;
   // Reels only: where approval has got to, and when it was approved (media/approve.ts).
   approval: { state: ApprovalState; at: string | null } | null;
@@ -128,7 +129,7 @@ export function watchRestarts(
   });
 }
 
-const json = async <T,>(res: Response): Promise<T> => {
+export const json = async <T,>(res: Response): Promise<T> => {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? res.statusText);
   return data as T;
