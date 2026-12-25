@@ -15,3 +15,13 @@ All positions use 1080 × 1920 design coordinates. Use local seconds for timing.
 | node, wire | Set node centers, widths and polarity. Connect the edges with a cubic curve and move a signal along it. |
 
 The library has no CLI or project data. The host chooses the renderer, codec, assets and timing.
+
+## Split reels
+
+Import `studio_motion::split` for [the reel workflow](../reel/README.md). Each surface is 1080 × 864. Put the lower one at y=1056. Compose the two surfaces, apply `transition` using time relative to the incoming cut, then draw `rail` last. The renderer keeps the same upper panel when a take replaces the lower one.
+
+- Use `rows`, `label` or `excerpt` for spoken or supplied copy. Pass already wrapped lines.
+- Use `tool` for a single mark or a sequence of named tools. Setup rasterizes the bundled SVGs. An empty mark gives a text label.
+- Use `terminal` for a real command and `action` for a named click target. The terminal stops typing early enough to read the whole command.
+- Use `flow` for an explicit relationship, `Population` for a measured part and whole, and `waveform` for the audio envelope at 30 Hz.
+- See the [Antonio study](../../docs/studies/ant-lon.md) for reference shots and suggested experiments.

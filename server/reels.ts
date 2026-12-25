@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import { join, extname } from "node:path";
 import type { IncomingMessage } from "node:http";
 import { ReelInput, scriptBeats, type Draft } from "../engine/reel.ts";
-import { reelFolders } from "../media/reel.ts";
+import { splitScripts } from "../engine/reel-art.ts";
+import { reelFolders, capturePath, screenSize } from "../media/reel.ts";
 import { liveStatus, setStatus, slugFor } from "../media/ingest.ts";
 import { readJson, ROOT, writeJson } from "../media/tools.ts";
 
@@ -13,18 +14,22 @@ const fail = (message: string, code = 400): never => {
   throw Object.assign(new Error(message), { code });
 };
 
-function start(dir: string, camera?: string) {
+function start(dir: string, camera?: string, others: string[] = []) {
+  const dirs = [dir, ...others];
   const log = openSync(join(dir, "job.log"), "a");
   try {
     const id = (camera ? "camera-" : "v1-") + randomUUID().slice(0, 8);
-    const child = spawn(process.execPath, ["--import", "tsx", "media/reel-worker.ts", dir, id, ...(camera ? [camera] : [])], {
+    const args = others.length
+      ? ["media/reel-batch.ts", ...dirs]
+      : ["media/reel-worker.ts", dir, id, ...(camera ? [camera] : [])];
+    const child = spawn(process.execPath, ["--import", "tsx", ...args], {
       cwd: ROOT,
       detached: true,
       stdio: ["ignore", log, log],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     });
-    setStatus(dir, "Starting", { pid: child.pid });
-    child.on("error", (e) => setStatus(dir, "Failed", { done: true, error: e.message }));
+    dirs.forEach((d, i) => setStatus(d, i ? "Queued" : "Starting", { pid: child.pid }));
+    child.on("error", (e) => dirs.forEach((d) => setStatus(d, "Failed", { done: true, error: e.message })));
     child.unref();
   } finally {
     closeSync(log);
@@ -40,20 +45,33 @@ export async function reelRequest(
 ) {
   const [, slug, action] = parts;
   if (!slug && req.method === "POST") {
-    const parsed = ReelInput.safeParse(await body());
-    if (!parsed.success) return fail(parsed.error.issues[0].message);
-    try {
-      scriptBeats(parsed.data.script);
-    } catch (e) {
-      return fail((e as Error).message);
-    }
-    const title = parsed.data.script.replaceAll("**", "").split(/\n/)[0].slice(0, 90).trim();
-    const name = slugFor(title + ".txt").replace(/-+$/, "") + "-" + randomUUID().slice(0, 8);
-    const dir = join(projects, name);
-    mkdirSync(dir);
-    writeJson(join(dir, "reel.json"), { ...parsed.data, title, slug: name });
-    start(dir);
-    return { slug: name };
+    const data = await body();
+    const scripts =
+      data && typeof data === "object" && "script" in data && typeof data.script === "string"
+        ? splitScripts(data.script)
+        : [];
+    if (!scripts.length || scripts.length > 10) return fail("Enter between one and ten scripts.");
+    const drafts = scripts.map((script) => {
+      const parsed = ReelInput.safeParse({ ...(data as object), script });
+      if (!parsed.success) return fail(parsed.error.issues[0].message);
+      try {
+        const beats = scriptBeats(script);
+        for (const beat of beats) if (beat.capture) screenSize(capturePath(reelFolders().broll, beat.capture));
+        const title = beats[0].text.slice(0, 90);
+        const slug = slugFor(title + ".txt").replace(/-+$/, "") + "-" + randomUUID().slice(0, 8);
+        return { ...parsed.data, title, slug };
+      } catch (e) {
+        return fail((e as Error).message);
+      }
+    });
+    const dirs = drafts.map((d) => {
+      const dir = join(projects, d.slug);
+      mkdirSync(dir);
+      writeJson(join(dir, "reel.json"), d);
+      return dir;
+    });
+    start(dirs[0], undefined, dirs.slice(1));
+    return drafts.length === 1 ? { slug: drafts[0].slug } : { slugs: drafts.map((d) => d.slug) };
   }
   if (slug === "folder" && req.method === "POST") {
     if (!["music", "broll", "sfx"].includes(action)) return fail("Unknown folder");

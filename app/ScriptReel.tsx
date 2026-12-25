@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { splitScripts } from "../engine/reel-art";
 import type { Draft } from "../engine/reel";
 import { json, type Status } from "./api";
 import "./script-reel.css";
@@ -8,7 +9,11 @@ let nextDraft: Settings | undefined;
 type Reel = Draft & { status: Status };
 const endpoint = "/api/reels";
 const post = (path: string, data: unknown) =>
-  fetch(endpoint + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  fetch(endpoint + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
 
 export function ScriptReel({ slug }: { slug?: string }) {
   const [copy] = useState(() => (slug ? undefined : nextDraft));
@@ -60,14 +65,15 @@ export function ScriptReel({ slug }: { slug?: string }) {
     setPending(file ? "Uploading A-roll" : "Starting");
     try {
       if (file) {
-        await fetch(endpoint + "/" + slug + "/camera?name=" + encodeURIComponent(file.name), { method: "POST", body: file }).then(
-          json,
-        );
+        await fetch(endpoint + "/" + slug + "/camera?name=" + encodeURIComponent(file.name), {
+          method: "POST",
+          body: file,
+        }).then(json);
         setDraft((d) => d && { ...d, status: { stage: "Matching your take", done: false } });
         refresh((n) => n + 1);
       } else {
-        const result = await post("", settings).then(json<{ slug: string }>);
-        location.hash = "#/reel/" + result.slug;
+        const result = await post("", settings).then(json<{ slug: string } | { slugs: string[] }>);
+        location.hash = "slugs" in result ? "#/" : "#/reel/" + result.slug;
       }
     } catch (e) {
       setError((e as Error).message);
@@ -77,14 +83,28 @@ export function ScriptReel({ slug }: { slug?: string }) {
   };
   const busy =
     pending || (offline ? "Waiting for Studio" : "") || (draft?.status && !draft.status.done ? draft.status.stage : "");
-  const count = script.trim() ? script.trim().split(/\s+/).length : 0;
+  const scripts = splitScripts(script).length;
+  const count = script.replace(/^\s*\[show:[^\]]+\]|^---$/gim, "").match(/\S+/g)?.length ?? 0;
   const file = draft?.[version];
   const src = file && "/" + slug + "/renders/" + file;
   const frozen = !!draft?.faceless;
   const problem = error || draft?.status?.error;
 
   return (
-    <main className="script-reel">
+    <main
+      className="script-reel"
+      onDragOver={(event) => {
+        if (frozen && event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        if (!frozen) return;
+        event.preventDefault();
+        if (busy) return;
+        const files = event.dataTransfer.files;
+        if (files.length !== 1) return setError("Drop one A-roll recording.");
+        void build(files[0]);
+      }}
+    >
       <header>
         <a href="#/">‹ &nbsp; Projects</a>
         <span className="spacer" />
@@ -102,8 +122,15 @@ export function ScriptReel({ slug }: { slug?: string }) {
             autoFocus={!slug}
             readOnly={frozen || !!busy || (!!slug && !draft)}
             placeholder="Paste your script here…"
-            value={script}
-            maxLength={6000}
+            value={
+              frozen
+                ? script
+                    .replace(/^\s*\[show:[^\]]+\]\s*/gim, "")
+                    .replaceAll("**", "")
+                    .replaceAll("\x60", "")
+                : script
+            }
+            maxLength={60100}
             onChange={(e) => setScript(e.target.value)}
           />
           <div className="sr-actions">
@@ -144,8 +171,8 @@ export function ScriptReel({ slug }: { slug?: string }) {
                 {draft.camera ? "Replace A-roll" : "Add A-roll"}
               </button>
             ) : (
-              <button className="primary" disabled={!count || !!busy} onClick={() => build()}>
-                Generate V1
+              <button className="primary" disabled={!scripts || scripts > 10 || !!busy} onClick={() => build()}>
+                {scripts > 1 ? `Generate ${scripts} reels` : "Generate V1"}
               </button>
             )}
             <input
@@ -160,9 +187,15 @@ export function ScriptReel({ slug }: { slug?: string }) {
               }}
             />
           </div>
+          {!frozen && !slug && (
+            <p className="sr-help">
+              Separate scripts with <code>---</code> on its own line (up to ten). For screen footage, put a file in
+              B-roll/captures and start the line with <code>[show: clip.mp4]</code>.
+            </p>
+          )}
           {frozen && (
             <p className="sr-help">
-              Use one clean read of this script. Studio keeps V1 and times the graphics to your recording.
+              Drop a clean take here to replace the lower panel and voice. Studio keeps V1 and retimes the graphics.
             </p>
           )}
           {offline && (

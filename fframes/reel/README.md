@@ -5,17 +5,35 @@ On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `
 ## Local setup
 
 - Install Node 22+, uv, current stable Rust (tested on 1.101), command line tools and FFmpeg with x264. Install whisper-cpp for A-roll and phrase alignment. Check that `whisper-cli` is on PATH.
-- Install Inter-Bold.ttf and Antonio-Bold.ttf under /Library/Fonts, JetBrainsMono-Regular.ttf under ~/Library/Fonts and the macOS supplemental Georgia Italic font. These are copied into the local cache only.
+- Install Inter-Regular.ttf and Inter-Bold.ttf under /Library/Fonts, JetBrainsMono-Regular.ttf under ~/Library/Fonts and the macOS supplemental Georgia Italic font. These are copied into the local cache only.
 - Setup downloads and verifies Kokoro v1.0 int8 and the voices file. With whisper-cli available it also installs the English small Whisper model. Set STUDIO_WHISPER_MODEL to a local model path to use another one. On older x264 hosts place a compatible arm64 libx264.a (tested with ABI 165) in fframes/reel/.cache/codec before building. The renderer uses GPL-enabled Fframes with Metal.
 - Rerun setup after changing the renderer. After setup narration, alignment, mixing and rendering run locally. The model is a stock voice. Speaker cloning and automatic shot recognition are outside this workflow.
+
+## Default reel style
+
+New reels use two 1080 × 864 panels. Graphics and screen evidence stay above the fixed 192px off-white caption band. A supporting graphic, voice waveform or B-roll plays below. Each caption uses the same 78px Inter font and baseline. The native [motion library](../motion/src/split.rs) includes logo cards, typing, excerpts, linked steps, action buttons and transitions. The [picture planner](../../engine/reel-art.ts) chooses from the actual words. Most cuts are straight. Chapter boundaries can get a warm burn, terminal and repository scenes a short glitch. Effects are spaced by at least three seconds.
+
+Separate up to ten scripts with `---` alone on a line. Generate once to queue them serially. Open individual drafts from Projects while the rest finish. The same API returns `{slugs: [...]}` for a batch. Each script can have up to 6,000 characters.
+
+### Real screen captures
+
+Save a recording or screenshot under **B-roll → captures**. Start a line with a silent cue to use it over the first spoken beat on that line.
+
+```text
+[show: signup.mp4] See how this **button sits too low**?
+Open the Elements panel.
+[show: styles.png] Here is the **extra margin**.
+```
+
+Record a close view of the action at source, ideally 2160 × 1728 or larger. Increase browser zoom before capturing small text. Studio fits the entire screen inside the panel without enlarging it and rejects fitted pictures below 480px wide or 144px tall. A screenshot cannot recover detail lost before import. The composer uses the local files you specify. It does not browse, invent product results, or put screen captures in the random B-roll pool. It saves a project copy for a later take.
 
 ## Editing
 
 Write one numbered item per paragraph. The parser recognises numbered chapters, a short command in backticks, a percentage, a quoted phrase, a simple A → B relationship and a closing prompt such as Comment “GUIDE”. Use **double asterisks** around a short phrase to suggest a headline in ordinary prose. The markers are silent. Watch the generated result to check names, pronunciation and automatic graphics. [Ten reference openings](../../docs/studies/reel-openings.md) explain the timing choices.
 
-Use **Add A-roll** with a single clean, centred read of the same script under ten minutes. Trim false starts first. The whole recording plays at its own pace. Studio matches spoken words to sentence starts and cuts back to the take around graphics and B-roll. It centre-crops landscape files to portrait. Different wording can cause a mismatch. The original faceless version remains available. **Save MP4** saves whichever version is selected.
+Use **Add A-roll** with a single clean, centred read of the same script under ten minutes. Trim false starts first. The whole recording plays at its own pace. Studio aligns the graphics to your words and retimes screen footage to preserve the visible action. The take fills the lower panel throughout. Frame your face near the centre of a landscape shot or in the upper half of a vertical one. Drop the file on the reel to upload it. Different wording can cause a mismatch. The original faceless version remains available. **Save MP4** saves whichever version is selected.
 
-The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. A texture fills missing footage. Silent footage is selected in filename order, preferring shots long enough for each line. The first audio file in music is the bed. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
+The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. The voice waveform fills missing footage. Silent footage is selected in filename order, preferring shots long enough for each line. The first audio file in music is the bed. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
 
 ## Agent access
 
