@@ -28,3 +28,30 @@ for (let y = 0; y < 1920; y++)
     burn.data[i + 3] = Math.round(254 * Math.sin((heat * Math.PI) / 2) ** 1.8);
   }
 writeFileSync(folder + "burn.png", PNG.sync.write(burn));
+
+// An oversize photographic light field. A low key warm rim moves behind the
+// content independently of the foreground. Generated locally, no stock image.
+const light = new PNG({ width: 1440, height: 2240 });
+let seed = 826;
+for (let y = 0; y < light.height; y++) {
+  for (let x = 0; x < light.width; x++) {
+    const u = x / light.width,
+      v = y / light.height;
+    const a = v - 0.42 - 0.41 * (u - 0.5) + 0.06 * Math.cos(6 * u + 2);
+    const b = v - 0.77 + 0.39 * (u - 0.5) - 0.04 * Math.sin(5 * u);
+    const ridge = (d, w) => Math.exp(-Math.abs(d) / w);
+    const right = u ** 3,
+      left = (1 - u) ** 2;
+    const fire = (ridge(a, 0.068) + ridge(a, 0.009) * 0.53) * right + ridge(b, 0.065) * left * 0.72;
+    const haze = 0.9 * ridge(a, 0.23) * right + 0.74 * ridge(b, 0.23) * left;
+    const sky = ridge(v - 0.3 + 0.23 * u, 0.18) * (1 - u);
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const n = (seed / 2 ** 32) * 6 - 3,
+      i = (y * light.width + x) * 4;
+    light.data[i] = Math.min(255, 11 + 13 * sky + 142 * haze + 178 * fire + n);
+    light.data[i + 1] = Math.min(255, 12 + 21 * sky + 32 * haze + 75 * fire + n);
+    light.data[i + 2] = Math.min(255, 14 + 37 * sky + 10 * haze + 26 * fire + n);
+    light.data[i + 3] = 255;
+  }
+}
+writeFileSync(folder + "ember.png", PNG.sync.write(light));

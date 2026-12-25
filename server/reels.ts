@@ -4,6 +4,7 @@ import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
 import { join, extname } from "node:path";
 import type { IncomingMessage } from "node:http";
+import { attachDirections } from "../engine/reel-direction.ts";
 import { ReelInput, scriptBeats, type Draft } from "../engine/reel.ts";
 import { splitScripts } from "../engine/reel-art.ts";
 import { reelFolders, capturePath, screenSize } from "../media/reel.ts";
@@ -56,10 +57,11 @@ export async function reelRequest(
       if (!parsed.success) return fail(parsed.error.issues[0].message);
       try {
         const beats = scriptBeats(script);
+        attachDirections(beats, parsed.data.visuals);
         for (const beat of beats) if (beat.capture) screenSize(capturePath(reelFolders().broll, beat.capture));
         const title = beats[0].text.slice(0, 90);
         const slug = slugFor(title + ".txt").replace(/-+$/, "") + "-" + randomUUID().slice(0, 8);
-        return { ...parsed.data, title, slug };
+        return { ...parsed.data, style: "editorial", title, slug };
       } catch (e) {
         return fail((e as Error).message);
       }

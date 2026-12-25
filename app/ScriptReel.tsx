@@ -4,7 +4,7 @@ import type { Draft } from "../engine/reel";
 import { json, type Status } from "./api";
 import "./script-reel.css";
 
-type Settings = Pick<Draft, "script" | "speed" | "music" | "musicStart">;
+type Settings = Pick<Draft, "script" | "speed" | "music" | "musicStart" | "visuals">;
 let nextDraft: Settings | undefined;
 type Reel = Draft & { status: Status };
 const endpoint = "/api/reels";
@@ -59,7 +59,13 @@ export function ScriptReel({ slug }: { slug?: string }) {
     };
   }, [slug, reload]);
 
-  const settings: Settings = { script, speed, music: (draft ?? copy)?.music, musicStart: (draft ?? copy)?.musicStart };
+  const settings: Settings = {
+    visuals: script === (draft ?? copy)?.script ? (draft ?? copy)?.visuals : undefined,
+    script,
+    speed,
+    music: (draft ?? copy)?.music,
+    musicStart: (draft ?? copy)?.musicStart,
+  };
   const build = async (file?: File) => {
     setError("");
     setPending(file ? "Uploading A-roll" : "Starting");
@@ -213,7 +219,7 @@ export function ScriptReel({ slug }: { slug?: string }) {
           )}
           {frozen && (
             <p className="sr-help">
-              Drop a clean take here to replace the lower panel and voice. Studio keeps V1 and retimes the graphics.
+              Drop your take here. Studio keeps the faceless cut and times the graphics to your voice.
             </p>
           )}
           {report && !busy && (
