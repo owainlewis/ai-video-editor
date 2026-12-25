@@ -1,11 +1,12 @@
 //! One compiled Fframes composition for every script. Read the timed production
 //! plan in the job directory, never compile generated text as code.
+use fframes::FFramesSyncedVideoFrame;
 use fframes::{
     AudioMap, AudioTimestamp::*, AudioTrack, Compressor, Duration, FFramesContext, Frame, Svgr,
     Video, svgr,
 };
 use serde::Deserialize;
-use studio_motion::*;
+use studio_motion::{Population, ease, push, ramp, split::*};
 #[path = "../../output.rs"]
 mod output;
 
@@ -14,6 +15,7 @@ struct Cut {
     frames: usize,
     shots: Vec<Shot>,
     music: bool,
+    levels: Vec<f32>,
 }
 #[derive(Deserialize)]
 struct Caption {
@@ -21,72 +23,132 @@ struct Caption {
     text: String,
 }
 #[derive(Deserialize)]
+struct Subject {
+    name: String,
+    mark: String,
+    at: f32,
+}
+#[derive(Deserialize)]
+struct Capture {
+    file: String,
+    size: [usize; 2],
+}
+#[derive(Deserialize)]
 struct Shot {
     captions: Vec<Caption>,
     at: f32,
-    kind: String,
+    graphic: String,
+    support: String,
     lines: Vec<String>,
-    focus: String,
+    detail: String,
+    subjects: Vec<Subject>,
+    reveal: f32,
+    transition: String,
+    screen: Option<Capture>,
     population: Option<[usize; 2]>,
     clip: Option<String>,
     sound: Option<String>,
 }
 
-fn words<'a>(s: &'a Shot, t: f32, center: f32, color: &'static str) -> Svgr<'a> {
-    let longest = s.lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f32;
-    let max_height = if s.population.is_some() { 277. } else { 455. };
-    let size = (1390. / longest)
-        .min(145.)
-        .min(max_height / s.lines.len() as f32);
-    let y = center - size * (s.lines.len() as f32 - 1.) * 0.51 + size * 0.31;
-    let text = s
-        .lines
-        .iter()
-        .enumerate()
-        .map(|(i, line)| {
-            title(
-                line,
-                y + i as f32 * size * 1.02,
-                size,
-                color,
-                ease(t, 0.07 * i as f32, 0.38),
-            )
-        })
-        .collect::<Vec<_>>();
-    svgr!(<g>{text}</g>)
-}
-
-const GOLD: &str = "#ffda98";
-fn serif<'a>(text: &'a str, y: f32, size: f32, color: &'static str, alpha: f32) -> Svgr<'a> {
-    let size = size.min(1420. / text.chars().count().max(1) as f32);
-    svgr!(<text x="540" y={y} text-anchor="middle" font-size={size} fill={color} font-family="Georgia" font-style="italic" letter-spacing={-0.037*size} opacity={alpha}>{text}</text>)
-}
-
-fn caption<'a>(s: &'a Shot, t: f32) -> Svgr<'a> {
-    if let Some(c) = s.captions.iter().rev().find(|c| c.at <= t) {
-        if s.kind == "title" && s.focus == c.text {
-            return svgr!(<g/>);
+impl Shot {
+    fn cue(&self, len: f32) -> f32 {
+        match self.graphic.as_str() {
+            "terminal" => self.reveal.min(len * 0.4),
+            "action" => self.reveal.max(0.45).min(len * 0.8),
+            "chapter" => -0.32,
+            _ => self.reveal,
         }
-        let shadow = serif(&c.text, 1456., 89., INK, 0.72);
-        let text = serif(&c.text, 1452., 89., WHITE, 1.);
-        svgr!(<g>{shadow}{text}</g>)
-    } else {
-        svgr!(<g/>)
+    }
+    fn tools<'a>(&'a self, ctx: &FFramesContext<'a, '_>, t: f32) -> Svgr<'a> {
+        let nodes = self
+            .subjects
+            .iter()
+            .enumerate()
+            .map(|(i, x)| tool(ctx, &x.name, &x.mark, i, self.subjects.len(), t - x.at))
+            .collect::<Vec<_>>();
+        surface(false, svgr!(<g>{nodes}</g>))
+    }
+    fn top<'a>(
+        &'a self,
+        ctx: &FFramesContext<'a, '_>,
+        frame: &Frame,
+        t: f32,
+        len: f32,
+    ) -> Svgr<'a> {
+        let focus = self.detail.as_str();
+        if let Some(c) = &self.screen {
+            let [w, h] = c.size;
+            let x = (1080 - w) / 2;
+            let y = (864 - h) / 2;
+            let picture = if c.file.ends_with(".png") {
+                let image = ctx.get_image(&c.file).unwrap();
+                svgr!(<image href={image.href()} x={x} y={y} width={w} height={h}/>)
+            } else {
+                let image = frame
+                    .video_frame_at(ctx, &c.file, t.into(), None)
+                    .unwrap()
+                    .into_image();
+                svgr!(<image href={image.href()} x={x} y={y} width={w} height={h}/>)
+            };
+            return surface(true, picture);
+        }
+        let art = match self.graphic.as_str() {
+            "tools" | "brand" => return self.tools(ctx, t),
+            "action" => action(focus, t, self.cue(len)),
+            "terminal" => {
+                let cue = self.cue(len);
+                return surface(false, terminal(focus, t - cue, len - cue));
+            }
+            "flow" => flow(focus, &self.lines[0], t, self.reveal),
+            "repo" => {
+                let icon = mark(ctx, "github.png", 540., 271., 220.);
+                let (owner, repo) = focus.split_once('/').unwrap();
+                let a = label(owner, 539., 69., "#696761");
+                let b = label(repo, 675., 96., DARK);
+                svgr!(<g>{icon}{a}<rect x="98" y="577" width={884.*ease(t,self.reveal,0.4)} height="126" rx="15" fill="#d5e3ff"/>{b}</g>)
+            }
+            "excerpt" => excerpt(
+                if matches!(focus, "" | "excerpt") {
+                    "“"
+                } else {
+                    focus
+                },
+                &self.lines,
+                t,
+            ),
+            "cta" => {
+                let a = label("Comment", 348., 95., PAPER);
+                let b = label(focus, 592., 214., PEACH);
+                let b = push(b, 0.92 + 0.08 * ease(t, self.reveal, 0.28), (540., 520.));
+                return surface(true, svgr!(<g>{a}{b}</g>));
+            }
+            "chapter" | "stat" => {
+                let a = label(focus, 316., 228., BLUE);
+                let b = rows(&self.lines, 563., 90., DARK, t);
+                let a = push(a, 0.85 + 0.15 * ease(t, self.reveal, 0.38), (540., 230.));
+                svgr!(<g>{a}{b}</g>)
+            }
+            "kinetic" => {
+                let body = self
+                    .captions
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        let n = self.captions.len();
+                        let size = (527. / n as f32).min(89.);
+                        let y = 416. + size * (0.35 + (i as f32 - (n - 1) as f32 / 2.) * 1.13);
+                        let active = t >= c.at && self.captions.get(i + 1).is_none_or(|v| t < v.at);
+                        let row = label(&c.text, y, size, if active { BLUE } else { DARK });
+                        svgr!(<g opacity={if t>=c.at{1.}else{0.16}}>{row}</g>)
+                    })
+                    .collect::<Vec<_>>();
+                svgr!(<g>{body}</g>)
+            }
+            _ => return surface(true, rows(&self.lines, 418., 139., PAPER, t)),
+        };
+        surface(false, art)
     }
 }
-
-fn headline<'a>(s: &'a Shot, t: f32, center: f32) -> Svgr<'a> {
-    let n = s.lines.len() as f32;
-    let width = s.lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f32;
-    let size = (1650. / width).min(245.).min(512. / n);
-    let labels=s.lines.iter().enumerate().map(|(i,line)|{
-        let a=ease(t,-0.07+i as f32*0.055,0.22);
-        let y=center+size*(0.40+(i as f32-(n-1.)/2.)*1.01+0.12*(1.-a));
-        svgr!(<text x="540" y={y} opacity={a} font-size={size} fill={PAPER} font-family="Antonio" font-weight="700" text-anchor="middle" letter-spacing={-0.034*size}>{line.as_str()}</text>)
-    }).collect::<Vec<_>>();
-    svgr!(<g>{labels}</g>)
-}
-
 impl Video for Cut {
     const WIDTH: usize = 1080;
     const HEIGHT: usize = 1920;
@@ -115,9 +177,13 @@ impl Video for Cut {
                     .fade_out(0.85),
             );
         }
-        for shot in &self.shots {
+        for (i, shot) in self.shots.iter().enumerate() {
             if let Some(sound) = &shot.sound {
-                let lead = if shot.kind == "chapter" { -0.32 } else { 0.05 };
+                let end = self
+                    .shots
+                    .get(i + 1)
+                    .map_or(self.frames as f32 / 30., |s| s.at);
+                let lead = shot.cue(end - shot.at);
                 a.push(
                     AudioTrack::new(sound, Second((shot.at + lead).max(0.))..Eof)
                         .normalize_lufs(-30.),
@@ -138,193 +204,52 @@ impl Video for Cut {
             .shots
             .get(i + 1)
             .map_or(self.frames as f32 / 30., |x| x.at);
-        let p = ramp(now, s.at, end - s.at);
-        let camera = s.clip.as_deref() == Some("camera.mp4");
-        let light = matches!(s.kind.as_str(), "stat" | "quote" | "flow");
-        let bg = if let Some(file) = s.clip.as_deref() {
-            // Working copies are 1080x1920, including the shot's exact running time.
-            let scale = if camera { 1. } else { 1. + 0.065 * p };
-            footage(
-                ctx,
-                &frame,
-                file,
-                if camera { now } else { t },
-                scale,
-                960.,
-                if camera { 0.09 } else { 0.18 },
-            )
+        let len = end - s.at;
+        let top = s.top(ctx, &frame, t, len);
+        let bottom = if let Some(file) = &s.clip {
+            let at = if file == "camera.mp4" { now } else { t };
+            let image = frame
+                .video_frame_at(ctx, file, at.into(), None)
+                .unwrap()
+                .into_image();
+            svgr!(<image href={image.href()} x="0" y="0" width="1080" height="864"/>)
         } else {
-            stage(ctx, light)
-        };
-        let art = match s.kind.as_str() {
-            "stat" if s.population.is_some() => {
-                let [selected, total] = s.population.unwrap();
-                let cols = ((total as f32 * 1.6).sqrt().ceil() as usize).max(10);
-                let chart = Population {
-                    total,
-                    selected,
-                    columns: cols,
+            match s.support.as_str() {
+                "tools" => s.tools(ctx, t),
+                "population" => {
+                    let [n, total] = s.population.unwrap();
+                    let columns = (total as f32 * 1.45).sqrt().ceil() as usize;
+                    let chart = Population {
+                        total,
+                        selected: n,
+                        columns,
+                    };
+                    let body = chart.draw(ease(t, s.reveal, 0.84), 142., 805., PEACH);
+                    surface(true, body)
                 }
-                .draw(ease(p, 0., 0.53), 1035., 810., INK);
-                let size = (1350. / s.focus.chars().count() as f32).min(306.);
-                let number = title(&s.focus, 652., size, INK, ease(t, -0.06, 0.36));
-                let text = words(s, t - 0.2, 845., INK);
-                svgr!(<g>{number}{text}{chart}</g>)
+                "title" => surface(true, rows(&s.lines, 399., 114., PAPER, t)),
+                _ => surface(true, waveform(&self.levels, frame.index)),
             }
-            "cta" => {
-                let heading = title("Comment", 784., 81., WHITE, ease(t, 0., 0.29));
-                let word = title(
-                    &s.focus,
-                    1040.,
-                    (1440. / s.focus.chars().count() as f32).min(235.),
-                    WHITE,
-                    ease(t, 0.22, 0.38),
-                );
-                let rule = marker(158., 1101., 764., 2., ease(t, 0.34, 0.44), WHITE);
-                svgr!(<g>{heading}{word}{rule}</g>)
-            }
-            "stat" => {
-                let size = (1280. / s.focus.chars().count() as f32).min(326.);
-                let numeral = title(&s.focus, 812., size, INK, ease(t, -0.08, 0.46));
-                let line = marker(304., 919., 472., 3., ease(t, 0.15, 0.57), INK);
-                let rest = words(s, t - 0.2, 1166., INK);
-                svgr!(<g>{numeral}{line}{rest}</g>)
-            }
-            "chapter" => {
-                let center = if camera { 1210. } else { 928. };
-                let n = s.lines.len() as f32;
-                let width = s.lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f32;
-                let size = (1420. / width).min(145.).min(432. / n);
-                let num = title(
-                    &s.focus,
-                    center - size * n * 0.5 - 46.,
-                    54.,
-                    GOLD,
-                    ease(t, -0.08, 0.24),
-                );
-                let labels = s
-                    .lines
-                    .iter()
-                    .enumerate()
-                    .map(|(j, line)| {
-                        let y = center + size * (0.3 + (j as f32 - (n - 1.) / 2.) * 1.03);
-                        serif(line, y, size, PAPER, ease(t, 0.04 + j as f32 * 0.055, 0.25))
-                    })
-                    .collect::<Vec<_>>();
-                svgr!(<g>{num}{labels}</g>)
-            }
-            "flow" => {
-                let a = node(&s.focus, 540., 727., 790., ease(t, 0., 0.31), false);
-                let b = node(&s.lines[0], 540., 1180., 790., ease(p, 0.41, 0.22), true);
-                let edge = wire((540., 786.), (540., 1121.), ramp(p, 0.12, 0.42), INK);
-                svgr!(<g>{edge}{a}{b}</g>)
-            }
-            "terminal" => {
-                let row = |i| s.lines.get(i).map_or("", String::as_str);
-                terminal(
-                    "Terminal",
-                    &s.focus,
-                    [row(0), row(1), row(2)],
-                    t,
-                    0.45,
-                    None,
-                )
-            }
-            "quote" if s.focus == "list" => {
-                let n = s.lines.len() as f32;
-                let labels = s
-                    .lines
-                    .iter()
-                    .enumerate()
-                    .map(|(j, line)| {
-                        let y = 960. + (j as f32 - (n - 1.) / 2.) * 164.;
-                        let size = (1380. / line.chars().count() as f32).min(104.);
-                        let word = title(
-                            line,
-                            y + size * 0.3,
-                            size,
-                            INK,
-                            ease(p, 0.07 + j as f32 * 0.68 / n, 0.12),
-                        );
-                        let rule = marker(
-                            150.,
-                            y + 82.,
-                            780.,
-                            1.,
-                            ease(p, j as f32 * 0.68 / n, 0.19),
-                            INK,
-                        );
-                        svgr!(<g>{word}{rule}</g>)
-                    })
-                    .collect::<Vec<_>>();
-                svgr!(<g>{labels}</g>)
-            }
-            "quote" if !s.focus.is_empty() && s.focus != "excerpt" => {
-                let size = (1410.
-                    / s.lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f32)
-                    .min(77.);
-                let h = 160. + size * 1.32 * s.lines.len() as f32;
-                let lines=s.lines.iter().enumerate().map(|(j,line)|{
-                    let y = 100.+size*(0.73+j as f32*1.32);
-                    let w = if (s.focus=="?" && j+1==s.lines.len()) || line.contains(&s.focus){(line.chars().count() as f32*size*0.45).min(840.)*ease(p,0.35,0.42)}else{0.};
-                    svgr!(<g><rect fill="#ffe29a" x="115" y={y-size*0.78} width={w} height={size}/><text fill={INK} x="125" y={y} font-family="Georgia" font-style="italic" font-size={size} letter-spacing={-0.037*size}>{line.as_str()}</text></g>)
-                }).collect::<Vec<_>>();
-                browser(
-                    if s.focus == "?" { "Question" } else { &s.focus },
-                    910. - h / 2.,
-                    h,
-                    svgr!(<g>{lines}</g>),
-                )
-            }
-            "quote" => {
-                let top = title("“", 636., 229., INK, ease(t, -0.1, 0.32));
-                let text = words(s, t, 961., INK);
-                let line = marker(244., 1300., 592., 4., ease(p, 0.23, 0.5), INK);
-                svgr!(<g>{top}{text}{line}</g>)
-            }
-            "title" => {
-                let main = headline(s, t, if camera { 1080. } else { 880. });
-                let sub = caption(s, t);
-                let reveal = s
-                    .captions
-                    .iter()
-                    .find(|c| {
-                        !s.focus.is_empty()
-                            && c.text
-                                .contains(s.focus.split_whitespace().next().unwrap_or(""))
-                    })
-                    .map_or(3.1, |c| c.at);
-                let alpha = 1. - ramp(t, reveal.min(3.12), 0.14);
-                let payoff = serif(
-                    &s.focus,
-                    if camera { 1110. } else { 929. },
-                    156.,
-                    GOLD,
-                    if s.focus.is_empty() {
-                        0.
-                    } else {
-                        ease(t, reveal, 0.22)
-                    },
-                );
-                svgr!(<g><g opacity={alpha}>{main}</g>{payoff}{sub}</g>)
-            }
-            _ => caption(s, t),
         };
-        let art = push(
-            art,
-            if camera || matches!(s.kind.as_str(), "chapter" | "title" | "caption") {
-                1.
-            } else {
-                0.965 + 0.057 * p
-            },
-            (540., 960.),
-        );
-        let fade = ramp(now, self.frames as f32 / 30. - 0.24, 0.24);
-        finish(
-            ctx,
-            frame.index,
-            svgr!(<g>{bg}{art}<rect width="1080" height="1920" fill={INK} opacity={fade}/></g>),
-        )
+        let film = svgr!(<g>{top}<g transform="translate(0 1056)">{bottom}</g></g>);
+        let target = self
+            .shots
+            .get(i + 1)
+            .filter(|n| n.at - now < 0.18)
+            .unwrap_or(s);
+        let film = transition(ctx, film, &target.transition, now - target.at);
+        let cue = s
+            .captions
+            .iter()
+            .rev()
+            .find(|c| c.at <= t)
+            .unwrap_or(&s.captions[0]);
+        let band = rail(&cue.text);
+        let grain = ctx.get_image("grain.png").unwrap();
+        let fade = ramp(now, self.frames as f32 / 30. - 0.18, 0.18);
+        svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}
+ <image href={grain.href()} x={-((frame.index*23%72) as f32)} y={-((frame.index*37%96) as f32)} width="1152" height="2016"/>
+ <rect width="1080" height="1920" fill={DARK} opacity={fade}/>{band}</svg>)
     }
 }
 fn main() -> std::process::ExitCode {

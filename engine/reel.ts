@@ -24,6 +24,7 @@ export type Draft = z.infer<typeof ReelInput> & {
 export type Beat = {
   text: string;
   kind: "title" | "chapter" | "stat" | "terminal" | "flow" | "quote" | "cta" | "caption";
+  capture?: string;
   population?: [number, number];
   focus: string;
   lines: string[];
@@ -59,11 +60,22 @@ function wrap(text: string, width = 18) {
 export function scriptBeats(script: string): Beat[] {
   const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
   const lines: string[] = [];
+  const captures = new Map<number, string>();
   const emphasis = new Map<number, string>();
   for (const para of script.split(/\n+/)) {
+    const show = para.trim().match(/^\[show:\s*([^\]]+)\]\s*/i);
+    if (show) {
+      if (
+        !/\.(?:png|jpe?g|webp|mov|mp4|m4v|webm|mkv)$/i.test(show[1]) ||
+        !/[a-z0-9]/i.test(para.trim().slice(show[0].length))
+      )
+        throw new Error("Add a capture filename and spoken text on the same line.");
+      captures.set(lines.length, show[1].trim());
+    } else if (/^\[show:/i.test(para.trim())) throw new Error("Use [show: filename] followed by a line of speech.");
     const marked = para.match(/\*\*([^*\n]{1,36})\*\*/)?.[1];
     const clean = para
       .trim()
+      .slice(show?.[0].length ?? 0)
       .replace(/^(?:#+|[-*])\s+/, "")
       .replaceAll("**", "");
     const prefix = clean.match(number)?.[0] ?? "";
@@ -85,117 +97,167 @@ export function scriptBeats(script: string): Beat[] {
     }
   }
   if (!lines.length || lines.length > 100) throw new Error("Use between 1 and 100 short sentences for a reel.");
-  return lines.map((text, i): Beat => {
-    const chapter = text.match(number)?.[1]?.toLowerCase();
-    const stat = text.match(/^(?:[$£€])?\d[\d,]*(?:\.\d+)?(?:%|x)?(?=\s)/i)?.[0];
-    const code =
-      text.match(/[\x60]([^\x60]{1,25})[\x60]/)?.[1] ?? text.match(/^(?:git |npm |\/)[\w ./-]{1,20}(?=$|[.!?]$)/i)?.[0];
-    const flow = text.replace(/[.!]$/, "").split(/\s+(?:→|->|becomes|turns into)\s+/i);
-    const quote = text.match(/[“"]([^”"]+)[”"]/)?.[1];
-    const reply = text.match(/^[Cc]omment\s+(?:[“"]([\w-]{1,16})[”"]|([A-Z][A-Z0-9_-]{1,15})\b)/);
-    if (reply) return { text, kind: "cta", focus: reply[1] ?? reply[2], lines: ["Comment", reply[1] ?? reply[2]] };
-    // Only illustrate lists and milestones that are explicit in the narration.
-    const items = text.match(/^(?:It works with|It supports|Choose from|You can use) (.+?)[.!]?$/i);
-    if (items) {
-      const labels = items[1].split(/,\s*(?:(?:and|or) )?| (?:and|or) /i);
-      if (labels.length >= 3 && labels.length <= 5 && labels.every((l) => l.length > 0 && l.length <= 19))
-        return { text, kind: "quote", focus: "list", lines: labels };
-    }
-    const milestone = text.match(/\b(?:passed|reached|hit) (\d{1,3}(?:,\d{3})+)(?: (.+?))[.!]?$/i);
-    if (milestone) return { text, kind: "stat", focus: milestone[1], lines: wrap(milestone[2]) };
-    const slash = text.match(/\bslash command called ([a-z]+(?: [a-z]+){0,3})[.!]?$/i);
-    if (slash && slash[1].length < 24) return { text, kind: "terminal", focus: "/" + slash[1].replaceAll(" ", "-"), lines: [] };
-    const file = text.match(/\b[\w-]{1,18}\.(?:md|json|toml|yaml|txt)\b/i);
-    if (file) return { text, kind: "quote", focus: file[0], lines: wrap(text, 21) };
-    const percent = text.match(/(?<![\d.,+-])\b(\d{1,3}(?:\.\d+)?)\s*(?:percent\b|%)/i);
-    if (!chapter && percent && +percent[1] <= 100) {
-      const before = text.slice(0, percent.index).trim();
-      const after = text.slice(percent.index! + percent[0].length).trim();
-      const context = before && after.length > 1 ? text.replace(percent[0], percent[1] + "%") : before || after;
-      if (context && context.length <= 80)
+  return lines
+    .map((text, i): Beat => {
+      const chapter = text.match(number)?.[1]?.toLowerCase();
+      const stat = text.match(/^(?:[$£€])?\d[\d,]*(?:\.\d+)?(?:%|x)?(?=\s)/i)?.[0];
+      const code =
+        text.match(/[\x60]([^\x60]{1,25})[\x60]/)?.[1] ??
+        text.match(/^(?:git |npm |\/)[\w ./-]{1,20}(?=$|[.!?]$)/i)?.[0];
+      const flow = text.replace(/[.!]$/, "").split(/\s+(?:→|->|becomes|turns into)\s+/i);
+      const quote = text.match(/[“"]([^”"]+)[”"]/)?.[1];
+      const reply = text.match(/^[Cc]omment\s+(?:[“"]([\w-]{1,16})[”"]|([A-Z][A-Z0-9_-]{1,15})\b)/);
+      if (reply) return { text, kind: "cta", focus: reply[1] ?? reply[2], lines: ["Comment", reply[1] ?? reply[2]] };
+      // Only illustrate lists and milestones that are explicit in the narration.
+      const items = text.match(/^(?:It works with|It supports|Choose from|You can use) (.+?)[.!]?$/i);
+      if (items) {
+        const labels = items[1].split(/,\s*(?:(?:and|or) )?| (?:and|or) /i);
+        if (labels.length >= 3 && labels.length <= 5 && labels.every((l) => l.length > 0 && l.length <= 19))
+          return { text, kind: "quote", focus: "list", lines: labels };
+      }
+      const milestone = text.match(/\b(?:passed|reached|hit) (\d{1,3}(?:,\d{3})+)(?: (.+?))[.!]?$/i);
+      if (milestone) return { text, kind: "stat", focus: milestone[1], lines: wrap(milestone[2]) };
+      const slash = text.match(/\bslash command called ([a-z]+(?: [a-z]+){0,3})[.!]?$/i);
+      if (slash && slash[1].length < 24)
+        return { text, kind: "terminal", focus: "/" + slash[1].replaceAll(" ", "-"), lines: [] };
+      const file = text.match(/\b[\w-]{1,18}\.(?:md|json|toml|yaml|txt)\b/i);
+      if (file) return { text, kind: "quote", focus: file[0], lines: wrap(text, 21) };
+      const percent = text.match(/(?<![\d.,+-])\b(\d{1,3}(?:\.\d+)?)\s*(?:percent\b|%)/i);
+      if (!chapter && percent && +percent[1] <= 100) {
+        const before = text.slice(0, percent.index).trim();
+        const after = text.slice(percent.index! + percent[0].length).trim();
+        const context = before && after.length > 1 ? text.replace(percent[0], percent[1] + "%") : before || after;
+        if (context && context.length <= 80)
+          return {
+            text,
+            kind: "stat",
+            focus: percent[1] + "%",
+            lines: wrap(context, 22),
+            population: Number.isInteger(+percent[1]) ? [+percent[1], 100] : undefined,
+          };
+      }
+      const marked = emphasis.get(i);
+      if (chapter && text.replace(number, "").replace(/[.!]/g, "").trim()) {
+        const label =
+          marked ??
+          text
+            .replace(number, "")
+            .replace(/[.!]$/, "")
+            .replace(/^Ask \w+ to /i, "")
+            .replace(/\s+(?:before|when|for|to review)\s+.+$/i, (end, at) => (at >= 12 ? "" : end));
         return {
           text,
-          kind: "stat",
-          focus: percent[1] + "%",
-          lines: wrap(context, 22),
-          population: Number.isInteger(+percent[1]) ? [+percent[1], 100] : undefined,
+          kind: "chapter",
+          focus: String(Number(chapter) || ordinals.indexOf(chapter) + 1).padStart(2, "0"),
+          lines: wrap(label[0].toUpperCase() + label.slice(1), 15),
         };
-    }
-    const marked = emphasis.get(i);
-    if (chapter && text.replace(number, "").replace(/[.!]/g, "").trim()) {
-      const label =
-        marked ??
-        text
-          .replace(number, "")
-          .replace(/[.!]$/, "")
-          .replace(/^Ask \w+ to /i, "")
-          .replace(/\s+(?:before|when|for|to review)\s+.+$/i, (end, at) => (at >= 12 ? "" : end));
-      return {
-        text,
-        kind: "chapter",
-        focus: String(Number(chapter) || ordinals.indexOf(chapter) + 1).padStart(2, "0"),
-        lines: wrap(label[0].toUpperCase() + label.slice(1), 15),
-      };
-    }
-    if (stat && stat.length <= 9) {
-      const rest = text.slice(stat.length).trim();
-      const total = Number(
-        lines[i - 1]
-          ?.match(/\b([\d,]+)\s+(?:people|users|testers|developers|customers|participants)\b/i)?.[1]
-          .replaceAll(",", ""),
-      );
-      const part = Number(stat.replaceAll(",", ""));
-      if (/^of them /i.test(rest) && Number.isInteger(part) && part <= total && total >= 100 && total <= 4000 && rest.length < 40)
-        return { text, kind: "stat", focus: stat, lines: wrap(rest.slice(8)), population: [part, total] };
-      return { text, kind: "stat", focus: stat, lines: wrap(rest) };
-    }
-    if (code) {
-      const rows = wrap(
-        text
-          .replaceAll("\x60", "")
-          .replace(code, "")
-          .replace(/\s+([.,!])/g, "$1")
-          .replace(/^[.:,]\s*/, "")
-          .trim(),
-        26,
-      );
-      if (rows.length <= 3) return { text, kind: "terminal", focus: code, lines: rows };
-    }
-    const send = text.match(/\bsend (?:the |a |an )?([\w -]{2,20}?) (?:back )?to ([\w.-]{2,20})\b/i);
-    if (send && !marked && !/^(it|them|that)$/i.test(send[1])) return { text, kind: "flow", focus: send[1], lines: [send[2]] };
-    if (flow.length === 2 && flow.every((x) => x.length <= 23)) return { text, kind: "flow", focus: flow[0], lines: [flow[1]] };
-    if (quote && !marked) return { text, kind: "quote", focus: "", lines: wrap(quote) };
-    if (marked && marked.split(/\s+/).length >= 5 && text.endsWith("."))
-      return { text, kind: "quote", focus: "excerpt", lines: wrap(marked, 18) };
-    const subject = text.match(/\b(?:showed|gave|sent|offered) (.+?) to ([\d,]+ [\w-]+)\b/i);
-    const list = text.match(/^here are (.+?) based on /i)?.[1];
-    if (i > 0 && !marked && text.endsWith("?")) return { text, kind: "quote", focus: "?", lines: wrap(text, 20) };
-    if (i === 0 || marked || list) {
-      const label = marked ?? subject?.[1] ?? list ?? text;
-      return { text, kind: "title", focus: subject?.[2] ?? "", lines: wrap(label.replace(/[.!]$/, "").toUpperCase(), 14) };
-    }
-    return { text, kind: "caption", focus: "", lines: wrap(text) };
-  });
+      }
+      if (stat && stat.length <= 9) {
+        const rest = text.slice(stat.length).trim();
+        const total = Number(
+          lines[i - 1]
+            ?.match(/\b([\d,]+)\s+(?:people|users|testers|developers|customers|participants)\b/i)?.[1]
+            .replaceAll(",", ""),
+        );
+        const part = Number(stat.replaceAll(",", ""));
+        if (
+          /^of them /i.test(rest) &&
+          Number.isInteger(part) &&
+          part <= total &&
+          total >= 100 &&
+          total <= 4000 &&
+          rest.length < 40
+        )
+          return { text, kind: "stat", focus: stat, lines: wrap(rest.slice(8)), population: [part, total] };
+        return { text, kind: "stat", focus: stat, lines: wrap(rest) };
+      }
+      if (code) {
+        const rows = wrap(
+          text
+            .replaceAll("\x60", "")
+            .replace(code, "")
+            .replace(/\s+([.,!])/g, "$1")
+            .replace(/^[.:,]\s*/, "")
+            .trim(),
+          26,
+        );
+        if (rows.length <= 3) return { text, kind: "terminal", focus: code, lines: rows };
+      }
+      const send = text.match(/\bsend (?:the |a |an )?([\w -]{2,20}?) (?:back )?to ([\w.-]{2,20})\b/i);
+      if (send && !marked && !/^(it|them|that)$/i.test(send[1]))
+        return { text, kind: "flow", focus: send[1], lines: [send[2]] };
+      if (flow.length === 2 && flow.every((x) => x.length <= 23))
+        return { text, kind: "flow", focus: flow[0], lines: [flow[1]] };
+      if (quote && !marked) return { text, kind: "quote", focus: "", lines: wrap(quote) };
+      if (marked && marked.split(/\s+/).length >= 5 && text.endsWith("."))
+        return { text, kind: "quote", focus: "excerpt", lines: wrap(marked, 18) };
+      const subject = text.match(/\b(?:showed|gave|sent|offered) (.+?) to ([\d,]+ [\w-]+)\b/i);
+      const list = text.match(/^here are (.+?) based on /i)?.[1];
+      if (i > 0 && !marked && text.endsWith("?")) return { text, kind: "quote", focus: "?", lines: wrap(text, 20) };
+      if (i === 0 || marked || list) {
+        const label = marked ?? subject?.[1] ?? list ?? text;
+        return {
+          text,
+          kind: "title",
+          focus: subject?.[2] ?? "",
+          lines: wrap(label.replace(/[.!]$/, "").toUpperCase(), 14),
+        };
+      }
+      return { text, kind: "caption", focus: "", lines: wrap(text) };
+    })
+    .map((beat, i) => (captures.has(i) ? { ...beat, capture: captures.get(i) } : beat));
 }
 
 // Keep short spoken phrases together. Caption breaks never change the narration.
 export function phrases(text: string) {
   return text
     .replaceAll("\x60", "")
+    .replace(/\/[\w-]{14,}/g, (command) => command.replaceAll("-", " "))
     .split(/\s+(?=\d[\d,]*\s+(?:people|users|testers|developers|customers|participants)\b)/i)
-    .flatMap((part) => wrap(part, 17))
+    .flatMap((part) => {
+      const rows: string[] = [];
+      let row = "",
+        units = 0;
+      // Width budget in ems for fixed 78px Inter. Break long identifiers without shrinking the band.
+      for (const word of part.split(/\s+/)) {
+        const measure = (s: string) =>
+          Array.from(s).reduce(
+            (n, c) =>
+              n +
+              (/[MW@%mw]/.test(c)
+                ? 1.06
+                : /[ilI.,!':;|]/.test(c)
+                  ? 0.35
+                  : /[A-Z0-9]/.test(c)
+                    ? 0.79
+                    : /[a-z]/.test(c)
+                      ? 0.65
+                      : 1.1),
+            0,
+          );
+        if (row && (units + measure(word) > 11.55 || row.split(" ").length >= 3)) {
+          rows.push(row);
+          row = "";
+          units = 0;
+        }
+        if (row) {
+          row += " ";
+          units += 0.3;
+        }
+        for (const char of word) {
+          if (units + measure(char) > 12) {
+            rows.push(row);
+            row = "";
+            units = 0;
+          }
+          row += char;
+          units += measure(char);
+        }
+      }
+      if (row) rows.push(row);
+      return rows;
+    })
     .map((text) => ({ text }));
-}
-
-export function cameraBeats(beats: Beat[], broll: boolean) {
-  const camera = beats.map(
-    (beat, i) =>
-      !["terminal", "flow", "quote", "stat"].includes(beat.kind) &&
-      !(broll && beat.kind === "caption" && beats[i - 1]?.kind === "chapter" && i < beats.length - 1),
-  );
-  // Give a graphics-only script an on-camera opening with the spoken caption.
-  if (camera.length && !camera.includes(true)) camera[0] = true;
-  return camera;
 }
 
 export function alignTake(beats: Pick<Beat, "text">[], words: { text: string; start: number }[], duration: number) {

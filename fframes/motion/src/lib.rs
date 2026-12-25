@@ -186,3 +186,5 @@ pub fn browser<'a>(host: &'a str, top: f32, h: f32, body: Svgr<'a>) -> Svgr<'a> 
         <g transform="translate(0 100)">{body}</g>
     </g>)
 }
+
+pub mod split;

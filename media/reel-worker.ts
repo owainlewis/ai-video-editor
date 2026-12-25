@@ -1,10 +1,11 @@
 // A detached Studio job. Only switch the active version after a complete, playable render.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { readFileSync, cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { extname, basename, join, relative } from "node:path";
 import { homedir } from "node:os";
-import { alignTake, cameraBeats, scriptBeats, phrases, type Draft } from "../engine/reel.ts";
-import { reelMusic, reelAssets, reelFolders, reelRuntime } from "./reel.ts";
+import { alignTake, scriptBeats, type Draft } from "../engine/reel.ts";
+import { pictures, captionCues, screenTiming, transitions } from "../engine/reel-art.ts";
+import { screenSize, capturePath, reelMusic, reelAssets, reelFolders, reelRuntime } from "./reel.ts";
 import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from "./tools.ts";
 import { setStatus } from "./ingest.ts";
 
@@ -16,7 +17,7 @@ const progress = (stage: string) => setStatus(dir, stage);
 const videoArgs = [
   "-an",
   "-vf",
-  "fps=30,crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=1080:1920,setsar=1",
+  "fps=30,crop='min(iw,ih*5/4)':'min(ih,iw*4/5)':(iw-ow)/2:(ih-oh)*0.25,scale=1080:864:flags=lanczos,setsar=1",
   "-c:v",
   "libx264",
   "-crf",
@@ -33,17 +34,69 @@ function transcribe(voice: string) {
   ffmpeg(["-i", voice, "-ar", "16000", wav]);
   const out = join(scratch, "spoken");
   run("whisper-cli", ["-m", model, "-f", wav, "-oj", "-ml", "1", "-sow", "-of", out]);
-  return readJson<{ transcription: { text: string; offsets: { from: number } }[] }>(out + ".json").transcription.map((w) => ({
-    text: w.text,
-    start: w.offsets.from / 1000,
-  }));
+  return readJson<{ transcription: { text: string; offsets: { from: number } }[] }>(out + ".json").transcription.map(
+    (w) => ({
+      text: w.text,
+      start: w.offsets.from / 1000,
+    }),
+  );
+}
+
+// Sample the actual voice at 30 Hz. Keep the waveform independent of scene boundaries.
+function levels(voice: string, frames: number) {
+  const wav = join(scratch, "envelope.raw");
+  ffmpeg(["-i", voice, "-ac", "1", "-ar", "6000", "-f", "s16le", wav]);
+  const samples = readFileSync(wav);
+  return Array.from({ length: frames }, (_, i) => {
+    let sum = 0;
+    for (let j = i * 400; j < Math.min(samples.length - 1, i * 400 + 400); j += 2)
+      sum += (samples.readInt16LE(j) / 32768) ** 2;
+    return Math.min(1, Math.sqrt(Math.sqrt(sum / 200) * 4));
+  });
+}
+
+function prepareScreen(root: string, name: string, i: number, length: number, previous?: number) {
+  // Save the unscaled original with V1 so a later take uses exactly the same picture.
+  const ext = extname(name).toLowerCase();
+  const original = join(dir, "workspace", "capture-" + i + ext);
+  if (!existsSync(original)) {
+    const path = capturePath(root, name);
+    mkdirSync(join(dir, "workspace"), { recursive: true });
+    cpSync(path, original);
+  }
+  const still = /^\.(?:png|jpe?g|webp)$/.test(ext);
+  const file = "screen" + i + (still ? ".png" : ".mp4");
+  const size = screenSize(original);
+  const [w, h] = size;
+  // Downsample once. Retain the full frame, including the page edges and attribution.
+  const scale = "scale=" + w + ":" + h + ":flags=lanczos,setsar=1";
+  const timing = still ? undefined : screenTiming(length, probeDuration(original), previous);
+  const options = !timing
+    ? ["-frames:v", "1", "-vf", scale]
+    : [
+        "-t",
+        String(length + 0.16),
+        "-vf",
+        `trim=duration=${timing.visible},setpts=(PTS-STARTPTS)*${timing.ratio},${scale},fps=30,tpad=stop_mode=clone:stop_duration=${length + 0.2}`,
+        "-c:v",
+        "libx264",
+        "-crf",
+        "14",
+        "-preset",
+        "veryfast",
+        "-pix_fmt",
+        "yuv420p",
+      ];
+  ffmpeg(["-i", original, "-an", ...options, join(media, file)]);
+  return { file, size, timing };
 }
 
 function produce() {
   const draft = readJson<Draft>(join(dir, "reel.json"));
   const beats = scriptBeats(draft.script);
   const paths = reelFolders();
-  if (!existsSync(binary)) throw new Error("Run npm run reel:setup in Studio to install the local narrator and Fframes.");
+  if (!existsSync(binary))
+    throw new Error("Run npm run reel:setup in Studio to install the local narrator and Fframes.");
   cpSync(join(reelRuntime, "stage"), media, { recursive: true });
   const voice = join(media, "voice.wav");
   let starts: number[];
@@ -65,7 +118,12 @@ function produce() {
     ]);
   } else {
     progress("Recording the voiceover");
-    const lines = beats.map((b) => b.text.replaceAll("\x60", "").replace(/→|->/g, " to "));
+    const lines = beats.map((b) =>
+      b.text
+        .replaceAll("\x60", "")
+        .replace(/→|->/g, " to ")
+        .replace(/\/([a-z]+(?:-[a-z]+)+)\b/gi, (_, cmd: string) => " slash " + cmd.replaceAll("-", " ")),
+    );
     const result = spawnSync(join(reelRuntime, "voice/bin/python"), [join(ROOT, "fframes/reel/voice.py")], {
       cwd: scratch,
       input: JSON.stringify([lines, draft.speed]),
@@ -84,29 +142,41 @@ function produce() {
   const duration = probeDuration(voice);
   if (!Number.isFinite(duration) || starts.length !== beats.length) throw new Error("Empty narration");
   progress("Cutting the pictures");
-  const clips = reelAssets(paths.broll, true);
+  const prior =
+    recording && beats.some((b) => b.capture) && draft.faceless
+      ? readJson<{ frames: number; shots: { at: number }[] }>(
+          join(dir, "renders", draft.faceless.replace(/\.mp4$/, ".json")),
+        )
+      : undefined;
+  const clips = reelAssets(paths.broll, true).filter((f) => !relative(paths.broll, f).startsWith("captures/"));
   const track = reelMusic(paths.music, draft.music);
   const sfx = reelAssets(paths.sfx);
   const durations = new Map<string, number>();
   const used = new Map<string, number>();
   const effects = new Map<string, string>();
-  const presenter = recording ? cameraBeats(beats, clips.length > 0) : [];
   // Keep cuts repeatable on a reread, with a different starting angle for different scripts.
   let shotIndex = Array.from(draft.script).reduce((a, c) => a + c.charCodeAt(0), 0) % Math.max(clips.length, 1);
   const shots = beats.map((beat, i) => {
     const at = starts[i];
     const length = (starts[i + 1] ?? duration) - at;
-    const camera = presenter[i];
-    const kind = camera && ["terminal", "flow", "quote", "stat"].includes(beat.kind) ? "caption" : beat.kind;
+    const spoken = words
+      .filter((w) => w.start >= at && w.start < at + length)
+      .map((w) => ({ ...w, start: w.start - at }));
+    const captions = captionCues(beat.text, spoken, length);
+    const art = pictures(beat, captions, i);
+    const previous = prior?.shots[i] ? (prior.shots[i + 1]?.at ?? prior.frames / 30) - prior.shots[i].at : undefined;
+    const screen = beat.capture ? prepareScreen(paths.broll, beat.capture, i, length, previous) : undefined;
+    const kind = beat.kind;
     let clip: string | undefined, source: string | undefined;
-    if (camera) clip = "camera.mp4";
-    else if (clips.length && ["title", "chapter", "terminal", "cta", "caption"].includes(kind)) {
+    if (recording) clip = "camera.mp4";
+    else if (clips.length && art.support === "footage") {
       // Prefer enough real motion for the whole shot. Never rewind halfway through a gesture.
       source = clips[shotIndex % clips.length];
       for (let n = 0; n < clips.length; n++) {
         const candidate = clips[shotIndex++ % clips.length];
         if (!durations.has(candidate)) durations.set(candidate, probeDuration(candidate));
-        if (durations.get(candidate)! >= length || durations.get(candidate)! > durations.get(source)!) source = candidate;
+        if (durations.get(candidate)! >= length || durations.get(candidate)! > durations.get(source)!)
+          source = candidate;
         if (durations.get(source)! >= length) break;
       }
       clip = "b" + i + ".mp4";
@@ -125,23 +195,14 @@ function produce() {
         join(media, clip),
       ]);
     }
-    const groups = phrases(beat.text);
-    const spoken = words.filter((w) => w.start >= at && w.start < at + length).map((w) => ({ ...w, start: w.start - at }));
-    let cues: number[];
-    try {
-      cues = alignTake(groups, spoken, length);
-    } catch {
-      cues = groups.map((_, j) => (length * j) / groups.length);
-    }
-    const captions = groups.map((g, j) => ({ text: g.text, at: cues[j] }));
     const pattern =
       kind === "chapter" && Number(beat.focus) % 2 === 1
         ? /whoosh|thud/i
-        : kind === "terminal"
+        : art.graphic === "terminal"
           ? /key/i
           : kind === "stat"
             ? /accent|chime/i
-            : kind === "flow" || kind === "cta"
+            : kind === "flow" || kind === "cta" || art.graphic === "action"
               ? /click|tap/i
               : null;
     const effect = i && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
@@ -152,6 +213,8 @@ function produce() {
     }
     return {
       ...beat,
+      ...art,
+      screen,
       at,
       kind,
       captions,
@@ -186,8 +249,11 @@ function produce() {
     ]);
   }
   const frames = Math.ceil(duration * 30);
+  const changes = transitions(shots);
   const plan = {
-    shots,
+    style: "split",
+    levels: levels(voice, frames),
+    shots: shots.map((s, i) => ({ ...s, transition: changes[i] })),
     frames,
     music: !!track,
     track: track && relative(paths.music, track),

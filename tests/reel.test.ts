@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
 import type { IncomingMessage } from "node:http";
-import { alignTake, cameraBeats, phrases, ReelInput, scriptBeats } from "../engine/reel.ts";
-import { reelAssets, reelMusic } from "../media/reel.ts";
+import { alignTake, phrases, ReelInput, scriptBeats } from "../engine/reel.ts";
+import { captionCues, pictures, screenTiming, fitCapture, splitScripts, transitions } from "../engine/reel-art.ts";
+import { capturePath, reelAssets, reelMusic } from "../media/reel.ts";
 import { reelRequest } from "../server/reels.ts";
 
 describe("script reels", () => {
@@ -77,15 +78,73 @@ describe("script reels", () => {
       .map((text, start) => ({ text, start }));
     expect(() => alignTake(beats, heard, 14)).toThrow("Only 5%");
   });
-  it("keeps the presenter visible on a graphics-only script", () => {
-    expect(cameraBeats(scriptBeats("42% are open.\n58% are closed."), true)).toEqual([true, false]);
+  it("plans a fixed split with content drawn from the spoken line", () => {
+    const scene = (text: string) => pictures(scriptBeats(text)[0], captionCues(text, [], 4), 0);
+    expect(scene("42% of the tests passed.")).toMatchObject({ graphic: "stat", support: "population" });
+    expect(scene("Open GitHub studio/video.")).toMatchObject({ graphic: "repo", detail: "studio/video" });
+    expect(scene("Click Send in the toolbar.")).toMatchObject({ graphic: "action", detail: "Send" });
+    expect(scene("Chrome works with Claude Code.").subjects.map((x) => x.name)).toEqual(["Chrome", "Claude Code"]);
+    expect(scene("Run `npm test`.")).toMatchObject({ graphic: "terminal", detail: "npm test" });
+    expect(scene("It supports constructor, test, and code.").subjects[0].mark).toBe("");
+    expect(scene("Comment AGENT for details.").graphic).toBe("cta");
+  });
+  it("only applies burn and glitch on separated chapter and technology cuts", () => {
+    expect(
+      transitions(
+        ["chapter", "repo", "terminal", "chapter", "brand", "chapter"].map((graphic, i) => ({ at: i * 2, graphic })),
+      ),
+    ).toEqual(["cut", "cut", "glitch", "cut", "cut", "burn"]);
+  });
+  it("keeps the band readable and breaks a long command on word boundaries", () => {
+    const words = "Click the button in the toolbar".split(" ").map((text, i) => ({ text, start: i * 0.07 }));
+    const cues = captionCues("Click the button in the toolbar", words, 3);
+    expect(cues.map((c) => c.text)).toEqual(["Click the button", "in the toolbar"]);
+    expect(cues[0].at).toBe(0);
+    expect(cues[1].at).toBeGreaterThanOrEqual(0.38);
+    expect(
+      phrases("Try `/inspect-in-devtools` now.")
+        .map((c) => c.text)
+        .join(" "),
+    ).toContain("/inspect in devtools");
+  });
+  it("never enlarges a capture or narrates its source", () => {
+    const [a, b] = scriptBeats("[show: captures/form.mp4] See this. Next line.");
+    expect(a).toMatchObject({ text: "See this.", capture: "captures/form.mp4" });
+    expect(b.capture).toBeUndefined();
+    expect(screenTiming(2, 5, 3)).toEqual({ visible: 3, ratio: 2 / 3 });
+    expect(screenTiming(5, 3)).toEqual({ visible: 3, ratio: 1 });
+    expect(fitCapture(418, 240)).toEqual([418, 240]);
+    expect(fitCapture(2160, 1728)).toEqual([1080, 864]);
+    expect(fitCapture(1920, 1080)).toEqual([1080, 606]);
+    expect(() => scriptBeats("[show: sample.mp4]")).toThrow();
+  });
+  it("validates an entire batch before creating any projects", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "reels-"));
+    try {
+      const request = (script: string) =>
+        reelRequest(dir, ["reels"], { method: "POST" } as IncomingMessage, new URL("http://localhost"), async () => ({
+          script,
+        }));
+      expect(splitScripts("First.\n\n---\r\nSecond.")).toEqual(["First.", "Second."]);
+      await expect(request(Array(11).fill("Test.").join("\n---\n"))).rejects.toMatchObject({ code: 400 });
+      await expect(request("Valid.\n---\n" + "X".repeat(6010))).rejects.toMatchObject({ code: 400 });
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
   it("prefers top level media and ignores hidden and non-media files", () => {
     const dir = mkdtempSync(join(tmpdir(), "reel-assets-"));
     try {
       mkdirSync(join(dir, "alt"));
-      for (const f of ["top.wav", "alt/second.mp3", ".hidden.wav", "clip.mov", "notes.md"]) writeFileSync(join(dir, f), "");
+      for (const f of ["top.wav", "alt/second.mp3", ".hidden.wav", "clip.mov", "notes.md"])
+        writeFileSync(join(dir, f), "");
       expect(reelAssets(dir).map((f) => basename(f))).toEqual(["top.wav", "second.mp3"]);
+      mkdirSync(join(dir, "captures"));
+      writeFileSync(join(dir, "captures", "site.png"), "");
+      expect(capturePath(dir, "site.png")).toBe(join(dir, "captures/site.png"));
+      expect(() => capturePath(dir, "clip.mov")).toThrow();
+      expect(() => capturePath(dir, "../clip.mov")).toThrow();
       expect(reelMusic(dir)).toBe(join(dir, "top.wav"));
       expect(reelMusic(dir, "alt/second.mp3")).toBe(join(dir, "alt/second.mp3"));
       expect(() => reelMusic(dir, "../top.wav")).toThrow("existing file");
