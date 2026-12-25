@@ -19,12 +19,15 @@ export type Draft = z.infer<typeof ReelInput> & {
   title: string;
   faceless?: string;
   camera?: string;
+  review?: import("./reel-qa.ts").Review;
+  takeReview?: import("./reel-qa.ts").Review;
   duration?: number;
 };
 export type Beat = {
   text: string;
   kind: "title" | "chapter" | "stat" | "terminal" | "flow" | "quote" | "cta" | "caption";
   capture?: string;
+  change?: { name: string; before: string; after: string };
   population?: [number, number];
   focus: string;
   lines: string[];
@@ -60,9 +63,28 @@ function wrap(text: string, width = 18) {
 export function scriptBeats(script: string): Beat[] {
   const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
   const lines: string[] = [];
+  const changes = new Map<number, NonNullable<Beat["change"]>>();
   const captures = new Map<number, string>();
   const emphasis = new Map<number, string>();
-  for (const para of script.split(/\n+/)) {
+  for (let para of script.split(/\n+/)) {
+    // A silent editor cue for a before/after diff, attached to the first sentence.
+    if (/\[change:/i.test(para)) {
+      const cue = para.match(/\s*\[change:\s*([^\]|]+)\|([^\]|]+?)\s*->\s*([^\]|]+)\]\s*$/i);
+      const [name, before, after] = cue?.slice(1).map((s) => s.trim()) ?? [];
+      para = para.slice(0, cue?.index);
+      if (
+        /\[change:/i.test(para) ||
+        !name ||
+        !before ||
+        !after ||
+        before === after ||
+        name.length > 27 ||
+        Math.max(before.length, after.length) > 24 ||
+        !/[a-z0-9]/i.test(para)
+      )
+        throw new Error("End a spoken line with [change: file | before -> after]. Use short, different values.");
+      changes.set(lines.length, { name, before, after });
+    }
     const show = para.trim().match(/^\[show:\s*([^\]]+)\]\s*/i);
     if (show) {
       if (
@@ -126,7 +148,9 @@ export function scriptBeats(script: string): Beat[] {
       if (!chapter && percent && +percent[1] <= 100) {
         const before = text.slice(0, percent.index).trim();
         const after = text.slice(percent.index! + percent[0].length).trim();
-        const context = before && after.length > 1 ? text.replace(percent[0], percent[1] + "%") : before || after;
+        const context =
+          emphasis.get(i) ??
+          (before && after.length > 1 ? text.replace(percent[0], percent[1] + "%") : before || after);
         if (context && context.length <= 80)
           return {
             text,
@@ -184,7 +208,7 @@ export function scriptBeats(script: string): Beat[] {
         if (rows.length <= 3) return { text, kind: "terminal", focus: code, lines: rows };
       }
       const send = text.match(/\bsend (?:the |a |an )?([\w -]{2,20}?) (?:back )?to ([\w.-]{2,20})\b/i);
-      if (send && !marked && !/^(it|them|that)$/i.test(send[1]))
+      if (send && !marked && !/^(it|them|that)\b/i.test(send[1]))
         return { text, kind: "flow", focus: send[1], lines: [send[2]] };
       if (flow.length === 2 && flow.every((x) => x.length <= 23))
         return { text, kind: "flow", focus: flow[0], lines: [flow[1]] };
@@ -205,7 +229,11 @@ export function scriptBeats(script: string): Beat[] {
       }
       return { text, kind: "caption", focus: "", lines: wrap(text) };
     })
-    .map((beat, i) => (captures.has(i) ? { ...beat, capture: captures.get(i) } : beat));
+    .map((beat, i) => ({
+      ...beat,
+      ...(captures.has(i) && { capture: captures.get(i) }),
+      ...(changes.has(i) && { change: changes.get(i) }),
+    }));
 }
 
 // Keep short spoken phrases together. Caption breaks never change the narration.

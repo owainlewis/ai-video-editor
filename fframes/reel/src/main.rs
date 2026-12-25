@@ -34,7 +34,16 @@ struct Capture {
     size: [usize; 2],
 }
 #[derive(Deserialize)]
+struct Change {
+    name: String,
+    before: String,
+    after: String,
+}
+#[derive(Deserialize)]
 struct Shot {
+    change: Option<Change>,
+    #[serde(default)]
+    sustained: bool,
     captions: Vec<Caption>,
     at: f32,
     graphic: String,
@@ -90,7 +99,13 @@ impl Shot {
                     .into_image();
                 svgr!(<image href={image.href()} x={x} y={y} width={w} height={h}/>)
             };
-            return surface(true, picture);
+            // Ease into native resolution without upsampling the original capture.
+            let scale = if self.support == "change" && c.file.ends_with(".png") {
+                0.93 + 0.07 * ease(t, 0., len)
+            } else {
+                1.
+            };
+            return surface(true, push(picture, scale, (540., 432.)));
         }
         let art = match self.graphic.as_str() {
             "tools" | "brand" => return self.tools(ctx, t),
@@ -117,6 +132,10 @@ impl Shot {
                 t,
             ),
             "cta" => {
+                if self.support == "comment" {
+                    let a = label("Comment", 532., 175., PAPER);
+                    return surface(true, push(a, 0.93 + 0.07 * ease(t, 0., 0.32), (540., 432.)));
+                }
                 let a = label("Comment", 348., 95., PAPER);
                 let b = label(focus, 592., 214., PEACH);
                 let b = push(b, 0.92 + 0.08 * ease(t, self.reveal, 0.28), (540., 520.));
@@ -206,6 +225,14 @@ impl Video for Cut {
             .map_or(self.frames as f32 / 30., |x| x.at);
         let len = end - s.at;
         let top = s.top(ctx, &frame, t, len);
+        let top = if s.sustained && s.graphic == "stat" {
+            surface(
+                false,
+                push(top, 0.89 + 0.11 * ramp(t, 0., len), (540., 432.)),
+            )
+        } else {
+            top
+        };
         let bottom = if let Some(file) = &s.clip {
             let at = if file == "camera.mp4" { now } else { t };
             let image = frame
@@ -215,8 +242,31 @@ impl Video for Cut {
             svgr!(<image href={image.href()} x="0" y="0" width="1080" height="864"/>)
         } else {
             match s.support.as_str() {
+                "change" => {
+                    let c = s.change.as_ref().unwrap();
+                    surface(
+                        true,
+                        change(
+                            &c.name,
+                            &c.before,
+                            &c.after,
+                            t,
+                            s.reveal.clamp(len * 0.2, len * 0.58),
+                        ),
+                    )
+                }
+                "comment" => surface(false, comment(&s.detail, t, len)),
                 "tools" => s.tools(ctx, t),
-                "population" => {
+                "sample" if t < s.reveal => {
+                    let title = rows(&s.lines, 406., 144., PAPER, t);
+                    let body = push(
+                        title,
+                        0.82 + 0.18 * ramp(t, 0., s.reveal.max(0.01)),
+                        (540., 432.),
+                    );
+                    surface(true, body)
+                }
+                "sample" | "population" => {
                     let [n, total] = s.population.unwrap();
                     let columns = (total as f32 * 1.45).sqrt().ceil() as usize;
                     let chart = Population {
@@ -224,8 +274,27 @@ impl Video for Cut {
                         selected: n,
                         columns,
                     };
-                    let body = chart.draw(ease(t, s.reveal, 0.84), 142., 805., PEACH);
-                    surface(true, body)
+                    let start = if s.support == "sample" {
+                        s.reveal
+                    } else {
+                        s.reveal.min(len * 0.55)
+                    };
+                    let body = chart.draw(
+                        ease(t, start, 0.84_f32.min((len - start).max(0.01) * 0.75)),
+                        142.,
+                        805.,
+                        PEACH,
+                    );
+                    if s.support == "sample" {
+                        let a = ease(t, start, 0.31);
+                        let heading = label(&s.detail, 465., 107., PAPER);
+                        surface(
+                            true,
+                            svgr!(<g opacity={a}>{body}<rect x="76" y="311" width="928" height="234" rx="20" fill={DARK}/>{heading}</g>),
+                        )
+                    } else {
+                        surface(true, body)
+                    }
                 }
                 "title" => surface(true, rows(&s.lines, 399., 114., PAPER, t)),
                 _ => surface(true, waveform(&self.levels, frame.index)),

@@ -7,6 +7,8 @@ import { alignTake, scriptBeats, type Draft } from "../engine/reel.ts";
 import { pictures, captionCues, screenTiming, transitions } from "../engine/reel-art.ts";
 import { screenSize, capturePath, reelMusic, reelAssets, reelFolders, reelRuntime } from "./reel.ts";
 import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from "./tools.ts";
+import { improves, repairs, restoreRegressions, regressions, type Review } from "../engine/reel-qa.ts";
+import { inspectReel } from "./reel-qa.ts";
 import { setStatus } from "./ingest.ts";
 
 const [, , dir, id, recording] = process.argv;
@@ -156,6 +158,32 @@ function produce() {
   const effects = new Map<string, string>();
   // Keep cuts repeatable on a reread, with a different starting angle for different scripts.
   let shotIndex = Array.from(draft.script).reduce((a, c) => a + c.charCodeAt(0), 0) % Math.max(clips.length, 1);
+  function prepareFootage(i: number, length: number, prefix: string) {
+    // Prefer enough real motion for the whole shot. Never rewind halfway through a gesture.
+    let source = clips[shotIndex % clips.length];
+    for (let n = 0; n < clips.length; n++) {
+      const candidate = clips[shotIndex++ % clips.length];
+      if (!durations.has(candidate)) durations.set(candidate, probeDuration(candidate));
+      if (durations.get(candidate)! >= length || durations.get(candidate)! > durations.get(source)!) source = candidate;
+      if (durations.get(source)! >= length) break;
+    }
+    const clip = prefix + "b" + i + ".mp4";
+    const room = Math.max(0, durations.get(source)! - length - 0.15);
+    const start = Math.min(used.get(source) ?? 0, room);
+    used.set(source, start === room ? 0 : start + length);
+    const pad = ",tpad=stop_mode=clone:stop_duration=" + (length + 0.2).toFixed(2);
+    ffmpeg([
+      "-ss",
+      String(start),
+      "-i",
+      source,
+      "-t",
+      String(length + 0.12),
+      ...videoArgs.map((v) => (v === videoArgs[2] ? v + pad : v)),
+      join(media, clip),
+    ]);
+    return { clip, source };
+  }
   const shots = beats.map((beat, i) => {
     const at = starts[i];
     const length = (starts[i + 1] ?? duration) - at;
@@ -170,30 +198,7 @@ function produce() {
     let clip: string | undefined, source: string | undefined;
     if (recording) clip = "camera.mp4";
     else if (clips.length && art.support === "footage") {
-      // Prefer enough real motion for the whole shot. Never rewind halfway through a gesture.
-      source = clips[shotIndex % clips.length];
-      for (let n = 0; n < clips.length; n++) {
-        const candidate = clips[shotIndex++ % clips.length];
-        if (!durations.has(candidate)) durations.set(candidate, probeDuration(candidate));
-        if (durations.get(candidate)! >= length || durations.get(candidate)! > durations.get(source)!)
-          source = candidate;
-        if (durations.get(source)! >= length) break;
-      }
-      clip = "b" + i + ".mp4";
-      const room = Math.max(0, durations.get(source)! - length - 0.15);
-      const start = Math.min(used.get(source) ?? 0, room);
-      used.set(source, start === room ? 0 : start + length);
-      const pad = ",tpad=stop_mode=clone:stop_duration=" + (length + 0.2).toFixed(2);
-      ffmpeg([
-        "-ss",
-        String(start),
-        "-i",
-        source,
-        "-t",
-        String(length + 0.12),
-        ...videoArgs.map((v) => (v === videoArgs[2] ? v + pad : v)),
-        join(media, clip),
-      ]);
+      ({ clip, source } = prepareFootage(i, length, ""));
     }
     const pattern =
       kind === "chapter" && Number(beat.focus) % 2 === 1
@@ -253,20 +258,89 @@ function produce() {
   const plan = {
     style: "split",
     levels: levels(voice, frames),
-    shots: shots.map((s, i) => ({ ...s, transition: changes[i] })),
+    shots: shots.map((s, i) => ({ ...s, transition: changes[i], sustained: false })),
     frames,
     music: !!track,
     track: track && relative(paths.music, track),
     musicStart: draft.musicStart,
     take: recording && basename(recording),
   };
-  writeJson(join(scratch, "cut.json"), plan);
-  progress(recording ? "Rendering A-roll" : "Rendering faceless V1");
-  const output = join(scratch, "reel.mp4");
-  run(binary, ["render", "--renderer", "gpu", "-o", output], { cwd: scratch });
-  if (!(Math.abs(probeDuration(output) - duration) < 0.12)) throw new Error("Export duration mismatch");
   const folder = join(dir, "renders");
   mkdirSync(folder, { recursive: true });
+  function render(cut: typeof plan, name: string) {
+    writeJson(join(scratch, "cut.json"), cut);
+    const path = join(scratch, name + ".mp4");
+    run(binary, ["render", "--renderer", "gpu", "-o", path], { cwd: scratch });
+    progress("Checking the pictures and sound");
+    return { path, report: inspectReel(path, duration, cut.shots) };
+  }
+  progress(recording ? "Rendering A-roll" : "Rendering first cut");
+  const first = render(plan, "reel");
+  let output = first.path,
+    selected = plan;
+  const review: Review = { selected: first.report };
+  if (!recording) {
+    try {
+      const edits = repairs(plan.shots, first.report.issues, clips.length > 0);
+      const holds = plan.shots.map(
+        (s, i) =>
+          s.graphic === "stat" &&
+          first.report.issues.some(
+            (f) => f.code === "hold" && f.at >= s.at - 0.25 && f.at + 3 <= (plan.shots[i + 1]?.at ?? duration) + 0.25,
+          ),
+      );
+      if (edits.some(Boolean) || holds.some(Boolean)) {
+        progress("Revising weak panels");
+        const shots = plan.shots.map((s, i) => {
+          const support = edits[i];
+          if (holds[i]) s = { ...s, sustained: true };
+          if (!support) return s;
+          if (support === "sample")
+            return { ...s, support, population: [0, plan.shots[i + 1].population![1]] as [number, number] };
+          if (support !== "footage") return { ...s, support };
+          const { clip, source } = prepareFootage(i, (plan.shots[i + 1]?.at ?? duration) - s.at, "qa");
+          return { ...s, support, clip, source: basename(source) };
+        });
+        let candidate = { ...plan, shots };
+        let revision = render(candidate, "revision");
+        if (!improves(first.report, revision.report)) {
+          review.rejected = [revision.report];
+          // Restore only shots with a new local fault. Never retry a mix fault or an identical plan.
+          const rescued = restoreRegressions(plan.shots, shots, first.report, revision.report);
+          if (rescued) {
+            progress("Restoring the weaker shots");
+            candidate = { ...plan, shots: rescued };
+            revision = render(candidate, "retry");
+            if (!improves(first.report, revision.report)) review.rejected.push(revision.report);
+          }
+        }
+        if (improves(first.report, revision.report)) {
+          const original = id + "-first";
+          writeJson(join(folder, original + ".json"), plan);
+          renameSync(first.path, join(folder, original + ".mp4"));
+          review.first = original + ".mp4";
+          review.original = first.report;
+          review.selected = revision.report;
+          selected = candidate;
+          output = revision.path;
+        } else {
+          const reason = regressions(first.report, revision.report)[0];
+          review.fallback =
+            "Kept first cut. " +
+            (reason
+              ? "At " +
+                reason.at.toFixed(1) +
+                "s in the revision, " +
+                reason.message[0].toLowerCase() +
+                reason.message.slice(1)
+              : "The revision resolved no additional flags.");
+        }
+      }
+    } catch (error) {
+      console.warn("Reel revision failed", error);
+      review.fallback = "Kept first cut. Studio could not finish the revision.";
+    }
+  }
   if (!recording) {
     mkdirSync(join(dir, "checks"), { recursive: true });
     ffmpeg([
@@ -283,8 +357,13 @@ function produce() {
   }
   const file = id + ".mp4";
   renameSync(output, join(folder, file));
-  writeJson(join(folder, id + ".json"), plan);
-  writeJson(join(dir, "reel.json"), { ...draft, [recording ? "camera" : "faceless"]: file, duration: frames / 30 });
+  writeJson(join(folder, id + ".json"), selected);
+  writeJson(join(dir, "reel.json"), {
+    ...draft,
+    [recording ? "takeReview" : "review"]: review,
+    [recording ? "camera" : "faceless"]: file,
+    duration: frames / 30,
+  });
 }
 
 try {

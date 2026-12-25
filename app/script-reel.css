@@ -45,6 +45,7 @@
 }
 .sr-copy textarea {
   flex: 1;
+  min-height: 180px;
   resize: none;
   width: 100%;
   border-radius: 15px 15px 0 0;
@@ -156,4 +157,31 @@
   .sr-copy textarea {
     padding: 16px;
   }
+}
+.sr-qa {
+  margin: 12px 6px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sr-qa[open] {
+  flex-shrink: 0;
+  max-height: 25vh;
+  overflow: auto;
+}
+.sr-qa summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.sr-qa button {
+  display: flex;
+  text-align: left;
+  gap: 12px;
+  padding: 6px 0;
+  font: inherit;
+  height: auto;
+  white-space: normal;
+}
+.sr-qa time {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }

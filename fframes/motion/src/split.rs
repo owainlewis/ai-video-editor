@@ -180,3 +180,40 @@ pub fn waveform<'a>(levels: &[f32], frame: usize) -> Svgr<'a> {
  }).collect::<Vec<_>>();
     svgr!(<g>{bars}</g>)
 }
+
+// Supplemental evidence is supplied by the editor. Never manufacture a result from narration.
+pub fn change<'a>(name: &'a str, before: &'a str, after: &'a str, t: f32, cue: f32) -> Svgr<'a> {
+    let p = ease(t, cue, 0.38);
+    let width = before.chars().count().max(after.chars().count()).max(1) as f32;
+    let size = (1270. / width).min(76.);
+    let tr = format!("translate(0 {})", (1. - p) * 28.);
+    let bg = card(146., 550., "#242629");
+    svgr!(<g>{bg}
+      <g font-family="JetBrains Mono">
+      <circle cx="159" cy="245" r="16" fill={PEACH}/>
+      <text x="205" y="260" font-size="43" fill="#dfded8">{name}</text>
+      <g font-size={size}>
+        <rect x="73" y="329" width="934" height="138" fill="#442c2c"/>
+        <text x="120" y={400.+size*0.34} fill="#ffaea3">"−"</text>
+        <text x="195" y={400.+size*0.34} fill="#ffd4cf">{before}</text>
+        <g transform={tr} opacity={p}>
+        <rect x="73" y="476" width={934.*p} height="138" fill="#1b4033"/>
+        <text x="120" y={546.+size*0.34} fill="#92ecb6">"+"</text>
+        <text x="195" y={546.+size*0.34} fill="#c5f9ce">{after}</text>
+        </g>
+      </g></g></g>)
+}
+
+pub fn comment<'a>(word: &'a str, t: f32, len: f32) -> Svgr<'a> {
+    let n = word.chars().count();
+    let count = (n as f32 * typing(t, len.min(2.))) as usize;
+    let typed = word.chars().take(count).collect::<String>();
+    let send = ease(t, len * 0.7, 0.25);
+    let size = (735. / n.max(1) as f32).min(70.);
+    let tr = format!("translate({} {})", send * 54., -send * 90.);
+    svgr!(<g><rect x="62" y="310" width="956" height="222" rx="111" fill="#fff"/>
+      <text x="149" y={420.+size*0.35} font-size={size} font-weight="700" font-family="Inter" fill={DARK}>{typed}</text>
+      <circle cx="905" cy="421" r="79" fill={BLUE}/>
+      <path transform={tr} opacity={1.-send} d="M870 422L905 386L940 422M905 390V456" stroke="white" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path opacity={send} d="M870 424L897 450L940 395" stroke="white" stroke-width="12" stroke-linecap="round" fill="none"/></g>)
+}
