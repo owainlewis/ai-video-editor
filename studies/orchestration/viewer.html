@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent orchestration · Motion studies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      font-family: "Helvetica Neue", Arial, sans-serif;
+      background: #111214;
+      color: #f4f4f5;
+      --light: #adaeb4;
+      --line: #34353a;
+    }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+    }
+    main {
+      width: min(96vw, calc((100svh - 232px) * 1.7777), 1940px);
+      padding: 14px 0;
+    }
+    header,
+    footer,
+    .title,
+    .tools,
+    .switch,
+    button,
+    .stamp {
+      display: flex;
+      align-items: center;
+    }
+    header {
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .title,
+    .tools {
+      gap: 10px;
+    }
+    h1 {
+      font-size: clamp(20px, 2.1vw, 30px);
+      font-weight: 520;
+      letter-spacing: -0.045em;
+      margin: 0;
+    }
+    p {
+      margin: 5px 0 0;
+      color: var(--light);
+      font-size: 13px;
+    }
+    #symbol {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+      height: 40px;
+      transform: skew(-14deg);
+      margin: 0 13px 0 5px;
+    }
+    #symbol i {
+      width: 5px;
+      height: 22px;
+      border-radius: 2px;
+      background: #6f7aff;
+    }
+    #symbol i:nth-child(2) {
+      height: 32px;
+      background: #34b9e5;
+    }
+    #symbol i:nth-child(3) {
+      height: 41px;
+      background: #19c59b;
+    }
+    #symbol i:nth-child(4) {
+      height: 32px;
+      background: #ffb135;
+    }
+    #symbol i:nth-child(5) {
+      background: #ff6545;
+    }
+    button,
+    select {
+      cursor: pointer;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      border: none;
+      justify-content: center;
+      transition: background 0.15s;
+      border-radius: 8px;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 2px solid #72b8ff;
+      outline-offset: 2px;
+    }
+    button:hover,
+    select:hover {
+      background: #2d2e32;
+    }
+    button,
+    select,
+    .stamp {
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .tools button,
+    select {
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid #414247;
+      gap: 6px;
+    }
+    button[aria-pressed="true"] {
+      color: black;
+      background: #eee;
+    }
+    svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.7;
+    }
+    #wall {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    #wall.solo {
+      grid-template-columns: 1fr;
+      max-width: calc((100svh - 198px) * 1.7778);
+      margin: auto;
+    }
+    .tile {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      display: block;
+      background: #1c1d20;
+      overflow: hidden;
+      padding: 0;
+      width: 100%;
+      min-width: 0;
+    }
+    .tile span {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 14px;
+      height: 32px;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+    .tile b,
+    .mono {
+      font:
+        12px ui-monospace,
+        Menlo,
+        monospace;
+      color: var(--light);
+    }
+    .tile svg {
+      margin-left: auto;
+      width: 15px;
+      color: var(--light);
+    }
+    .tile:hover {
+      border-color: #767881;
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    footer {
+      gap: 12px;
+      margin-top: 14px;
+    }
+    #play {
+      color: #16171b;
+      background: #f5f5f7;
+      border-radius: 100%;
+      width: 37px;
+      height: 37px;
+      flex-shrink: 0;
+    }
+    #play:hover {
+      background: white;
+    }
+    #play svg {
+      fill: currentColor;
+      stroke-width: 0;
+    }
+    #steps {
+      display: flex;
+    }
+    #steps button {
+      width: 30px;
+      height: 32px;
+    }
+    #rail {
+      flex: 1;
+      min-width: 30px;
+    }
+    input {
+      display: block;
+      margin: 0;
+      width: 100%;
+      height: 20px;
+      background: transparent;
+      appearance: none;
+      cursor: pointer;
+    }
+    input::-webkit-slider-runnable-track {
+      border-radius: 3px;
+      height: 4px;
+      background: linear-gradient(90deg, #eee var(--p), #424449 var(--p));
+    }
+    input::-webkit-slider-thumb {
+      appearance: none;
+      border-radius: 50%;
+      height: 12px;
+      width: 12px;
+      margin-top: -4px;
+      background: white;
+    }
+    .stamp {
+      gap: 7px;
+      font-variant-numeric: tabular-nums;
+      min-width: 96px;
+      justify-content: center;
+    }
+    #beat {
+      min-width: 100px;
+      color: #d6d7da;
+      font-size: 13px;
+    }
+    #back[hidden],
+    .tile[hidden] {
+      display: none;
+    }
+    @media (max-width: 820px), (max-height: 530px) {
+      main {
+        width: 96vw;
+      }
+      .title p,
+      #symbol,
+      #beat,
+      #steps {
+        display: none;
+      }
+      .tools {
+        gap: 5px;
+      }
+      .tools button,
+      select {
+        padding: 0 8px;
+      }
+      #wall {
+        gap: 6px;
+      }
+      .tile span {
+        font-size: 12px;
+        height: 28px;
+        padding: 0 9px;
+      }
+      footer {
+        gap: 6px;
+      }
+    }
+    @media (max-width: 550px) {
+      #wall {
+        grid-template-columns: 1fr;
+      }
+      header {
+        flex-wrap: wrap;
+      }
+      main {
+        padding: 15px 0;
+      }
+      footer {
+        position: sticky;
+        bottom: 0;
+        padding: 10px 0;
+        background: #111214;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div class="title">
+        <div id="symbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div>
+          <h1>Agent orchestration</h1>
+          <p>One brief. Five agents. One build.</p>
+        </div>
+      </div>
+      <div class="tools">
+        <button id="back" hidden>Show all</button>
+        <button id="blind" aria-pressed="false">Blind test</button>
+        <button id="full" aria-label="Fullscreen" title="Fullscreen">
+          <svg viewBox="0 0 24 24"><path d="M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5" /></svg>
+        </button>
+      </div>
+    </header>
+    <section id="wall" aria-label="Click an animation to inspect it"></section>
+    <footer>
+      <button id="play" title="Play or pause (Space)" aria-label="Play"></button>
+      <div id="steps">
+        <button id="prev" aria-label="Previous frame" title="Previous frame (←)">
+          <svg viewBox="0 0 24 24"><path d="M5 5v14 M18 5L8 12l10 7z" /></svg>
+        </button>
+        <button id="next" aria-label="Next frame" title="Next frame (→)">
+          <svg viewBox="0 0 24 24"><path d="M19 5v14 M6 5l10 7L6 19z" /></svg>
+        </button>
+      </div>
+      <div id="beat"></div>
+      <div id="rail"><input id="time" type="range" aria-label="Frame" min="0" max="239" value="0" /></div>
+      <div class="stamp"><span id="seconds">0.00</span><span class="mono">/ 8.00s</span></div>
+      <select id="rate" aria-label="Playback speed">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="1.5">1.5×</option>
+      </select>
+    </footer>
+    <video muted loop playsinline preload="auto" hidden src="data:video/mp4;base64,__PREVIEW__"></video>
+  </main>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const video = $("video"),
+      wall = $("#wall"),
+      time = $("#time"),
+      play = $("#play");
+    const names = ["Remotion", "HyperFrames", "Three.js", "Blender"];
+    const order = [0, 1, 2, 3];
+    const tiles = order.map((_, i) => {
+      const b = document.createElement("button");
+      b.className = "tile";
+      b.innerHTML =
+        "<span><b>" +
+        String.fromCharCode(65 + i) +
+        '</b><strong></strong><svg viewBox="0 0 24 24"><path d="M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7"/></svg></span><canvas width="1280" height="720"></canvas>';
+      b.onclick = () => focusTile(focused === i ? -1 : i);
+      wall.append(b);
+      return b;
+    });
+    const contexts = tiles.map((b) => b.querySelector("canvas").getContext("2d", { alpha: false }));
+    let blind = false,
+      focused = -1,
+      frame = 0;
+    function draw() {
+      if (video.readyState < 2) return;
+      contexts.forEach((ctx, i) => {
+        if (tiles[i].hidden) return;
+        const n = order[i];
+        ctx.drawImage(video, (n % 2) * 1280, Math.floor(n / 2) * 720, 1280, 720, 0, 0, 1280, 720);
+      });
+    }
+    function labels() {
+      tiles.forEach((b, i) => {
+        const text = blind ? "Version " + String.fromCharCode(65 + i) : names[order[i]];
+        b.querySelector("strong").textContent = blind ? "" : text;
+        b.setAttribute("aria-label", (focused === i ? "Show all, exit " : "Inspect ") + text);
+        b.title = focused === i ? "Show all" : "Inspect " + text;
+      });
+    }
+    function focusTile(i) {
+      focused = i;
+      wall.classList.toggle("solo", i !== -1);
+      tiles.forEach((b, k) => (b.hidden = i !== -1 && k !== i));
+      $("#back").hidden = i === -1;
+      labels();
+      draw();
+    }
+    $("#back").onclick = () => focusTile(-1);
+    $("#blind").onclick = () => {
+      blind = !blind;
+      if (blind) {
+        for (let i = 3; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [order[i], order[j]] = [order[j], order[i]];
+        }
+        focusTile(-1);
+      }
+      $("#blind").textContent = blind ? "Reveal names" : "Blind test";
+      $("#blind").setAttribute("aria-pressed", String(blind));
+      labels();
+      draw();
+    };
+    $("#full").onclick = () =>
+      document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    function progress(n) {
+      frame = Math.min(239, Math.max(0, n));
+      time.value = frame;
+      time.style.setProperty("--p", (frame / 239) * 100 + "%");
+      $("#seconds").textContent = (frame / 30).toFixed(2);
+      $("#beat").textContent =
+        frame < 26
+          ? "Brief"
+          : frame < 73
+            ? "Dispatch"
+            : frame < 134
+              ? "Parallel work"
+              : frame < 174
+                ? "Merge"
+                : "Complete";
+    }
+    function seek(n) {
+      video.pause();
+      progress(n);
+      video.currentTime = (frame + 0.1) / 30;
+    }
+    function tick(now, info) {
+      if (!video.paused && !video.seeking) {
+        progress(Math.round(info.mediaTime * 30));
+        draw();
+      }
+      video.requestVideoFrameCallback(tick);
+    }
+    function status() {
+      play.setAttribute("aria-label", video.paused ? "Play" : "Pause");
+      play.innerHTML =
+        '<svg viewBox="0 0 24 24"><path d="' +
+        (video.paused ? "M7 4L20 12L7 20z" : "M6 5h4v14H6z M14 5h4v14h-4z") +
+        '"/></svg>';
+    }
+    const toggle = () => (video.paused ? video.play() : video.pause());
+    play.onclick = toggle;
+    video.onplay = video.onpause = status;
+    video.onseeked = draw;
+    time.oninput = () => seek(+time.value);
+    $("#rate").onchange = (e) => (video.playbackRate = +e.target.value);
+    $("#prev").onclick = () => seek(frame - 1);
+    $("#next").onclick = () => seek(frame + 1);
+    document.addEventListener("keydown", (e) => {
+      if (e.target.matches("select") || e.metaKey || e.altKey || e.ctrlKey) return;
+      if (e.key === " ") {
+        e.preventDefault();
+        toggle();
+      }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        seek(frame + (e.key === "ArrowRight" ? 1 : -1));
+      }
+      if (e.key === "Escape") focusTile(-1);
+    });
+    labels();
+    status();
+    progress(0);
+    video.onloadeddata = draw;
+    video.onerror = () => ($("#beat").textContent = "Video unavailable");
+    if ("requestVideoFrameCallback" in video) video.requestVideoFrameCallback(tick);
+    else
+      video.ontimeupdate = () => {
+        if (!video.paused) {
+          progress(Math.floor(video.currentTime * 30));
+          draw();
+        }
+      };
+    draw();
+    video.play().catch(status);
+  </script>
+</html>
