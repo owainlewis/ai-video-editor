@@ -47,8 +47,8 @@ export const NewProject: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const size = file ? `${(file.size / 1e9 >= 1 ? (file.size / 1e9).toFixed(1) + " GB" : Math.round(file.size / 1e6) + " MB")}` : "";
   return (
     <div className="modal-back" onClick={(e) => e.target === e.currentTarget && progress === null && onClose()}>
-      <div className="modal" role="dialog" aria-label="New project">
-        <h2>New project</h2>
+      <div className="modal" role="dialog" aria-label="Import video">
+        <h2>Import video</h2>
         <label className="field">
           <span>Name</span>
           <input autoFocus value={title} placeholder="How the Claude Code team does code review" onChange={(e) => setTitle(e.target.value)} />

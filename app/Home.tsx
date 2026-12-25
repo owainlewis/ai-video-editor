@@ -55,10 +55,9 @@ export const Home: React.FC = () => {
           {error && <p className="error">{error}</p>}
           {projects?.length === 0 && (
             <div className="empty">
-              <p>No projects yet. Start one from a finished cut.</p>
-              <button className="primary" onClick={() => setCreating(true)}>
-                New project
-              </button>
+              <p>Start with a script or bring in a video.</p>
+              <a className="button primary" href="#/reel">New reel</a>
+              <button onClick={() => setCreating(true)}>Import video</button>
             </div>
           )}
           {projects && projects.length > 0 && shown.length === 0 && <p className="empty">No project matches that.</p>}
@@ -100,7 +99,7 @@ const Week: React.FC<{ approved: number }> = ({ approved }) => (
 // says nothing while it is simply being edited.
 const state = (p: ProjectSummary): { text: string; cls: string } | null =>
   p.status?.error
-    ? { text: p.status.stage === "Failed" ? "Import failed" : p.status.stage, cls: "failed" }
+    ? { text: p.status.stage === "Failed" ? (p.scriptReel ? "Needs attention" : "Import failed") : p.status.stage, cls: "failed" }
     : p.status && !p.status.done
       ? { text: `${p.status.stage}…`, cls: "busy" }
       : p.approval
@@ -116,7 +115,7 @@ const Card: React.FC<{ p: ProjectSummary; onDelete: () => void }> = ({ p, onDele
   const kind = p.canvas === "youtube" ? "youtube" : "reel";
   return (
     <div className="card">
-      <a className="hit" href={`#/p/${p.slug}`}>
+      <a className="hit" href={`#/${p.scriptReel ? "reel" : "p"}/${p.slug}`}>
         <div className={`thumb ${kind}`}>
           {p.thumb ? <img src={`/${p.thumb}`} alt="" loading="lazy" /> : <i className="blank" />}
           {s && <span className={`state ${s.cls}`}>{s.text}</span>}

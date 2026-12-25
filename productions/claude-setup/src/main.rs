@@ -3,6 +3,7 @@ use studio_motion::*;
 mod demos;
 mod mix;
 mod opening;
+#[path="../../../fframes/output.rs"]
 mod output;
 use mix::*;
 

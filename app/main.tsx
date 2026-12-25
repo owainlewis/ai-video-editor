@@ -5,6 +5,7 @@ import { Dialogs } from "./dialog";
 import { Editor } from "./Editor";
 import { Gallery } from "./Gallery";
 import { Home } from "./Home";
+import { ScriptReel } from "./ScriptReel";
 import { Review } from "./Review";
 
 // Pages, by hash: #/ lists projects, #/p/<slug> opens one in the editor, #/p/<slug>/review reviews it
@@ -20,6 +21,8 @@ const App: React.FC = () => {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  const reel = location.hash.match(/^#\/reel(?:\/([a-z0-9-]+))?$/);
+  if (reel) return <ScriptReel key={reel[1] ?? "new"} slug={reel[1]} />;
   if (slug === "gallery") return <Gallery />;
   if (slug && /^#\/p\/[^/?#]+\/review/.test(location.hash)) return <Review key={slug} slug={decodeURIComponent(slug)} />;
   return slug ? <Editor key={slug} slug={decodeURIComponent(slug)} /> : <Home />;

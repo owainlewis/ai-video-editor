@@ -1,7 +1,7 @@
 //! Alternate content using the same primitives and no narration.
 use fframes::{AudioMap, Duration, FFramesContext, Frame, Svgr, Video, svgr};
 use studio_motion::*;
-#[path = "../src/output.rs"]
+#[path = "../../../fframes/output.rs"]
 mod output;
 struct Proof;
 impl Video for Proof {
