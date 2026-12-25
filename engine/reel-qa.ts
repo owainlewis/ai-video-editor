@@ -73,6 +73,7 @@ export function audit(shots: Shot[], frames: Finding[], lufs: number, peak: numb
   const issues = frames.slice();
   if (peak > -1) issues.push({ at: 0, code: "peak", message: "True peak above −1 dBTP. Check the mix." });
   if (lufs < -18 || lufs > -11) issues.push({ at: 0, code: "level", message: "Check the voice and music balance." });
+  const textOnly = (s?: Shot) => s?.support === "canvas" && (s.graphic === "title" || s.graphic === "passage");
   for (const [i, s] of shots.entries()) {
     const add = (code: string, message: string) => issues.push({ at: s.at, code, message });
     if (
@@ -106,13 +107,10 @@ export function audit(shots: Shot[], frames: Finding[], lufs: number, peak: numb
       if (s.support === "wave" || s.support === "footage")
         add("wave", "The waveform adds no evidence. Look for a relevant shot.");
     }
-    if (
-      s.support === "canvas" &&
-      s.graphic === "title" &&
-      shots[i - 1]?.graphic === "title" &&
-      shots[i - 2]?.graphic !== "title"
-    )
-      add("titles", "Back-to-back titles. Show what changes or add a capture.");
+    if (textOnly(s) && textOnly(shots[i - 1]) && !textOnly(shots[i - 2]))
+      add("titles", "Repeated text panels. Show what changes or add a capture.");
+    if (s.graphic === "passage" && s.text.split(/\s+/).length >= 10)
+      add("transcript", "Long passage duplicates the captions. Add a shorter focus or source.");
     if (s.graphic === "kinetic")
       add("transcript", "The top repeats the captions. Mark a short phrase or add a capture.");
     if (s.screen && (s.screen.size[0] < 900 || s.screen.size[1] < 540))

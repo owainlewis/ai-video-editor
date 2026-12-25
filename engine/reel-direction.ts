@@ -11,7 +11,7 @@ const line = z
 export const Visual = z
   .object({
     on: z.string().trim().min(1).max(84),
-    kind: z.enum(["title", "file", "branches", "terminal", "sequence", "quote", "compare", "capture"]),
+    kind: z.enum(["example", "title", "file", "branches", "terminal", "sequence", "quote", "compare", "capture"]),
     title: line,
     target: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
     lines: z.array(line).max(3).default([]),
@@ -25,10 +25,13 @@ export const Visual = z
       ctx.addIssue({ code: "custom", message: "Attach one callout line to a pointer target." });
     if (lines.length && kind === "terminal")
       ctx.addIssue({ code: "custom", message: "Put the command or headline in title." });
-    if ((["branches", "compare"].includes(kind) && lines.length !== 2) || (kind === "sequence" && lines.length < 2))
+    if (
+      (["branches", "compare", "example"].includes(kind) && lines.length !== 2) ||
+      (kind === "sequence" && lines.length < 2)
+    )
       ctx.addIssue({
         code: "custom",
-        message: "Use two labels for branches or a comparison, and two or three for a sequence.",
+        message: "Use two labels for branches, an example or a comparison, and two or three for a sequence.",
       });
   });
 export type Direction = z.output<typeof Visual>;

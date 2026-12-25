@@ -200,7 +200,11 @@ impl Video for Cut {
         if self.music {
             a.push(
                 AudioTrack::new("music.wav", Second(0.)..Eof)
-                    .normalize_lufs(-25.)
+                    .normalize_lufs(if self.shots.first().is_some_and(|s| s.scene.is_some()) {
+                        -29.
+                    } else {
+                        -25.
+                    })
                     .fade_in(0.32)
                     .fade_out(0.85),
             );
@@ -326,11 +330,16 @@ impl Video for Cut {
             .rev()
             .find(|c| c.at <= t)
             .unwrap_or(&s.captions[0]);
-        let band = if s.scene.is_some() && s.clip.is_none() {
-            editorial::subtitles(&cue.text)
+        let band = if let Some(scene) = s.scene.as_ref().filter(|_| s.clip.is_none()) {
+            editorial::subtitles(&cue.text, scene.light())
+        } else if s.scene.is_some() {
+            svgr!(<g><rect x="0" y="864" width="1080" height="192" fill="#fffefa"/><text x="540" y="985" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.88" text-anchor="middle" fill="#17231f">{cue.text.as_str()}</text></g>)
         } else {
             rail(&cue.text)
         };
+        if s.scene.is_some() {
+            return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}{band}</svg>);
+        }
         let grain = ctx.get_image("grain.png").unwrap();
         let fade = ramp(now, self.frames as f32 / 30. - 0.18, 0.18);
         svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}

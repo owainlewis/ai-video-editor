@@ -185,3 +185,15 @@
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
+.sr-actions select[aria-label="Music track"] {
+  max-width: 132px;
+  text-overflow: ellipsis;
+}
+.sr-actions input[type="number"] {
+  width: 72px;
+  padding: 4px;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}

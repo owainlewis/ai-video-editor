@@ -9,7 +9,8 @@ import { screenSize, capturePath, reelMusic, reelAssets, reelFolders, reelRuntim
 import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from "./tools.ts";
 import { improves, repairs, restoreRegressions, regressions, type Review } from "../engine/reel-qa.ts";
 import { inspectReel } from "./reel-qa.ts";
-import { scene, attachDirections } from "../engine/reel-direction.ts";
+import { storyboard, highlights } from "../engine/reel-storyboard.ts";
+import { attachDirections } from "../engine/reel-direction.ts";
 import { setStatus } from "./ingest.ts";
 
 const [, , dir, id, recording] = process.argv;
@@ -100,6 +101,8 @@ function soundPattern(graphic: string, focus: string) {
     case "terminal":
       return /key/i;
     case "compare":
+    case "route":
+    case "bars":
     case "branches":
     case "sequence":
     case "action":
@@ -116,6 +119,15 @@ function soundPattern(graphic: string, focus: string) {
   }
 }
 
+// No tools or network. A missing, slow or unsupported model leaves the deterministic plan intact.
+function selectPhrases(beats: ReturnType<typeof scriptBeats>) {
+  const model = join(reelRuntime, "highlights");
+  if (!existsSync(model)) return {};
+  const input = beats.map((b, i) => i + ". " + b.text).join("\n");
+  const result = spawnSync(model, [], { input, encoding: "utf8", timeout: 18000, killSignal: "SIGKILL" });
+  return result.status === 0 ? highlights(beats, result.stdout) : {};
+}
+
 function produce() {
   const draft = readJson<Draft>(join(dir, "reel.json"));
   const beats = scriptBeats(draft.script);
@@ -124,7 +136,7 @@ function produce() {
   const paths = reelFolders();
   if (!existsSync(binary))
     throw new Error("Run npm run reel:setup in Studio to install the local narrator and Fframes.");
-  if (editorial && !existsSync(join(reelRuntime, "editorial-v2")))
+  if (editorial && !existsSync(join(reelRuntime, "editorial-v3")))
     throw new Error("Run npm run reel:setup to install the editorial renderer.");
   cpSync(join(reelRuntime, "stage"), media, { recursive: true });
   const voice = join(media, "voice.wav");
@@ -173,8 +185,8 @@ function produce() {
   if (!Number.isFinite(duration) || starts.length !== beats.length) throw new Error("Empty narration");
   progress("Cutting the pictures");
   const prior =
-    recording && beats.some((b) => b.capture) && draft.faceless
-      ? readJson<{ frames: number; shots: { at: number }[] }>(
+    recording && (editorial || beats.some((b) => b.capture)) && draft.faceless
+      ? readJson<{ picks?: Record<number, string>; frames: number; shots: { at: number }[] }>(
           join(dir, "renders", draft.faceless.replace(/\.mp4$/, ".json")),
         )
       : undefined;
@@ -212,15 +224,22 @@ function produce() {
     ]);
     return { clip, source };
   }
-  const shots = beats.map((beat, i) => {
+  const cues = beats.map((beat, i) => {
     const at = starts[i];
     const length = (starts[i + 1] ?? duration) - at;
     const spoken = words
       .filter((w) => w.start >= at && w.start < at + length)
       .map((w) => ({ ...w, start: w.start - at }));
-    const captions = captionCues(beat.text, spoken, length);
+    return captionCues(beat.text, spoken, length);
+  });
+  const picks = editorial ? (prior?.picks ?? selectPhrases(beats)) : undefined;
+  const panels = editorial ? storyboard(beats, cues, visuals, picks) : undefined;
+  const shots = beats.map((beat, i) => {
+    const at = starts[i];
+    const length = (starts[i + 1] ?? duration) - at;
+    const captions = cues[i];
     const art = pictures(beat, captions, i);
-    const direction = editorial ? scene(beat, art, captions, visuals.get(i)) : undefined;
+    const direction = panels?.[i];
     const previous = prior?.shots[i] ? (prior.shots[i + 1]?.at ?? prior.frames / 30) - prior.shots[i].at : undefined;
     const screen = beat.capture ? prepareScreen(paths.broll, beat.capture, i, length, previous) : undefined;
     const kind = beat.kind;
@@ -240,7 +259,14 @@ function produce() {
     return {
       ...beat,
       ...art,
-      ...(direction && { scene: direction, support: "canvas", graphic: direction.kind, reveal: direction.reveal }),
+      ...(direction && {
+        scene: direction,
+        population: direction.kind === "stat" || direction.kind === "capture" ? beat.population : undefined,
+        support: "canvas",
+        ...(direction.kind === "stat" ? { lines: direction.lines } : {}),
+        graphic: direction.kind,
+        reveal: direction.reveal,
+      }),
       screen,
       at,
       kind,
@@ -279,6 +305,7 @@ function produce() {
   const changes = editorial ? shots.map(() => "cut") : transitions(shots);
   const plan = {
     style: draft.style ?? "split",
+    picks,
     levels: editorial ? [] : levels(voice, frames),
     shots: shots.map((s, i) => ({ ...s, transition: changes[i], sustained: false })),
     frames,
@@ -294,7 +321,35 @@ function produce() {
     const path = join(scratch, name + ".mp4");
     run(binary, ["render", "--renderer", "gpu", "-o", path], { cwd: scratch });
     progress("Checking the pictures and sound");
-    return { path, report: inspectReel(path, duration, cut.shots) };
+    let report = inspectReel(path, duration, cut.shots);
+    // AAC reconstruction can push brief peaks over the ceiling. Correct only
+    // the sound, then check the actual encode before replacing the first mix.
+    if (report.peak > -1 && report.lufs - (report.peak + 2.2) >= -18) {
+      const safer = join(scratch, name + "-level.mp4");
+      ffmpeg([
+        "-i",
+        path,
+        "-map",
+        "0:v",
+        "-map",
+        "0:a",
+        "-c:v",
+        "copy",
+        "-af",
+        "volume=" + (-2.2 - report.peak) + "dB",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "256k",
+        safer,
+      ]);
+      const candidate = inspectReel(safer, duration, cut.shots);
+      if (improves(report, candidate)) {
+        renameSync(safer, path);
+        report = candidate;
+      }
+    }
+    return { path, report };
   }
   progress(recording ? "Rendering A-roll" : "Rendering first cut");
   const first = render(plan, "reel");

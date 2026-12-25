@@ -36,4 +36,10 @@ fi
 cargo build --manifest-path fframes/reel/Cargo.toml --release --locked
 cp "${CARGO_TARGET_DIR:-fframes/reel/target}/release/studio-reel" "$cache/studio-reel.next"
 mv "$cache/studio-reel.next" "$cache/studio-reel"
-touch "$cache/editorial-v2"
+# Optional on-device focus selection. The planner also runs without Apple Intelligence.
+if command -v swiftc >/dev/null && swiftc -parse-as-library fframes/reel/Highlights.swift -o "$cache/highlights.next" 2>"$cache/highlights.log"; then
+  mv "$cache/highlights.next" "$cache/highlights"
+else
+  echo "Local phrase selection unavailable. Using the built-in script planner."
+fi
+touch "$cache/editorial-v3"

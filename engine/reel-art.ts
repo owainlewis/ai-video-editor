@@ -8,8 +8,51 @@ export function splitScripts(input: string) {
 }
 
 export type Cue = { text: string; at: number };
+// Choose breaks over the whole sentence. A greedy three-word break can leave
+// a dangling article, the last half of a name, or a single orphan at the end.
+export function captionGroups(text: string, length: number) {
+  const original = phrases(text);
+  const words = text.replaceAll("\x60", "").trim().split(/\s+/);
+  if (words.length < 4 || words.some((w) => phrases(w).length > 1)) return original;
+  const best = [...words, ""].map(() => ({ cost: Infinity, end: 0 }));
+  best[words.length].cost = 0;
+  for (let i = words.length - 1; i >= 0; i--) {
+    for (let j = i + 1; j <= Math.min(i + 4, words.length); j++) {
+      const row = words.slice(i, j).join(" ");
+      // Reuse the renderer width budget, even for four short words.
+      if (phrases(row, 4).length > 1 || (j - i === 4 && row.length > 16)) break;
+      const end = words[j - 1],
+        next = words[j] ?? "";
+      let cost = best[j].cost + (length / Math.max(1, original.length) < 0.38 ? 12 : 5);
+      if (j === i + 1) cost += 4;
+      if (j - i === 4) cost += 1.8;
+      if (
+        /^(?:a|an|the|our|your|my|their|or|that|with|not|its|and|on|to|of|at|in|for|from|when|within|this|these|if|but|by|then|any)$/i.test(
+          end,
+        ) &&
+        next
+      )
+        cost += 6;
+      if (/[,;:]/.test(row.slice(0, -1).replace(/(\d),(?=\d)/g, "$1"))) cost += 7;
+      if (/[,;:]$/.test(end)) cost -= 2;
+      if (/^(?:and|or|but|when|if|then|not)$/i.test(next)) cost -= 1;
+      if (
+        /^(?:claude code|code reviews?|pull requests?|[\w-]+ branch|\d+ (?:percent|seconds?|minutes?|people|users?))\b/i.test(
+          end + " " + next,
+        )
+      )
+        cost += 8;
+      if (cost < best[i].cost) best[i] = { cost, end: j };
+    }
+  }
+  if (!Number.isFinite(best[0].cost)) return original;
+  const out = [];
+  for (let i = 0; i < words.length; i = best[i].end) out.push({ text: words.slice(i, best[i].end).join(" ") });
+  return out;
+}
+
 export function captionCues(text: string, spoken: { text: string; start: number }[], length: number): Cue[] {
-  const groups = phrases(text);
+  const groups = captionGroups(text, length);
   let times: number[];
   try {
     times = alignTake(groups, spoken, length);

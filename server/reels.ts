@@ -2,14 +2,14 @@ import { spawn } from "node:child_process";
 import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, unlinkSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
-import { join, extname } from "node:path";
+import { join, extname, relative } from "node:path";
 import type { IncomingMessage } from "node:http";
 import { attachDirections } from "../engine/reel-direction.ts";
 import { ReelInput, scriptBeats, type Draft } from "../engine/reel.ts";
 import { splitScripts } from "../engine/reel-art.ts";
-import { reelFolders, capturePath, screenSize } from "../media/reel.ts";
+import { reelMusic, reelAssets, reelFolders, capturePath, screenSize } from "../media/reel.ts";
 import { liveStatus, setStatus, slugFor } from "../media/ingest.ts";
-import { readJson, ROOT, writeJson } from "../media/tools.ts";
+import { probeDuration, readJson, ROOT, writeJson } from "../media/tools.ts";
 
 const fail = (message: string, code = 400): never => {
   throw Object.assign(new Error(message), { code });
@@ -52,10 +52,17 @@ export async function reelRequest(
         ? splitScripts(data.script)
         : [];
     if (!scripts.length || scripts.length > 10) return fail("Enter between one and ten scripts.");
+    let checkedMusic = false;
     const drafts = scripts.map((script) => {
       const parsed = ReelInput.safeParse({ ...(data as object), script });
       if (!parsed.success) return fail(parsed.error.issues[0].message);
       try {
+        if (!checkedMusic && (parsed.data.music || parsed.data.musicStart)) {
+          const track = reelMusic(reelFolders().music, parsed.data.music);
+          if (track && (parsed.data.musicStart ?? 0) >= probeDuration(track))
+            throw new Error("Music cue starts after the end of the track.");
+          checkedMusic = true;
+        }
         const beats = scriptBeats(script);
         attachDirections(beats, parsed.data.visuals);
         for (const beat of beats) if (beat.capture) screenSize(capturePath(reelFolders().broll, beat.capture));
@@ -74,6 +81,10 @@ export async function reelRequest(
     });
     start(dirs[0], undefined, dirs.slice(1));
     return drafts.length === 1 ? { slug: drafts[0].slug } : { slugs: drafts.map((d) => d.slug) };
+  }
+  if (slug === "music" && req.method === "GET") {
+    const { music } = reelFolders();
+    return reelAssets(music).map((path) => relative(music, path));
   }
   if (slug === "folder" && req.method === "POST") {
     if (!["music", "broll", "sfx"].includes(action)) return fail("Unknown folder");

@@ -1,6 +1,8 @@
 //! An illustration occupies either a portrait frame or the space above a take.
 //! Stage coordinates are shared, so swapping in footage never squeezes the art.
 use super::*;
+#[path = "panels.rs"]
+mod panels;
 
 #[derive(Deserialize)]
 pub(super) struct Scene {
@@ -8,6 +10,11 @@ pub(super) struct Scene {
     title: String,
     lines: Vec<String>,
     reveal: f32,
+    symbol: Option<String>,
+    values: Option<[f32; 2]>,
+    #[serde(default)]
+    nodes: Vec<String>,
+    link: Option<[usize; 2]>,
     target: Option<[f32; 2]>,
 }
 
@@ -21,6 +28,25 @@ fn serif<'a>(v: &'a str, y: f32, max: f32, color: &'static str) -> Svgr<'a> {
 }
 
 impl Scene {
+    pub(super) fn light(&self) -> bool {
+        matches!(
+            self.kind.as_str(),
+            "tally"
+                | "passage"
+                | "illustration"
+                | "bars"
+                | "route"
+                | "tree"
+                | "action"
+                | "tools"
+                | "quote"
+                | "repo"
+                | "comment"
+                | "file"
+                | "branches"
+                | "sequence"
+        )
+    }
     fn document<'a>(&'a self, t: f32, beat: f32) -> Svgr<'a> {
         let size = (1020. / self.title.chars().count().max(1) as f32).min(86.);
         let n = self.lines.len() as f32;
@@ -92,6 +118,9 @@ impl Scene {
         let beat = self.reveal.min(len * 0.76);
         let title = self.title.as_str();
         match self.kind.as_str() {
+            "tally" | "example" | "route" | "illustration" | "bars" | "tree" => self.ink(t, len),
+            "title" if self.lines.is_empty() => self.ink(t, len),
+            "passage" => rows(&self.lines, 432., 112., INK, t),
             "file" => self.document(t, beat),
             "branches" => self.fork(t, beat),
             "sequence" => self.steps(t, beat, len),
@@ -179,7 +208,20 @@ impl Scene {
                 }
                 screen
             }
-            "action" => action(title, t, s.cue(len)),
+            "action" => self.button(t, s.cue(len)),
+            "tools"
+                if s.subjects.len() == 1
+                    && s.subjects[0].mark == "claude-code.png"
+                    && title.is_empty() =>
+            {
+                let logo = mark(ctx, "claude.png", 540., 302., 205.);
+                let name = label(&s.subjects[0].name, 597., 132., INK);
+                push(
+                    svgr!(<g>{logo}{name}</g>),
+                    0.91 + 0.09 * ease(t, -0.09, 0.55),
+                    (540., 432.),
+                )
+            }
             "tools" => {
                 let nodes = s
                     .subjects
@@ -195,7 +237,7 @@ impl Scene {
                 svgr!(<g>{extra}{nodes}</g>)
             }
             "repo" => s.top(ctx, frame, t, len),
-            "comment" => comment(title, t, len),
+            "comment" => self.response(t, len),
             "quote" => {
                 let mark = if title.is_empty() { "“" } else { title };
                 let head = serif(
@@ -236,12 +278,14 @@ impl Scene {
     ) -> Svgr<'a> {
         let portrait = s.clip.is_none();
         // Keep the stage still. Only the part under discussion should move.
-        let paper = matches!(
-            self.kind.as_str(),
-            "action" | "tools" | "quote" | "repo" | "comment" | "file" | "branches" | "sequence"
-        );
-        let bg =
-            svgr!(<rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#141715"}}/>);
+        let paper = self.light();
+        let grid = if paper {
+            let lines=(0..25).map(|i|{let n=i*80+20; svgr!(<path d={format!("M{n} 0V1920 M0 {n}H1080")} stroke={FOREST} stroke-width="1.5" opacity="0.045"/>) }).collect::<Vec<_>>();
+            svgr!(<g>{lines}</g>)
+        } else {
+            svgr!(<g/>)
+        };
+        let bg = svgr!(<g><rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#111715"}}/>{grid}</g>);
         let panel = self.panel(s, ctx, frame, t, len, portrait);
         let scale = if s.sustained {
             0.95 + 0.05 * ramp(t, 0., len)
@@ -279,7 +323,6 @@ impl Scene {
     }
 }
 
-pub(super) fn subtitles(text: &str) -> Svgr<'_> {
-    svgr!(<g><rect x="60" y="1456" width="960" height="152" rx="35" fill="#111114" opacity="0.92"/>
-    <text x="540" y="1558" font-family="Inter" font-size="72" letter-spacing="-2.8" fill={PAPER} text-anchor="middle">{text}</text></g>)
+pub(super) fn subtitles(text: &str, light: bool) -> Svgr<'_> {
+    svgr!(<text x="540" y="1558" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.8" fill={if light{FOREST}else{PAPER}} text-anchor="middle">{text}</text>)
 }

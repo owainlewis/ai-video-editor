@@ -15,6 +15,22 @@ New editorial scenes use plain ivory and charcoal stages, thin diagram connector
 
 Separate up to ten scripts with `---` alone on a line. Generate once to queue them serially. Open individual drafts from Projects while the rest finish. The same API returns `{slugs: [...]}` for a batch. Each script can have up to 6,000 characters.
 
+### From a script to a visual plan
+
+The [storyboard planner](../../engine/reel-storyboard.ts) looks at adjacent sentences before assigning pictures. A line such as “Builds went from 80 seconds to 12 seconds” yields two bars on a shared scale. “Two requests. One order ID.” keeps both counts in one frame. Try a round trip with three short sentences.
+
+```text
+The client sends a query to the server.
+The server sends a request to the database.
+The database sends a result back to the server.
+```
+
+Follow the moving dot. Endpoints keep their positions when the direction changes. The planner only handles certain English constructions. It can miss a relationship or pick a weak subject. Inspect small labels, negations and units on a phone. A real capture usually explains a product interaction better than a generic illustration.
+
+Setup optionally builds a local phrase selector using Apple Foundation Models on supported Macs. The selector receives the transcript as text and has no tools. Studio checks suggested phrases against the original words. On an unsupported Mac, a timeout, or an ambiguous suggestion, the built-in planner uses the script directly. Studio stores accepted selections in the render plan and reuses them on the next take.
+
+Use **Music** on a new draft to choose a file from your library. Set **Start** in seconds to cue the part you want, for example `105.3`. **Default** keeps the existing library order. Studio checks a selected track and cue before queuing the batch. A-roll keeps the same cue, so listen again if your read changes the timing.
+
 ### Real screen captures
 
 Save a recording or screenshot under **B-roll → captures**. Start a line with a silent cue to use it over the first spoken beat on that line.
@@ -33,7 +49,7 @@ Write one numbered item per paragraph. The parser recognises numbered chapters, 
 
 Use **Add A-roll** with a single clean, centred read of the same script under ten minutes. Trim false starts first. The whole recording plays at its own pace. Studio aligns the graphics to your words and retimes screen footage to preserve the visible action. The take fills the lower panel throughout. Frame your face near the centre of a landscape shot or in the upper half of a vertical one. Drop the file on the reel to upload it. Different wording can cause a mismatch. The original faceless version remains available. **Save MP4** saves whichever version is selected.
 
-The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. New drafts use only the footage you name. The first audio file in music is the bed. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
+The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. New drafts use only the footage you name. The first audio file in music is the default bed. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
 
 ## Reviewing a draft
 
@@ -41,7 +57,7 @@ Open **Automated review** to jump to a flagged moment. **First cut** and **Revis
 
 Studio checks the encoded file for timing, dimensions, decode errors, audio levels and missing sound. It examines the portrait image or compares the two panels at four samples per second, excluding the caption bar. It also checks the edit plan for repeated captions, filler panels, runs of stock footage, small captures and some common scripted reactions. Those checks can miss bad edits or flag a deliberate hold. They cannot verify facts, pronunciation, taste, the relevance of a clip or a claim about audience retention.
 
-A sustained hold can get a slow push. Consecutive titles get flagged for a human edit. Older split drafts can replace echoing text with a chart, a tool from the script or local footage. A revision must clear at least one finding without introducing another. Studio can restore a regressed shot and check once more. If the revision fails, the first cut stays active. If the first encode fails technical validation, the job fails before updating the active version.
+A sustained hold can get a slow push. Studio also checks consecutive text panels, long passages that echo captions and measured peaks in the encoded mix. When there is enough loudness headroom, Studio can lower an over-peaking audio track and verify the resulting file while stream-copying the picture. Consecutive titles get flagged for a human edit. Older split drafts can replace echoing text with a chart, a tool from the script or local footage. A revision must clear at least one finding without introducing another. Studio can restore a regressed shot and check once more. If the revision fails, the first cut stays active. If the first encode fails technical validation, the job fails before updating the active version.
 
 For a code change, add a silent note to the end of the capture line. Use a short label and two different values of up to 24 characters each. Verify them against the actual code. The first spoken beat gets the diff below the capture. With A-roll, the top panel cuts from a still image to the diff. A screen recording plays through instead so its result stays visible.
 
@@ -64,7 +80,7 @@ curl -sS "http://127.0.0.1:4747/api/reels/$slug"
 curl -sS --data-binary @take.mov -H 'Content-Type: video/quicktime' "http://127.0.0.1:4747/api/reels/$slug/camera?name=take.mov"
 ```
 
-The optional JSON fields `music` and `musicStart` select a filename relative to the music folder and a cue in seconds, for example `{"music":"Alternates/Strings.wav","musicStart":12.5}`. Explicit selections use light compression, a small dip around the speech band and a longer fade. This choice stays with the project for A-roll. Separate requests can run concurrently.
+GET `/api/reels/music` lists tracks relative to the local music folder. The optional JSON fields `music` and `musicStart` select a filename relative to the music folder and a cue in seconds, for example `{"music":"Alternates/Strings.wav","musicStart":12.5}`. Explicit selections use light compression, a small dip around the speech band and a longer fade. This choice stays with the project for A-roll. Separate requests can run concurrently.
 
 ### Directing a specific moment
 
@@ -84,6 +100,7 @@ Pass optional `visuals` to the same POST. Pick an exact phrase within one senten
 Supply your own layout.png in the captures folder. A target is the fraction across and down the uncropped image. The capture headline appears only in portrait. Add one `lines` entry alongside `target` to call out an exact value at readable size. Verify this text against the source. Studio draws it from your instruction. One direction per beat. Use a unique phrase, including its case. A capture requires a `[show]` line. A `[change]` cue already directs its own shot.
 
 - **branches** highlights the first of two labels and rules out the second. Check that choice yourself.
+- **example** shows two supplied lines in order. For example, `{"on":"whole cents","kind":"example","title":"Checkout","lines":["10¢ + 20¢","30¢"]}` reveals the second line at the cue. Studio displays the supplied values literally and never executes them.
 - **compare** replaces the first line with the second in a diff. **sequence** shows two or three steps.
 - **file**, **quote** and **title** take optional supporting lines. **terminal** types its title. A title or supporting line can have up to 32 characters.
 - Edit as new preserves the directions when changing speed. Rewriting the script in the text box clears the directions to avoid attaching a cue to the wrong sentence. Use separate requests for individually directed scripts.
