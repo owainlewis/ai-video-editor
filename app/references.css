@@ -1,0 +1,300 @@
+.references .page {
+  max-width: 1460px;
+  margin: auto;
+  padding: clamp(22px, 3vw, 48px);
+  gap: 28px;
+}
+.references .page-head {
+  margin-bottom: 4px;
+}
+.references .page-head h1 {
+  font-size: 28px;
+  letter-spacing: -0.04em;
+}
+.ref-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px 18px;
+}
+.ref-grid.ref-sources {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.ref-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  white-space: normal;
+  text-align: left;
+  padding: 0;
+  min-width: 0;
+}
+.ref-card:hover:not(:disabled) {
+  background: transparent;
+}
+.ref-card b {
+  font-size: 15px;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ref-card > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ref-window {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 9/16;
+  width: 100%;
+  border-radius: 12px;
+  background: #141715;
+  margin-bottom: 10px;
+  color: white;
+  box-shadow: 0 0 0 1px var(--line);
+  transition: box-shadow 0.15s;
+}
+.ref-card:hover .ref-window {
+  box-shadow: 0 0 0 2px var(--line-2);
+}
+.ref-wide .ref-window {
+  aspect-ratio: 16/9;
+}
+.ref-film {
+  background: #0c0c0c;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  position: relative;
+}
+.ref-film video,
+.ref-window img,
+.ref-screen img,
+.ref-art {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: block;
+  object-fit: contain;
+}
+.ref-window img,
+.ref-window video,
+.ref-window svg {
+  pointer-events: none;
+}
+.ref-film.ref-split {
+  grid-template-rows: 1fr 1fr;
+}
+.ref-split video {
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.ref-split svg {
+  background: #f6f6f1;
+}
+.ref-split img {
+  background: #101010;
+}
+.ref-fault {
+  position: absolute;
+  top: 12%;
+  left: 12%;
+  color: white;
+}
+.ref-empty {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 60px 20px;
+  text-align: center;
+  color: var(--muted);
+  border-radius: 12px;
+}
+.ref-site {
+  background: var(--panel);
+  color: var(--ink-2);
+  width: 100%;
+  height: 100%;
+  padding: 12%;
+  display: grid;
+  place-items: center;
+  font-weight: 500;
+  font-size: 19px;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.ref-dialog {
+  margin: auto;
+  background: var(--panel);
+  padding: 0;
+  border-radius: 16px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  max-width: 94vw;
+  max-height: 94vh;
+  box-shadow: 0 16px 100px #0003;
+}
+.ref-dialog::backdrop {
+  background: rgba(10, 11, 12, 0.65);
+}
+.ref-layout {
+  display: flex;
+  align-items: center;
+}
+.ref-layout form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 24px;
+  width: min(368px, 90vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+.ref-layout label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  gap: 5px;
+}
+.ref-layout input,
+.ref-layout select,
+.ref-layout textarea {
+  width: 100%;
+  font-size: 14px;
+  resize: vertical;
+}
+.ref-layout .seg {
+  align-self: start;
+}
+.ref-top,
+.ref-actions,
+.ref-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+.ref-top h2 {
+  font-size: 19px;
+  font-weight: 550;
+  letter-spacing: -0.025em;
+}
+.ref-top button {
+  font-size: 23px;
+  line-height: 1;
+}
+.ref-actions .primary {
+  margin-left: auto;
+}
+.ref-row label {
+  flex: 1;
+}
+.ref-screen {
+  width: min(44vw, 46vh);
+  position: relative;
+  background: #101010;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 9/16;
+  color: white;
+  grid-template-rows: minmax(0, 1fr);
+}
+.ref-screen.ref-horizontal {
+  aspect-ratio: 16/9;
+  width: min(52vw, 780px);
+}
+@media (max-width: 1140px) {
+  .ref-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 960px) {
+  .ref-grid,
+  .ref-grid.ref-sources {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .ref-layout {
+    flex-direction: column;
+  }
+  .ref-layout form {
+    max-height: none;
+  }
+  .ref-screen {
+    width: min(90vw, 32vh);
+  }
+  .ref-screen.ref-horizontal {
+    width: 90vw;
+  }
+  .references .main input.search {
+    width: 100%;
+    order: 3;
+  }
+  .ref-grid.ref-sources {
+    grid-template-columns: 1fr;
+  }
+  .references .page {
+    padding: 20px 16px;
+  }
+  .ref-grid {
+    gap: 20px 12px;
+  }
+}
+.ref-inspect {
+  padding: 26px;
+  width: min(346px, 90vw);
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+}
+.ref-inspect h2 {
+  font-size: 23px;
+  letter-spacing: -0.04em;
+  margin: 18px 0 10px;
+  line-height: 1.15;
+}
+.ref-inspect p {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.ref-inspect .ref-actions {
+  margin-top: 24px;
+  justify-content: flex-start;
+}
+.ref-layout form > .ref-actions {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 14px 24px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.ref-layout form {
+  gap: 12px;
+}
+@media (max-height: 740px) {
+  .ref-inspect {
+    padding: 18px;
+  }
+  .ref-inspect h2 {
+    margin: 10px 0;
+  }
+  .ref-inspect .ref-actions {
+    margin-top: 14px;
+  }
+}

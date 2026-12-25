@@ -36,4 +36,4 @@ fi
 cargo build --manifest-path fframes/reel/Cargo.toml --release --locked
 cp "${CARGO_TARGET_DIR:-fframes/reel/target}/release/studio-reel" "$cache/studio-reel.next"
 mv "$cache/studio-reel.next" "$cache/studio-reel"
-touch "$cache/editorial-v1"
+touch "$cache/editorial-v2"

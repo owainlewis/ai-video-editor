@@ -207,7 +207,7 @@ export const Library: React.FC<{
       ) : tab === "effects" ? (
         <div className="assets">
           <p className="muted small">
-            Every graphic in this video's look ({lookName(canvas, theme)}), live. House graphics first. Hover to play; click one to add it at the playhead (<Clock />). <a href={`#/gallery?canvas=${canvas}&theme=${theme === "dark" || theme === "black" ? "dark" : "light"}`}>Open the gallery</a>
+            Every graphic in this video's look ({lookName(canvas, theme)}), live. House graphics first. Hover to play; click one to add it at the playhead (<Clock />). <a href={`#/components?canvas=${canvas}&theme=${theme === "dark" || theme === "black" ? "black" : "light"}`}>Browse components</a>
           </p>
           {error && <p className="error small">{error}</p>}
           <div className="effects">
