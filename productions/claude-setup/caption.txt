@@ -1,0 +1,7 @@
+Comment “AGENT” and I’ll send you Anthropic’s guide.
+
+---
+
+910 out of 1,053 testers approved a dangerous command in a controlled Claude Code study.
+
+Here are five changes to make before you leave Claude running for hours, from checking old permissions to making sure a bug stays fixed.

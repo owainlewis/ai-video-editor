@@ -1,0 +1,19 @@
+Anthropic showed a dangerous command to 1,053 people using Claude Code.
+
+910 of them approved it.
+
+This was a controlled test. Nothing dangerous ran. Claude’s auto mode blocked 89 percent of those same commands.
+
+Here are five things I’d change based on Anthropic’s new guide.
+
+One. Check your saved permissions. A rule that lets Claude push code can also allow a force push, which can overwrite someone else’s work.
+
+Two. Turn on the sandbox for shell commands. You can limit which folders they write to and which sites they can reach.
+
+Three. Ask Claude to write a test before it changes any code. Say you’re updating how people log in. Will users who are already signed in stay signed in?
+
+Four. Make that test run when Claude tries to stop. A hook is a small script that can send the error back to Claude for another go.
+
+Five. Open a fresh Claude session to review the change. Ask it to break the login flow. If it finds a bug, turn that into a test too.
+
+Comment “AGENT” and I’ll send you the guide.

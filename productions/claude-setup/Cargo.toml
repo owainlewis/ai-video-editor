@@ -1,0 +1,10 @@
+[package]
+name = "claude-setup"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+fframes = {version="=1.5.1-rc.3",features=["cli","h264","libav-agree-gpl","build-portable","compile-time-svgtree"]}
+fframes_skia_renderer = {version="=1.5.1-rc.3", features=["metal","cli"]}
+studio-motion = { path = "../../fframes/motion" }

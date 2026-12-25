@@ -1,0 +1,138 @@
+1
+00:00:00,200 --> 00:00:02,050
+Anthropic showed a dangerous command
+
+2
+00:00:02,050 --> 00:00:05,160
+to 1,053 people using Claude Code.
+
+3
+00:00:05,480 --> 00:00:07,580
+910 of them approved it.
+
+4
+00:00:08,060 --> 00:00:09,690
+This was a controlled test.
+
+5
+00:00:09,740 --> 00:00:11,380
+Nothing dangerous ran.
+
+6
+00:00:11,620 --> 00:00:13,360
+Claude’s auto mode blocked 89 percent
+
+7
+00:00:13,360 --> 00:00:14,970
+of those same commands.
+
+8
+00:00:15,190 --> 00:00:16,990
+Here are five things I’d change
+
+9
+00:00:17,040 --> 00:00:18,940
+based on Anthropic’s new guide.
+
+10
+00:00:19,710 --> 00:00:22,380
+One. Check your saved permissions.
+
+11
+00:00:22,410 --> 00:00:24,670
+A rule that lets Claude push code
+
+12
+00:00:24,670 --> 00:00:26,860
+can also allow a force push,
+
+13
+00:00:26,910 --> 00:00:29,100
+which can overwrite
+someone else’s work.
+
+14
+00:00:29,200 --> 00:00:31,470
+Two. Turn on the sandbox
+
+15
+00:00:31,470 --> 00:00:32,990
+for shell commands.
+
+16
+00:00:33,280 --> 00:00:35,750
+You can limit which folders
+they write to
+
+17
+00:00:35,750 --> 00:00:37,840
+and which sites they can reach.
+
+18
+00:00:37,980 --> 00:00:40,730
+Three. Ask Claude to write a test
+
+19
+00:00:40,730 --> 00:00:43,040
+before it changes any code.
+
+20
+00:00:43,340 --> 00:00:46,000
+Say you’re updating
+how people log in.
+
+21
+00:00:46,000 --> 00:00:48,610
+Will users who are already signed in
+
+22
+00:00:48,610 --> 00:00:49,850
+stay signed in?
+
+23
+00:00:49,930 --> 00:00:51,990
+Four. Make that test run
+
+24
+00:00:51,990 --> 00:00:54,120
+when Claude tries to stop.
+
+25
+00:00:54,290 --> 00:00:56,060
+A hook is a small script
+
+26
+00:00:56,060 --> 00:00:57,930
+that can send the error
+
+27
+00:00:57,930 --> 00:01:00,450
+back to Claude for another go.
+
+28
+00:01:00,670 --> 00:01:03,720
+Five. Open a fresh Claude session
+
+29
+00:01:03,720 --> 00:01:05,450
+to review the change.
+
+30
+00:01:05,810 --> 00:01:08,240
+Ask it to break the login flow.
+
+31
+00:01:08,520 --> 00:01:10,170
+If it finds a bug,
+
+32
+00:01:10,170 --> 00:01:12,510
+turn that into a test too.
+
+33
+00:01:12,760 --> 00:01:14,230
+Comment “AGENT”
+
+34
+00:01:14,230 --> 00:01:16,670
+and I’ll send you the guide.

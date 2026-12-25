@@ -1,0 +1,9 @@
+{
+  "name": "claude-setup",
+  "type":"module",
+  "private": true,
+  "scripts": {
+    "prepare-media":"node assets.mjs"
+  },
+  "devDependencies": { "pngjs":"7.0.0" }
+}

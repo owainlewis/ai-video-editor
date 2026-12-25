@@ -1,0 +1,8 @@
+[package]
+name = "studio-motion"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+fframes = {version="=1.5.1-rc.3",features=["compile-time-svgtree"]}
