@@ -35,6 +35,24 @@ Use **Add A-roll** with a single clean, centred read of the same script under te
 
 The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. The voice waveform fills missing footage. Silent footage is selected in filename order, preferring shots long enough for each line. The first audio file in music is the bed. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
 
+## Reviewing a draft
+
+Open **Automated review** to jump to a flagged moment. **First cut** and **Revised** keep the same playhead position. **Save MP4** uses the selected cut. A recorded take always owns the lower panel and has a separate report.
+
+Studio checks the encoded file for timing, dimensions, decode errors, audio levels and missing sound. It compares both panels at four samples per second, excluding the caption bar. It also checks the edit plan for repeated captions, filler panels, runs of stock footage, small captures and some common scripted reactions. Those checks can miss bad edits or flag a deliberate hold. They cannot verify facts, pronunciation, taste, the relevance of a clip or a claim about audience retention.
+
+Studio can replace an echo with a chart, a tool from the script or local footage. A long stat can get a slow push. A revision must clear at least one finding without introducing another. Studio can restore a regressed shot and check once more. If the revision fails, the first cut stays active. If the first encode fails technical validation, the job fails before updating the active version.
+
+For a code change, add a silent note to the end of the capture line. Use a short label and two different values of up to 24 characters each. Verify them against the actual code. The first spoken beat on the line gets the diff in the lower panel. A-roll replaces it.
+
+```text
+[show: styles.png] The extra margin pushes this button down. [change: #tickets | margin-top: 32px -> margin-top: 0]
+```
+
+Agents can read `review` or `takeReview` from the reel endpoint. Each report includes `selected.issues` with seconds, codes and messages, integrated LUFS and true peak in dBTP. Accepted comparisons add `first` and `original`. Rejected attempts keep their findings under `rejected`. Render plans sit beside their MP4s. Old reels without reports stay playable.
+
+See the [three-reel review](../../docs/studies/reel-qa.md) for the viewing test.
+
 ## Agent access
 
 Use the local Studio server, with its actual port in place of 4747.

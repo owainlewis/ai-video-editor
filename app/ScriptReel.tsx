@@ -20,7 +20,7 @@ export function ScriptReel({ slug }: { slug?: string }) {
   const [script, setScript] = useState(copy?.script ?? "");
   const [speed, setSpeed] = useState(copy?.speed ?? 1.12);
   const [draft, setDraft] = useState<Reel>();
-  const [version, setVersion] = useState<"faceless" | "camera">("faceless");
+  const [version, setVersion] = useState<"faceless" | "camera" | "first">("faceless");
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
   const [offline, setOffline] = useState(false);
@@ -84,8 +84,21 @@ export function ScriptReel({ slug }: { slug?: string }) {
   const busy =
     pending || (offline ? "Waiting for Studio" : "") || (draft?.status && !draft.status.done ? draft.status.stage : "");
   const scripts = splitScripts(script).length;
-  const count = script.replace(/^\s*\[show:[^\]]+\]|^---$/gim, "").match(/\S+/g)?.length ?? 0;
-  const file = draft?.[version];
+  const count =
+    script
+      .replace(/\s*\[change:[^\]]+\]/gi, "")
+      .replace(/^\s*\[show:[^\]]+\]|^---$/gim, "")
+      .match(/\S+/g)?.length ?? 0;
+  const player = useRef<HTMLVideoElement>(null);
+  const resume = useRef(0);
+  function compare(next: typeof version) {
+    if (next === version) return;
+    resume.current = version === "camera" || next === "camera" ? 0 : (player.current?.currentTime ?? 0);
+    setVersion(next);
+  }
+  const review = version === "camera" ? draft?.takeReview : draft?.review;
+  const report = version === "first" ? review?.original : review?.selected;
+  const file = version === "first" ? review?.first : draft?.[version];
   const src = file && "/" + slug + "/renders/" + file;
   const frozen = !!draft?.faceless;
   const problem = error || draft?.status?.error;
@@ -109,7 +122,11 @@ export function ScriptReel({ slug }: { slug?: string }) {
         <a href="#/">‹ &nbsp; Projects</a>
         <span className="spacer" />
         {src && (
-          <a className="button btn" href={src} download={version === "camera" ? "a-roll.mp4" : "faceless-v1.mp4"}>
+          <a
+            className="button btn"
+            href={src}
+            download={version === "camera" ? "a-roll.mp4" : version === "first" ? "first-cut.mp4" : "faceless-v1.mp4"}
+          >
             Save MP4
           </a>
         )}
@@ -126,6 +143,7 @@ export function ScriptReel({ slug }: { slug?: string }) {
               frozen
                 ? script
                     .replace(/^\s*\[show:[^\]]+\]\s*/gim, "")
+                    .replace(/\s*\[change:[^\]]+\]/gi, "")
                     .replaceAll("**", "")
                     .replaceAll("\x60", "")
                 : script
@@ -198,6 +216,33 @@ export function ScriptReel({ slug }: { slug?: string }) {
               Drop a clean take here to replace the lower panel and voice. Studio keeps V1 and retimes the graphics.
             </p>
           )}
+          {report && !busy && (
+            <details className="sr-qa">
+              <summary>
+                Automated review · {report.issues.length ? report.issues.length + " to check" : "No flags"}
+              </summary>
+              <p>
+                {report.lufs} LUFS · {report.peak} dBTP{review?.fallback && " · " + review.fallback}
+              </p>
+              {report.issues.map((issue, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    const v = player.current;
+                    if (v) {
+                      v.pause();
+                      v.currentTime = issue.at + 0.15;
+                    }
+                  }}
+                >
+                  <time>
+                    {Math.floor(issue.at / 60)}:{String(Math.floor(issue.at % 60)).padStart(2, "0")}
+                  </time>
+                  {issue.message}
+                </button>
+              ))}
+            </details>
+          )}
           {offline && (
             <p role="alert">
               Could not refresh this reel. <button onClick={() => refresh((n) => n + 1)}>Retry</button>
@@ -232,6 +277,11 @@ export function ScriptReel({ slug }: { slug?: string }) {
             {src ? (
               <video
                 key={src}
+                ref={player}
+                onLoadedMetadata={(e) => {
+                  if (resume.current) e.currentTarget.currentTime = resume.current;
+                  resume.current = 0;
+                }}
                 controls
                 playsInline
                 preload="metadata"
@@ -244,14 +294,21 @@ export function ScriptReel({ slug }: { slug?: string }) {
             <div role="status">
               {busy ? (
                 busy + "…"
-              ) : draft?.camera ? (
+              ) : draft?.camera || draft?.review?.first ? (
                 <div className="seg">
-                  <button className={version === "faceless" ? "on" : ""} onClick={() => setVersion("faceless")}>
-                    Faceless V1
+                  {draft.review?.first && (
+                    <button className={version === "first" ? "on" : ""} onClick={() => compare("first")}>
+                      First cut
+                    </button>
+                  )}
+                  <button className={version === "faceless" ? "on" : ""} onClick={() => compare("faceless")}>
+                    {draft.review?.first ? "Revised" : "Faceless V1"}
                   </button>
-                  <button className={version === "camera" ? "on" : ""} onClick={() => setVersion("camera")}>
-                    A-roll
-                  </button>
+                  {draft.camera && (
+                    <button className={version === "camera" ? "on" : ""} onClick={() => compare("camera")}>
+                      A-roll
+                    </button>
+                  )}
                 </div>
               ) : src ? (
                 "Faceless V1"

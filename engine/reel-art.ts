@@ -51,6 +51,10 @@ function logo(name: string) {
 export type Subject = { name: string; mark: string; at: number };
 function onWords(text: string, cues: Cue[]) {
   const needle = text.toLowerCase().split(/\s/)[0];
+  if (/^\d+(?:\.\d+)?%$/.test(needle)) {
+    const direct = cues.find((c) => c.text.match(/\d+(?:\.\d+)?%/g)?.includes(needle));
+    return direct?.at ?? cues.find((c) => c.text.match(/\d+(?:\.\d+)?/g)?.includes(needle.slice(0, -1)))?.at ?? 0;
+  }
   return cues.find((c) => c.text.toLowerCase().includes(needle))?.at ?? 0;
 }
 export function pictures(beat: Beat, cues: Cue[], index: number) {
@@ -76,6 +80,7 @@ export function pictures(beat: Beat, cues: Cue[], index: number) {
   }
   const graphic = chooseGraphic();
   function chooseSupport() {
+    if (beat.change) return "change";
     if (graphic === "capture") return beat.lines.length ? "title" : "wave";
     if (graphic === "stat" && beat.population) return "population";
     if (subjects.length && !["tools", "brand"].includes(graphic)) return "tools";
