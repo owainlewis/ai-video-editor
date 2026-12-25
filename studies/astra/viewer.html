@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Astra / Motion study</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        font:
+          14px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        background: #101113;
+        color: #f0f0f1;
+      }
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        align-items: center;
+      }
+      main {
+        width: min(96%, 1880px);
+        margin: auto;
+        padding: 26px 0;
+      }
+      header,
+      nav,
+      .row,
+      footer,
+      .modes,
+      figure > div:first-child {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      header,
+      footer,
+      .row,
+      figure > div:first-child {
+        justify-content: space-between;
+      }
+      h1 {
+        margin: 0;
+        font-weight: 550;
+        font-size: clamp(22px, 2vw, 34px);
+        letter-spacing: -0.05em;
+      }
+      header {
+        margin-bottom: 32px;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      .modes {
+        background: #1c1d21;
+        border-radius: 9px;
+        padding: 4px;
+        gap: 2px;
+      }
+      button,
+      select {
+        font: inherit;
+        cursor: pointer;
+        border: 0;
+        color: #abacb3;
+        background: none;
+        border-radius: 6px;
+        padding: 9px 13px;
+      }
+      button:hover,
+      select:hover {
+        color: white;
+        background: #242529;
+      }
+      button[aria-pressed="true"] {
+        background: #36373e;
+        color: white;
+      }
+      #panels {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure > div:first-child {
+        margin: 0 1px 10px;
+        font-weight: 550;
+        font-size: 16px;
+      }
+      small,
+      footer,
+      a {
+        font-size: 13px;
+        color: #a2a4ac;
+        font-weight: 400;
+      }
+      #panels[data-mode="remotion"] #hf,
+      #panels[data-mode="hyperframes"] #rem {
+        display: none;
+      }
+      #panels:not([data-mode="both"]) {
+        display: block;
+        max-width: min(100%, 116vh);
+        margin: auto;
+      }
+      .stage {
+        aspect-ratio: 16/9;
+        position: relative;
+        overflow: hidden;
+        border-radius: 8px;
+        background: #060911;
+        cursor: pointer;
+      }
+      iframe {
+        border: none;
+        width: 1920px;
+        height: 1080px;
+        transform-origin: 0 0;
+      }
+      .stage > * {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      #seek {
+        width: 100%;
+        accent-color: white;
+        margin: 24px 0 10px;
+        cursor: pointer;
+      }
+      #play {
+        background: #e9ebef;
+        color: #17171a;
+        min-width: 76px;
+        font-weight: 600;
+      }
+      #play:hover {
+        background: white;
+      }
+      nav {
+        gap: 3px;
+      }
+      nav button {
+        color: #eee;
+      }
+      #time {
+        font:
+          13px ui-monospace,
+          monospace;
+        font-variant-numeric: tabular-nums;
+        color: #d8d9df;
+      }
+      footer {
+        border-top: 1px solid #2a2a30;
+        margin-top: 18px;
+        padding-top: 17px;
+        flex-wrap: wrap;
+      }
+      a {
+        text-underline-offset: 3px;
+      }
+      @media (max-width: 780px) {
+        main {
+          width: 94%;
+          padding: 18px 0;
+        }
+        header {
+          margin-bottom: 16px;
+        }
+        #panels {
+          grid-template-columns: 1fr;
+        }
+        small,
+        footer span {
+          display: none;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        button,
+        select {
+          padding: 8px;
+        }
+        .stage {
+          border-radius: 5px;
+        }
+        figure > div:first-child {
+          font-size: 14px;
+          margin-bottom: 5px;
+        }
+        #seek {
+          margin-top: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Astra <span style="color: #888b94">/</span> Opening title</h1>
+        <div class="modes" aria-label="View">
+          <button data-view="both" aria-pressed="true">Side by side</button>
+          <button data-view="remotion" aria-pressed="false">Remotion</button>
+          <button data-view="hyperframes" aria-pressed="false">HyperFrames</button>
+        </div>
+      </header>
+      <div id="panels" data-mode="both">
+        <figure id="rem">
+          <div>Remotion <small>React · useCurrentFrame</small></div>
+          <div class="stage"><div id="player"></div></div>
+        </figure>
+        <figure id="hf">
+          <div>HyperFrames <small>HTML · GSAP</small></div>
+          <div class="stage"><iframe title="HyperFrames" tabindex="-1"></iframe></div>
+        </figure>
+      </div>
+      <input id="seek" type="range" min="0" max="149" value="0" step="1" aria-label="Frame" />
+      <div class="row">
+        <nav>
+          <button id="play">Play</button>
+          <button id="back" aria-label="Previous frame">|◀</button>
+          <button id="forward" aria-label="Next frame">▶|</button>
+          <button id="loop" aria-pressed="true">Loop</button>
+          <select id="rate" aria-label="Speed">
+            <option value=".25">0.25×</option>
+            <option value=".5">0.5×</option>
+            <option value="1" selected>1×</option>
+          </select>
+        </nav>
+        <output id="time">Loading artwork…</output>
+      </div>
+      <footer>
+        <span>1920 × 1080 · 30 fps · Space to play or pause · ← → step one frame</span>
+        <a href="https://www.youtube.com/watch?v=i-dwTuumiPA" target="_blank" rel="noopener"
+          >Watch the original opening ↗</a
+        >
+      </footer>
+    </main>
+    <!-- BUNDLE -->
+  </body>
+</html>
