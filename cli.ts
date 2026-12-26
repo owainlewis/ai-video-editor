@@ -2,6 +2,7 @@
 //   npm run dev                                   start the editor at http://localhost:4747
 //   npm run studio -- doctor                       check this Mac has what Studio needs
 //   npm run studio -- demo [--force]               make a sample reel to try the editor with (projects/demo)
+//   npm run studio -- film <plan.json> --out <preview.mp4> [--draft]   screen a word-anchored reel
 //   npm run studio -- ingest <file> [--slug s] [--canvas reel|youtube] [--title t]   import a clip
 //   npm run studio -- clip <slug> <file> [--id c] [--name n]   add a clip to a project's bin (cut it in from the editor)
 //   npm run studio -- check <slug>                 resolve the plan, print the shots and every issue
@@ -69,6 +70,20 @@ async function main() {
     case "serve": {
       const { url } = await startServer(parseInt(flag("port") ?? "4747"));
       console.log(`Studio is running at ${url}`);
+      return;
+    }
+    case "film": {
+      const out = flag("out");
+      if (!target || target.startsWith("-") || !out?.toLowerCase().endsWith(".mp4")) {
+        throw new Error("usage: studio film <plan.json> --out <new.mp4> [--draft]");
+      }
+      const python = process.env.STUDIO_FILM_PYTHON;
+      const script = join(ROOT, "media", "film.py");
+      const command = python ? [script] : ["run", "--no-project", script];
+      const result = run(python || "uv", [
+        ...command, resolve(target), resolve(out), "--width", args.includes("--draft") ? "540" : "1080",
+      ]);
+      console.log(result.stdout.trim());
       return;
     }
     case "doctor": {
@@ -408,7 +423,7 @@ async function main() {
       return;
     }
     default:
-      console.log("Commands: doctor, demo, serve, style <list|show|clone|validate|from-image>, context <slug>, ingest <file>, check <slug>, qc <slug>, stills <slug> --at <s>, frames <slug>, scan <slug> --ref <s>, capture <slug> <url>, signin <name> <url>, render <slug> [--part <name> | --from <s> --to <s>] [--force], approve <slug>, airtime <slug>, unapprove <slug>, approved");
+      console.log("Commands: doctor, demo, serve, film <plan.json> --out <new.mp4> [--draft], style <list|show|clone|validate|from-image>, context <slug>, ingest <file>, check <slug>, qc <slug>, stills <slug> --at <s>, frames <slug>, scan <slug> --ref <s>, capture <slug> <url>, signin <name> <url>, render <slug> [--part <name> | --from <s> --to <s>] [--force], approve <slug>, airtime <slug>, unapprove <slug>, approved");
   }
 }
 
