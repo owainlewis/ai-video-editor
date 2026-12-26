@@ -26,6 +26,7 @@ const SHOWN = 4;
 export function useHistory(slug: string, count: number, onError: (e: string) => void) {
   const [list, setList] = useState<HistoryEntry[] | null>(null);
   useEffect(() => {
+    if (count === 0) return;
     api.history(slug).then(setList).catch((e) => onError(String(e.message)));
   }, [slug, count]);
   return list;

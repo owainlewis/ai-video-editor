@@ -198,7 +198,6 @@ button.icon svg { width: 16px; height: 16px; display: block; }
 .nav.on, .nav.on:hover:not(:disabled) { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
 .nav svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 .nav .count { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.nav.new { border: 1px solid var(--line); background: var(--panel); margin-bottom: 8px; font-weight: 500; }
 .navh { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); padding: 16px 8px 4px; }
 .main { overflow: auto; min-width: 0; }
 .page { max-width: 1264px; padding: 28px 32px 56px; display: flex; flex-direction: column; gap: 20px; }
@@ -349,6 +348,8 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 /* A panel's heading, as Airtime's Details panel: small, upper case, faint. */
 .panel-h { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
 /* A panel's top bar: its name in plain 12 px, what it is about, its own buttons on the right. */
+.suggest-bar.panel-bar { height: auto; min-height: 36px; flex-wrap: wrap; gap: 5px; padding: 5px 8px; }
+.suggest-bar.panel-bar select { max-width: 100%; }
 .panel-bar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); flex: none; font-size: 12px; white-space: nowrap; }
 .panel-bar b { font-weight: 600; color: var(--ink); }
 .panel-bar .muted { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
@@ -719,4 +720,30 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+}
+
+.production { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 36px; }
+.production > :is(a,button) {
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+  height: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 14px;
+  font: inherit;
+  line-height: 1.55;
+}
+.production > :is(a,button):hover { border-color: var(--muted); }
+.production svg { width: 54px; flex: none; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.production strong { display: block; font-size: 19px; color: var(--ink); letter-spacing: -.035em; }
+@media (max-width: 910px) {
+  .production { grid-template-columns: 1fr; gap: 8px; margin-bottom: 20px; }
+  .production > :is(a,button) { padding: 14px; }
+  .production svg { width: 40px; }
 }

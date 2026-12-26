@@ -10,10 +10,16 @@ The React editor UI, served by Vite from `server/`. It shows the plan live and s
 
 Routes are read from the hash in `main.tsx`:
 
-- `#/gallery` (any hash starting with it): `Gallery`. It takes options after `?`: `tab`, `canvas`, `theme`, `q`, `text`.
+- `#/references` and `#/gallery` open the curated board. `#/references?id=<id>` opens a saved example. `#/components` and older `#/gallery?...` links open the full component picker.
 - `#/p/<slug>`: `Editor`. `?shot=<id>` opens that graphic in the inspector.
 - `#/p/<slug>/review`: `Review`, the review before render.
 - Anything else: `Home`.
+
+### References
+
+Only saved examples appear. Open **Add reference** to upload a clip or still, save a link, choose a component or pair a saved recording with a live diagram or screenshot. The camera plays directly with its own audio and colour. In and out points are source seconds. Reveal and cut times are relative to the in point. The gallery player loops these ranges in the browser for review.
+
+The local board lives in `references/index.json` under `STUDIO_REEL_LIBRARY` (default `~/YouTube/Studio`). Agents can list via `GET /api/references`, post a link, component or live split to the same URL, and update or remove by ID with PUT or DELETE. See `engine/references.ts` for the schema. Upload bytes via `POST /api/references/media?name=take.mp4&title=Take`. Removing an entry leaves the local file intact. Resolve any dependent split first.
 
 ### `api.ts`
 

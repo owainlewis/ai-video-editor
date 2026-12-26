@@ -25,6 +25,8 @@ export type Variants = { start: number; note?: string; items: Take[] };
 // A clip in the project's bin. "main" is the one the project was made from.
 export type BinClip = { id: string; name: string; duration: number; status: Status; ready: boolean };
 export type ProjectSummary = {
+  scriptReel?: boolean;
+  reelVersion?: "Faceless" | "A-roll";
   slug: string; title: string; canvas: string; duration?: number; status: Status; modified: number; thumb: string | null; exported: boolean; review: { approved: number; total: number } | null;
   // Reels only: where approval has got to, and when it was approved (media/approve.ts).
   approval: { state: ApprovalState; at: string | null } | null;
@@ -128,7 +130,7 @@ export function watchRestarts(
   });
 }
 
-const json = async <T,>(res: Response): Promise<T> => {
+export const json = async <T,>(res: Response): Promise<T> => {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? res.statusText);
   return data as T;
@@ -162,7 +164,15 @@ export const api = {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${to}?${new URLSearchParams({ name: file.name, ...params })}`);
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-      xhr.onload = () => (xhr.status < 300 ? ok(JSON.parse(xhr.responseText)) : fail(new Error(xhr.responseText)));
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText);
+          if (xhr.status >= 200 && xhr.status < 300) ok(data);
+          else fail(new Error(data.error || "Upload failed"));
+        } catch {
+          fail(new Error("Studio returned an invalid upload response."));
+        }
+      };
       xhr.onerror = () => fail(new Error("upload failed"));
       xhr.send(file);
     }),

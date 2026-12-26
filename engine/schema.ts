@@ -724,6 +724,7 @@ export type Chunk = { words: { text: string; start: number; end: number; accent:
 // `exact`: play as given (its own gain, never thinned): whooshes, risers and highlight clicks.
 export type SfxEvent = { kind: z.infer<typeof SfxKind>; t: number; gain?: number; dur?: number; exact?: boolean };
 export type Resolved = {
+  graphicsOnly?: boolean;
   slug: string;
   title: string;
   duration: number;

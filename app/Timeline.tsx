@@ -374,13 +374,13 @@ export const Timeline: React.FC<{
                   key={s.id}
                   className={`clip seg ${segment === s.id ? "on" : ""} ${drag?.kind === "move" && drag.id === s.id ? "moving" : ""}`}
                   style={{ left: s.start * pps, width: Math.max(3, (s.end - s.start) * pps - 2) }}
-                  title={`${clip?.name ?? s.src}, ${clock(s.in)} to ${clock(s.out)}. Drag to move, drag an edge to trim (Alt: by frame), Delete to remove.`}
-                  onPointerDown={(e) => grab(e, s.id)}
+                  title={r.graphicsOnly ? "Finished YouTube cut" : `${clip?.name ?? s.src}, ${clock(s.in)} to ${clock(s.out)}. Drag to move, drag an edge to trim (Alt: by frame), Delete to remove.`}
+                  onPointerDown={r.graphicsOnly ? undefined : (e) => grab(e, s.id)}
                 >
                   <Film strip={strips[s.src]} levels={levels[s.src]} inSec={s.in} outSec={s.out} width={Math.max(3, (s.end - s.start) * pps - 2)} pps={pps} />
-                  <i className="edge in" onPointerDown={(e) => trim(e, s.id, "in")} />
+                  {!r.graphicsOnly && <i className="edge in" onPointerDown={(e) => trim(e, s.id, "in")} />}
                   <b>{clip?.name.replace(/\.\w+$/, "") ?? s.src}</b>
-                  <i className="edge out" onPointerDown={(e) => trim(e, s.id, "out")} />
+                  {!r.graphicsOnly && <i className="edge out" onPointerDown={(e) => trim(e, s.id, "out")} />}
                 </div>
               );
             })}
@@ -491,6 +491,7 @@ export const Timeline: React.FC<{
           }}
           onDragOver={(e) => {
             if (e.dataTransfer.types.includes(SOURCE)) {
+              if (r.graphicsOnly) return;
               // A clip from the bin goes in where the line shows.
               e.preventDefault();
               e.dataTransfer.dropEffect = "copy";
@@ -508,6 +509,7 @@ export const Timeline: React.FC<{
           onDrop={(e) => {
             const source = e.dataTransfer.getData(SOURCE);
             if (source) {
+              if (r.graphicsOnly) return;
               e.preventDefault();
               setDrag(null);
               const { src, length } = JSON.parse(source) as { src: string; length: number };

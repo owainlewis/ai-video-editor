@@ -35,7 +35,9 @@ function installFakeBins(opts: {
 const args = process.argv.slice(2);
 const entries = args[args.indexOf("-show_entries") + 1] ?? "";
 const select = args.includes("-select_streams") ? args[args.indexOf("-select_streams") + 1] : "";
-if (entries.includes("width,height")) {
+if (entries.includes("codec_name")) {
+  console.log("aac");
+} else if (entries.includes("width,height")) {
   console.log(${JSON.stringify(opts.size ?? "1080,1920")});
 } else if (select === "v:0" && entries.includes("duration")) {
   console.log(${JSON.stringify(opts.videoDuration ?? opts.duration ?? "10.0")});
@@ -56,6 +58,7 @@ if (entries.includes("width,height")) {
     `#!${process.execPath}
 const fs = require("node:fs");
 const args = process.argv.slice(2);
+if (args.includes("-filter_complex")) fs.writeFileSync(__dirname + "/encode.json", JSON.stringify(args));
 if (args.includes("ebur128")) {
   const lufs = ${JSON.stringify(opts.loudness ?? "-14.0")};
   if (lufs) process.stderr.write("Summary:\\n  I:         " + lufs + " LUFS\\n");
@@ -214,6 +217,28 @@ describe("atomic exports preserve last good output on failure", () => {
     expect(existsSync(created)).toBe(true);
     expect(readFileSync(created, "utf8")).toBe("new-mix");
     expect(existsSync(oldMix)).toBe(false);
+  });
+
+  it("uses the finished cut's audio directly and bypasses the voice mixer", async () => {
+    const projects = makeTempDir("studio-graphics-");
+    const dir = join(projects, "master");
+    mkdirSync(join(dir, "build"), { recursive: true });
+    const original = join(dir, "edit.mp4");
+    writeFileSync(original, "video");
+    writeFileSync(join(dir, "project.json"), JSON.stringify({ original, duration: 5, graphicsOnly: true }));
+    writeFileSync(join(dir, "transcript.json"), JSON.stringify([{ text: "hello", start: 0, end: 1 }]));
+    writeFileSync(join(dir, "edit.json"), JSON.stringify({
+      title: "Finished", canvas: "youtube", mixed: true, music: false, shots: [{ at: "hello", layout: "full" }],
+    }));
+    const bins = installFakeBins({ duration: "5.0", size: "1280,720", uvOk: false });
+    process.env.PATH = bins;
+    const stages: string[] = [];
+    await exportOverOriginal(projects, "master", (stage) => stages.push(stage));
+    expect(stages).not.toContain("Mixing audio");
+    const args: string[] = JSON.parse(readFileSync(join(bins, "encode.json"), "utf8"));
+    expect(args.join(" ")).toContain("-map 0:a:0");
+    expect(args.join(" ")).toContain("-c:a copy");
+    expect(args.join(" ")).not.toContain("mix.wav");
   });
 
   it("exportOverOriginal guards empty keep and keeps existing final.mp4 intact when ffmpeg fails", async () => {

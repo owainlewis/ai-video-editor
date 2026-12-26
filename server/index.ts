@@ -1,3 +1,6 @@
+import { referenceFile, referenceRequest, referenceRoot } from "./references.ts";
+import { reelRequest } from "./reels.ts";
+import type { Draft } from "../engine/reel.ts";
 // Studio's local server. Serves the editor (Vite), the project files (with byte ranges so video
 // seeks) and a small JSON API. It watches every project's edit.json: whenever the plan changes,
 // from the editor, from Claude in the chat panel or from Claude Code in a terminal, it saves a
@@ -40,6 +43,7 @@ import type { Resolved } from "../engine/schema.ts";
 import { lastKept } from "../engine/resolve.ts";
 
 const TYPES: Record<string, string> = {
+  ".mov": "video/quicktime", ".webm": "video/webm",
   ".mp4": "video/mp4", ".m4a": "audio/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".png": "image/png",
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json",
   ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
@@ -303,6 +307,15 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       return send(res, 400, { error: "malformed URL" });
     }
 
+    if (parts[0] === "references") {
+      const root = referenceRoot();
+      if (parts[1] === "media" && parts.length === 3 && !mutating) {
+        if (req.url === "/api/references/media/" + parts[2] && referenceFile(root, parts[2]) && serveFile(root, req, res, "/api/references/media")) return;
+        return send(res, 404, { error: "Missing reference media." });
+      }
+      return send(res, 200, await referenceRequest(root, parts, req, url, () => body(req)));
+    }
+    if (parts[0] === "reels") return send(res, 200, await reelRequest(projects, parts, req, url, () => body(req)));
     if (parts[0] === "events") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write(`: hi\n\ndata: ${JSON.stringify({ type: "hello", boot })}\n\n`);
@@ -325,6 +338,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       const name = url.searchParams.get("name") ?? "clip.mp4";
       const title = url.searchParams.get("title") ?? "";
       const canvas = url.searchParams.get("canvas") === "reel" ? "reel" : url.searchParams.get("canvas") === "youtube" ? "youtube" : "";
+      const graphicsOnly = canvas === "youtube" && url.searchParams.get("mode") === "graphics";
       const base = slugFor(title || name);
       let slug = base;
       for (let i = 2; existsSync(join(projects, slug)); i++) slug = `${base}-${i}`;
@@ -339,7 +353,8 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
         req.pipe(out);
       });
       mkdirSync(join(projects, slug), { recursive: true });
-      job(slug, ["ingest", file, "--slug", slug, ...(canvas ? ["--canvas", canvas] : []), ...(title ? ["--title", title] : [])]);
+      writeJson(join(projects, slug, "status.json"), { stage: "Importing video", done: false, at: new Date().toISOString() });
+      job(slug, ["ingest", file, "--slug", slug, ...(canvas ? ["--canvas", canvas] : []), ...(graphicsOnly ? ["--graphics-only"] : []), ...(title ? ["--title", title] : [])]);
       return send(res, 200, { slug });
     }
 
@@ -459,6 +474,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
           const dir = join(projects, d.name);
           try {
             const dirMtime = statSync(dir).mtimeMs;
+            const draft = existsSync(join(dir, "reel.json")) ? readJson<Draft>(join(dir, "reel.json")) : null;
             const issues: string[] = [];
             const status = liveStatus(dir);
             let meta: { duration: number; size: [number, number] } | null = null;
@@ -505,12 +521,14 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
                 : status;
             return [{
               slug: d.name,
-              title: plan?.title ?? d.name,
+              title: draft?.title ?? plan?.title ?? d.name,
+              ...(draft ? { scriptReel: true, reelVersion: draft.camera ? "A-roll" : draft.faceless ? "Faceless" : undefined } : {}),
               canvas: plan?.canvas ?? "reel",
-              duration: meta?.duration,
+              duration: draft?.duration ?? meta?.duration,
               status: effectiveStatus,
               modified: Math.max(edited, dirMtime),
-              thumb: existsSync(join(dir, "checks/frame.jpg")) ? `${d.name}/checks/frame.jpg` : null,
+              thumb: draft?.camera && draft.covers?.[draft.camera] ? `${d.name}/renders/${draft.covers[draft.camera]}`
+                : existsSync(join(dir, "checks/frame.jpg")) ? `${d.name}/checks/frame.jpg` : null,
               exported: existsSync(join(dir, "renders/final.mp4")),
               review: decided.length ? { approved: decided.filter((x) => x.status === "approved").length, total: decided.length } : null,
               // A reel's approval (media/approve.ts): its state, and when it was approved.
@@ -544,8 +562,16 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       broadcast({ type: "status", slug });
       return send(res, 200, { ok: true });
     }
-    const dir = dirOf(slug);
     const action = parts[2];
+    // The importer writes project metadata only after preparing the footage.
+    if (!action && req.method === "GET" && /^[\w-][\w.-]*$/.test(slug)) {
+      const pending = join(projects, slug);
+      if (!existsSync(join(pending, "project.json")) && !existsSync(join(pending, "reel.json"))) {
+        const status = liveStatus(pending);
+        if (status) return send(res, 200, { slug, status });
+      }
+    }
+    const dir = dirOf(slug);
 
     if (!action && req.method === "GET") {
       const status = liveStatus(dir);
@@ -667,6 +693,8 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
     // Every version, newest first: the note that made it and what it changed (app/History.tsx).
     if (action === "history" && req.method === "GET") return send(res, 200, story(dir, notesByVersion(loadChat(dir).messages)));
     if (req.method !== "POST") return send(res, 405, { error: "method" });
+    if (["clips", "music", "mix", "cut"].includes(action) && readJson<{ graphicsOnly?: boolean }>(join(dir, "project.json")).graphicsOnly)
+      return send(res, 409, { error: "This YouTube project keeps the finished cut and sound mix locked." });
     // A clip for the bin: saved, then imported in a detached job like a new project.
     if (action === "clips") {
       const name = url.searchParams.get("name") ?? "clip.mp4";

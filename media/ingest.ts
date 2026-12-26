@@ -8,7 +8,7 @@ import { type Config, safeConfig, transcribeSetting } from "./config.ts";
 import { ffmpeg, ffmpegProgress, hasHardwareH264, type Log, probeDuration, probeSize, readJson, ROOT, run, speechEnd, writeJson } from "./tools.ts";
 
 // Default vocabulary hint for Whisper; override per user in studio.yaml under `transcribe.vocab`.
-const DEFAULT_VOCAB = "Claude Code, Codex, Claude, Anthropic, OpenAI, GitHub, MCP, LLM, AI agents, Cursor, Gemini.";
+export const DEFAULT_VOCAB = "Claude Code, Codex, Claude, Anthropic, OpenAI, GitHub, MCP, LLM, AI agents, Cursor, Gemini.";
 
 export type Status = { stage: string; done: boolean; error?: string; at: string; pid?: number };
 
@@ -41,14 +41,19 @@ export function liveStatus(dir: string): Status | null {
 export const slugFor = (file: string) =>
   basename(file, extname(file)).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "clip";
 
-export type Choices = { canvas?: "reel" | "youtube"; title?: string };
+export type Choices = { graphicsOnly?: boolean; canvas?: "reel" | "youtube"; title?: string };
 
 export async function ingest(projects: string, file: string, slug: string, log: Log = () => {}, choices: Choices = {}) {
   const dir = join(projects, slug);
   for (const d of ["source", "build", "renders", "checks", "history"]) mkdirSync(join(dir, d), { recursive: true });
   try {
     // project.json goes in before the transcript, so the editor can show the import's progress.
-    const { size, words } = await prepare(dir, file, log, undefined, (size, duration) => writeJson(join(dir, "project.json"), { slug, original: resolve(file), size, duration }));
+    if (choices.graphicsOnly) {
+      const [width, height] = probeSize(file);
+      if (choices.canvas !== "youtube" || !height || Math.abs(width / height - 16 / 9) > 0.01)
+        throw new Error("Choose a finished 16:9 YouTube video.");
+    }
+    const { size, words } = await prepare(dir, file, log, undefined, (size, duration) => writeJson(join(dir, "project.json"), { slug, original: resolve(file), size, duration, ...(choices.graphicsOnly ? { graphicsOnly: true } : {}) }));
     if (!existsSync(join(dir, "edit.json"))) writeJson(join(dir, "edit.json"), starterPlan(slug, words, size, choices));
     writeJson(join(dir, "status.json"), { stage: "Ready", done: true, at: new Date().toISOString() });
   } catch (e) {
@@ -156,12 +161,9 @@ export function transcribe(dir: string, log?: Log): Word[] {
   } else if (provider === "whisper-cpp") {
     const model = setting.model ?? "ggml-base.en.bin";
     const outPrefix = join(tmp, "whisper-cpp");
-    run("whisper-cli", ["-m", model, "-f", wav, "-ojf", "-of", outPrefix], { log });
+    run("whisper-cli", ["-m", model, "-f", wav, "--prompt", vocab, "-ojf", "-of", outPrefix], { log });
     const data = readJson<{ transcription?: { tokens?: { text: string; offsets?: { from: number; to: number } }[] }[] }>(`${outPrefix}.json`);
-    raw = (data.transcription ?? [])
-      .flatMap((seg) => seg.tokens ?? [])
-      .filter((t) => t.text.trim() && !t.text.startsWith("["))
-      .map((t) => ({ text: t.text.trim(), start: +((t.offsets?.from ?? 0) / 1000).toFixed(3), end: +((t.offsets?.to ?? 0) / 1000).toFixed(3) }));
+    raw = (data.transcription ?? []).flatMap((seg) => whisperWords(seg.tokens ?? []));
   } else {
     throw new Error(`Transcribe provider "${provider}" is not yet configured for offline CLI execution; set transcribe.provider to mlx, faster-whisper, or whisper-cpp in studio.yaml.`);
   }
@@ -169,6 +171,23 @@ export function transcribe(dir: string, log?: Log): Word[] {
   const words = cleanWords(raw, speechEnd(wav));
   writeJson(join(dir, "transcript.json"), words);
   writeFileSync(join(dir, "transcript.txt"), words.map((w, i) => `${String(i).padStart(4)}  ${w.start.toFixed(2).padStart(7)}-${w.end.toFixed(2).padEnd(7)} ${w.text}`).join("\n") + "\n");
+  return words;
+}
+
+// whisper.cpp returns tokens. A leading space starts a word. Keep suffixes,
+// punctuation and filenames such as REVIEW.md attached to the word they belong to.
+export function whisperWords(tokens: { text: string; offsets?: { from: number; to: number } }[]): Word[] {
+  const words: Word[] = [];
+  for (const { text, offsets } of tokens) {
+    if (!text.trim() || text.trimStart().startsWith("[")) continue;
+    const previous = words.at(-1);
+    const start = (offsets?.from ?? 0) / 1000;
+    const end = (offsets?.to ?? 0) / 1000;
+    if (previous && !/^\s/.test(text)) {
+      previous.text += text;
+      previous.end = Math.max(previous.end, end);
+    } else words.push({ text: text.trim(), start, end });
+  }
   return words;
 }
 
@@ -212,6 +231,7 @@ export function starterPlan(slug: string, words: Word[], size: [number, number],
     face: size[0] > size[1] ? { x: 0.5, y: 0.3, h: 0.36 } : { x: 0.5, y: 0.3, h: 0.2 },
     accents: [],
     music: youtube ? false : music,
+    ...(choices.graphicsOnly ? { mixed: true, captions: false, grade: { brightness: 1, contrast: 1, saturate: 1 } } : {}),
     shots: [{ at: opening || "start", layout: "full" }],
   };
 }

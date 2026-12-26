@@ -34,6 +34,23 @@ export const Home: React.FC = () => {
       <Side on="projects" count={projects?.length} onNew={() => setCreating(true)} />
       <main className="main">
         <div className="page">
+          <section className="production" aria-label="New project">
+            <a href="#/reel">
+              <svg viewBox="0 0 60 60" aria-hidden="true">
+                <rect x="15" y="4" width="30" height="52" rx="5" />
+                <path d="M15 30h30M23 39h14M23 44h9" />
+                <path d="M27 12l8 5-8 5z" fill="currentColor" />
+              </svg>
+              <span><strong>Instagram Reel</strong>Make a full reel from a script or recording.</span>
+            </a>
+            <button onClick={() => setCreating(true)}>
+              <svg viewBox="0 0 60 60" aria-hidden="true">
+                <rect x="3" y="12" width="54" height="35" rx="4" />
+                <path d="M11 36h19m-19 5h11M35 29l6-6 5 4 5-8" />
+              </svg>
+              <span><strong>YouTube</strong>Add motion graphics to a finished video.</span>
+            </button>
+          </section>
           <div className="page-head">
             <h1>Projects</h1>
             {projects && projects.length > 0 && <span className="count">{shown.length}</span>}
@@ -53,14 +70,6 @@ export const Home: React.FC = () => {
           </div>
           {reels > 0 && <Week approved={approved} />}
           {error && <p className="error">{error}</p>}
-          {projects?.length === 0 && (
-            <div className="empty">
-              <p>No projects yet. Start one from a finished cut.</p>
-              <button className="primary" onClick={() => setCreating(true)}>
-                New project
-              </button>
-            </div>
-          )}
           {projects && projects.length > 0 && shown.length === 0 && <p className="empty">No project matches that.</p>}
           <div className="cards">
             {shown.map((p) => (
@@ -100,7 +109,7 @@ const Week: React.FC<{ approved: number }> = ({ approved }) => (
 // says nothing while it is simply being edited.
 const state = (p: ProjectSummary): { text: string; cls: string } | null =>
   p.status?.error
-    ? { text: p.status.stage === "Failed" ? "Import failed" : p.status.stage, cls: "failed" }
+    ? { text: p.status.stage === "Failed" ? (p.scriptReel ? "Needs attention" : "Import failed") : p.status.stage, cls: "failed" }
     : p.status && !p.status.done
       ? { text: `${p.status.stage}…`, cls: "busy" }
       : p.approval
@@ -116,7 +125,7 @@ const Card: React.FC<{ p: ProjectSummary; onDelete: () => void }> = ({ p, onDele
   const kind = p.canvas === "youtube" ? "youtube" : "reel";
   return (
     <div className="card">
-      <a className="hit" href={`#/p/${p.slug}`}>
+      <a className="hit" href={`#/${p.scriptReel ? "reel" : "p"}/${p.slug}`}>
         <div className={`thumb ${kind}`}>
           {p.thumb ? <img src={`/${p.thumb}`} alt="" loading="lazy" /> : <i className="blank" />}
           {s && <span className={`state ${s.cls}`}>{s.text}</span>}
@@ -124,7 +133,7 @@ const Card: React.FC<{ p: ProjectSummary; onDelete: () => void }> = ({ p, onDele
         <span className="name" title={p.title}>{p.title}</span>
         <span className="about">
           <span>
-            {kind === "youtube" ? "YouTube" : "Reel"}
+            {kind === "youtube" ? "YouTube" : p.reelVersion ? "Reel · " + p.reelVersion : "Reel"}
             {p.duration ? `, ${clock(p.duration).replace(/\.\d$/, "")}` : ""}
           </span>
           <span>{ago(p.modified)}</span>

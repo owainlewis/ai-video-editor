@@ -1,8 +1,16 @@
 # Studio
 
-An AI video editor for short-form reels and YouTube videos. You drop in a clip, then edit it by talking to Claude: select a section on the timeline and say what should change. Claude edits the plan, the editor shows it live, and the video is rendered once when you export.
+Studio has two workflows. Make an Instagram Reel from a script or a recording, or add graphics to a finished YouTube edit. The browser connects to a local server on your Mac.
 
 Every graphic is anchored to a spoken word, so it lands on what you say and follows your words through any re-cut. The graphics come from a kit of real components: Claude Code and Codex windows, real web pages, diagrams, code, charts and text cards.
+
+## Instagram Reel
+
+[Set up the local renderer](fframes/reel/README.md) once. Choose **Instagram Reel**, paste a script and select **Generate faceless V1**. Add a recording later to compare both versions. With a recording ready, choose **Add A-roll** first and skip synthetic narration entirely. A supplied script preserves technical names. Without one, Studio transcribes the take locally. Check names and wording before publishing.
+
+## YouTube
+
+Choose **YouTube** and drop in a finished 16:9 edit. Select words or a time range to add graphics, or use **Suggest graphics**. The cut and mix are locked. Export composites the graphics over the original source and encodes an SDR Rec. 709 MP4. Full exports copy the original AAC stream. Other audio formats and partial exports use AAC encoding. Existing timeline projects keep their editing tools.
 
 ## Quick start
 
@@ -58,13 +66,13 @@ You can also edit from a terminal. Run `claude` in this folder and ask it to cha
 
 ## Your own video
 
-On the projects page, click New project and drop in a clip. Or run:
+For the classic timeline editor, import a clip from the terminal.
 
 ```bash
 npm run studio -- ingest ~/Movies/my-take.mp4
 ```
 
-Portrait footage becomes a reel (9:16); landscape becomes a YouTube video (16:9). Studio transcribes it and writes a starter plan in `projects/<name>/`. Then ask Claude for an edit.
+The CLI infers the format from the footage. Use `--canvas youtube --graphics-only` to lock a finished cut. Studio transcribes it and writes a starter plan in `projects/<name>/`. Then ask Claude for an edit.
 
 When you're happy, press Export in the editor. It checks every graphic first and writes `renders/final.mp4`.
 

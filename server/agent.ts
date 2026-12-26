@@ -57,6 +57,7 @@ export function styleContextFor(project: string): { packId: string; brief?: stri
 // What any agent needs to act on "add a graphic here": the project, style pack, moment, and spoken words.
 export function promptFor(slug: string, note: string, selection: Selection, playhead: number, words: Word[], style?: { packId: string; refs?: string[] }): string {
   const lines = [`Project: projects/${slug} (plan: projects/${slug}/edit.json). Editing in Studio.`];
+  lines.push("If project.json has graphicsOnly enabled, add timed visuals only. Preserve the original edit, grade and audio. Leave cut.json alone.");
   if (style) {
     lines.push(`Style pack: ${style.packId} (config: styles/${style.packId}/pack.yaml).`);
     if (style.refs?.length) lines.push(`Style references: ${style.refs.join(", ")}`);
