@@ -33,6 +33,8 @@ const DARK = {
   green: "#3FA45B",
   // The selected row in the sidebar (solid, so the text is read against it).
   hover: "#2E2D2A",
+  // The original 12% blue over the window, flattened so QC measures the actual surface.
+  activeFolder: "#2A3139",
   // The folder menu, its picked row, the avatar, the thinking line's shimmer, the shadows.
   menu: "#2A2927",
   pick: "#3A3936",
@@ -54,6 +56,7 @@ const LIGHT: typeof DARK = {
   clay: "#C6613F",
   green: "#3FA45B",
   hover: "#E8E6DC",
+  activeFolder: "#E5EAF1",
   menu: "#FFFFFF",
   pick: "#F0EEE6",
   avatar: "#E8E6DC",
@@ -349,7 +352,7 @@ export const ClaudeApp: React.FC<Props> = ({ shot, time, v }) => {
   const picked = folder && time >= folder.t1 ? folder.pick : undefined;
   const hi = folder ? (time >= folder.t0 + 0.55 ? Math.max(0, folder.items.indexOf(folder.pick)) : -1) : -1;
   const chip = (icon: string, label: string, active = false) => (
-    <div style={{ display: "flex", alignItems: "center", gap: u * 0.3, padding: `${u * 0.24}px ${u * 0.48}px`, borderRadius: u * 0.4, border: `1px solid ${active ? "#4A7FD6" : C.line}`, background: active ? "rgba(74,127,214,0.12)" : C.field, fontSize: z.label, color: C.ink, whiteSpace: "nowrap" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: u * 0.3, padding: `${u * 0.24}px ${u * 0.48}px`, borderRadius: u * 0.4, border: `1px solid ${active ? "#4A7FD6" : C.line}`, background: active ? C.activeFolder : C.field, fontSize: z.label, color: C.ink, whiteSpace: "nowrap" }}>
       <Icon d={icon} s={u * 0.75} color={C.ink} />
       {label}
     </div>

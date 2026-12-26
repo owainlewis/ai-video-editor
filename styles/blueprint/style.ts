@@ -56,6 +56,16 @@ const catalog: Card[] = [
     sample: { visual: { kind: "odometer", steps: [{ value: 120 }, { value: 960 }], label: "Illustration: a sample count" }, header: "It *grows*", scene: "It *grows*" },
   },
   {
+    id: "blueprint.t1.detail",
+    kind: "detail",
+    tier: "t1",
+    purpose: "proof",
+    summary: "Follow linked regions of one live screen recording on spoken cues. Isolate the result and return to the full workspace.",
+    layouts: ["media"],
+    slots: [{ name: "stops", type: "list", minItems: 1, maxItems: 5, note: "Use [x, y, width, height] regions in 1920 by 1080 coordinates" }, at("stops[].at")],
+    noSample: "Needs the actual source footage. See docs/studies/workstreams.md for a measured example.",
+  },
+  {
     id: "blueprint.t1.lift",
     kind: "lift",
     tier: "t1",
