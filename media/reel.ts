@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fitCapture } from "../engine/reel-art.ts";
 import { run, ROOT, envValue, expandHome } from "./tools.ts";
@@ -9,6 +9,8 @@ export function reelFolders() {
   const dirs = { sfx: join(root, "sfx"), broll: join(root, "b-roll"), music: join(root, "music") };
   for (const folder of Object.values(dirs)) mkdirSync(folder, { recursive: true });
   mkdirSync(join(dirs.broll, "captures"), { recursive: true });
+  const captures = join(dirs.broll, "captures");
+  if (lstatSync(captures).isDirectory()) mkdirSync(join(captures, "auto"), { recursive: true });
   return dirs;
 }
 

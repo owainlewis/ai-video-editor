@@ -1,6 +1,6 @@
 // A detached Studio job. Only switch the active version after a complete, playable render.
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync, cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, realpathSync, cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { extname, basename, join, relative } from "node:path";
 import { homedir } from "node:os";
 import { alignTake, scriptBeats, spokenScript, reelCaption, type Draft } from "../engine/reel.ts";
@@ -10,6 +10,9 @@ import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from
 import { improves, repairs, restoreRegressions, regressions, type Review } from "../engine/reel-qa.ts";
 import { inspectReel } from "./reel-qa.ts";
 import { storyboard, highlights } from "../engine/reel-storyboard.ts";
+import { direct, type Insert } from "../engine/reel-director.ts";
+import { timeSequence, mountScreens, sequencePlan, type Sequence } from "../engine/reel-sequences.ts";
+import { history, library, prepareInsert, readMotifs } from "./reel-director.ts";
 import { attachDirections } from "../engine/reel-direction.ts";
 import { transcribeSetting } from "./config.ts";
 import { DEFAULT_VOCAB, setStatus } from "./ingest.ts";
@@ -136,9 +139,10 @@ function produce() {
   const paths = reelFolders();
   if (!existsSync(binary))
     throw new Error("Run npm run reel:setup in Studio to install the local narrator and Fframes.");
-  if (editorial && !existsSync(join(reelRuntime, "editorial-v3")))
+  if (editorial && !existsSync(join(reelRuntime, "editorial-v5")))
     throw new Error("Run npm run reel:setup to install the editorial renderer.");
-  cpSync(join(reelRuntime, "stage"), media, { recursive: true });
+  // A linked stage must never turn the job media directory into a shared symlink.
+  cpSync(realpathSync(join(reelRuntime, "stage")), media, { recursive: true });
   const voice = join(media, "voice.wav");
   let starts: number[];
   let words: { text: string; start: number }[] = [];
@@ -156,10 +160,14 @@ function produce() {
     }
     starts = alignTake(beats, words, probeDuration(voice));
     progress("Preparing A-roll");
+    // Leave headroom on portrait recordings. Landscape takes stay centred.
+    const framing = editorial
+      ? "fps=30,scale=1080:696:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:696:(iw-ow)/2:(ih-oh)*0.25,setsar=1"
+      : videoArgs[2];
     ffmpeg([
       "-i",
       recording,
-      ...videoArgs.map((v) => (v === videoArgs[2] ? v + ",tpad=stop_mode=clone:stop_duration=1" : v)),
+      ...videoArgs.map((v, index) => index === 2 ? framing + ",tpad=stop_mode=clone:stop_duration=1" : v),
       join(media, "camera.mp4"),
     ]);
   } else {
@@ -191,9 +199,13 @@ function produce() {
   progress("Cutting the pictures");
   const prior =
     recording && (editorial || beats.some((b) => b.capture)) && draft.faceless
-      ? readJson<{ track?: string; music?: boolean; picks?: Record<number, string>; frames: number; shots: { at: number }[] }>(
-          join(dir, "renders", draft.faceless.replace(/\.mp4$/, ".json")),
-        )
+      ? readJson<{
+          track?: string;
+          music?: boolean;
+          picks?: Record<number, string>;
+          frames: number;
+          shots: { at: number; sequence?: Sequence; insert?: Insert & { visible?: number } }[];
+        }>(join(dir, "renders", draft.faceless.replace(/\.mp4$/, ".json")))
       : undefined;
   const clips = reelAssets(paths.broll, true).filter((f) => !relative(paths.broll, f).startsWith("captures/"));
   const track = prior?.music === false ? undefined : reelMusic(paths.music, draft.music ?? prior?.track);
@@ -240,6 +252,31 @@ function produce() {
   const picks = editorial ? (prior?.picks ?? selectPhrases(beats)) : undefined;
   const visuals = attachDirections(beats, draft.visuals);
   const panels = editorial ? storyboard(beats, cues, visuals, picks) : undefined;
+  function decisions() {
+    if (!panels) return [];
+    if (prior) return prior.shots;
+    const assets = library(paths.broll);
+    const plan = sequencePlan(beats, panels, visuals, assets.evidence, readMotifs(paths.broll));
+    const locks = new Map<number, unknown>(visuals);
+    const used = new Set(plan.map((p) => p.insert?.asset));
+    plan.forEach((p, i) => {
+      if (p.sequence) locks.set(i, p.sequence);
+    });
+    const backdrops = new Set(plan.map((p) => p.sequence?.backdrop));
+    const fallback = direct(
+      beats,
+      panels,
+      locks,
+      assets.evidence.filter((f) => !used.has(f)),
+      assets.footage.filter((f) => !backdrops.has(f)),
+      history(dir),
+    );
+    return mountScreens(
+      plan.map((p, i) => ({ sequence: p.sequence, insert: p.insert ?? fallback[i] })),
+      beats,
+    );
+  }
+  const choices = decisions();
   const shots = beats.map((beat, i) => {
     const at = starts[i];
     const length = (starts[i + 1] ?? duration) - at;
@@ -248,6 +285,41 @@ function produce() {
     const direction = panels?.[i];
     const previous = prior?.shots[i] ? (prior.shots[i + 1]?.at ?? prior.frames / 30) - prior.shots[i].at : undefined;
     const screen = beat.capture ? prepareScreen(paths.broll, beat.capture, i, length, previous) : undefined;
+    const pick = choices[i]?.insert;
+    const motif = choices[i]?.sequence;
+    let sequence = motif && timeSequence(motif, captions);
+    let insert;
+    if (pick) {
+      try {
+        insert = prepareInsert(dir, media, paths.broll, pick, i, length, !!recording, !!prior, prior?.shots[i]?.insert?.visible);
+      } catch (error) {
+        if (prior) throw error;
+        sequence = undefined;
+        console.warn("Skipping unusable automatic insert", pick.asset, error);
+      }
+    }
+    let background;
+    if (sequence?.backdrop) {
+      try {
+        const plate: Insert = { kind: "location", label: "", asset: sequence.backdrop, match: [] };
+        background = prepareInsert(
+          dir,
+          media,
+          paths.broll,
+          plate,
+          beats.length + i,
+          length,
+          !!recording,
+          !!prior,
+          undefined,
+          true,
+        );
+      } catch (error) {
+        // Optional depth must never displace a usable, legible foreground.
+        console.warn("Skipping unavailable backdrop", sequence.backdrop, error);
+        sequence = { ...sequence, backdrop: undefined };
+      }
+    }
     const kind = beat.kind;
     let clip: string | undefined, source: string | undefined;
     if (recording) clip = "camera.mp4";
@@ -255,7 +327,16 @@ function produce() {
       ({ clip, source } = prepareFootage(i, length, ""));
     }
     const legacy = ["chapter", "stat", "flow", "cta"].includes(kind) ? kind : art.graphic;
-    const pattern = soundPattern(direction?.kind ?? legacy, beat.focus);
+    // Sound follows the visible change, never a displaced storyboard panel.
+    const pattern = sequence
+      ? sequence.layout === "terminal" || sequence.layout === "prompt"
+        ? /key/i
+        : sequence.layout === "print"
+          ? null
+          : /click|tap/i
+      : insert
+        ? null
+        : soundPattern(direction?.kind ?? legacy, beat.focus);
     const effect = i && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
     if (effect && !effects.has(effect)) {
       const name = "effect" + effects.size + ".wav";
@@ -270,7 +351,11 @@ function produce() {
         population: direction.kind === "stat" || direction.kind === "capture" ? beat.population : undefined,
         support: "canvas",
         ...(direction.kind === "stat" ? { lines: direction.lines } : {}),
-        graphic: direction.kind,
+        graphic: sequence?.layout ?? insert?.kind ?? direction.kind,
+        sequence,
+        background,
+        insert,
+        wide: !!recording,
         reveal: direction.reveal,
       }),
       screen,
@@ -455,6 +540,10 @@ function produce() {
   writeJson(join(folder, id + ".json"), selected);
   writeJson(join(dir, "reel.json"), {
     ...draft,
+    ...(editorial && { edit: {
+      opening: selected.shots[0].graphic,
+      assets: selected.shots.flatMap(s => s.insert ? [s.insert.asset] : []),
+    } }),
     music: plan.track,
     covers,
     caption: readFileSync(captionPath, "utf8"),

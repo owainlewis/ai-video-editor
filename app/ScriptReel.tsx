@@ -295,10 +295,11 @@ export function ScriptReel({ slug }: { slug?: string }) {
             />
           </div>
           {take && scripts > 1 && <p className="error">Use one script per recording.</p>}
-          {!frozen && !slug && !take && (
+          {!frozen && !slug && (
             <p className="sr-help">
-              Separate scripts with <code>---</code> on its own line (up to ten). For screen footage, put a file in
-              B-roll/captures and start the line with <code>[show: clip.mp4]</code>.
+              {!take && <>Separate up to ten scripts with <code>---</code> on its own line. </>}
+              Studio matches named clips in <code>B-roll/captures/auto</code> to your words.
+              Use <code>[show: clip.mp4]</code> to pick a capture yourself.
             </p>
           )}
           {frozen && (
@@ -315,6 +316,12 @@ export function ScriptReel({ slug }: { slug?: string }) {
               <p>
                 {report.lufs} LUFS · {report.peak} dBTP{review?.fallback && " · " + review.fallback}
               </p>
+              {draft?.edit && version !== "first" && (
+                <p>
+                  {draft.edit.assets.filter((name) => name.startsWith("captures/auto/")).length} matched screens ·{" "}
+                  {draft.edit.assets.filter((name) => !name.startsWith("captures/auto/")).length} B-roll clips
+                </p>
+              )}
               {report.issues.map((issue, i) => (
                 <button
                   key={i}

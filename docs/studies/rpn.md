@@ -1,0 +1,59 @@
+# Two cuts from the same camera
+
+## Reference notes
+
+I surveyed RPN’s [profile](https://www.instagram.com/rpn/) and [reel grid](https://www.instagram.com/rpn/reels/). The grid survey covered 200 distinct links across both views, including 119 with caption text. Playback was a sample. The two closest references got a separate pass through their endings with sound. These are editorial observations, not retention data.
+
+* [Create to serve](https://www.instagram.com/p/C9sN8PKJ240/) opens with heavy white type across quick cuts. At about two seconds everything collapses to tiny gold italics on black. Finger, screen, reflection and chess piece lead to a conversation. Around 20 seconds an interruption takes away the music. By the last few seconds a small white title and the decay of the score carry the ending. The useful device is the interruption. Find the word that overturns the premise and take the picture and score away there.
+* [Claude Code](https://www.instagram.com/rpn/reel/DW_4P9gAEtu/) uses a different rhythm. The screen takes over when the command matters. A hand points, the presenter returns at a different scale, and the results share a grid. The white condensed words stay near the centre while the framing moves. Follow one object through the demonstration.
+* [Agent Wars](https://www.instagram.com/rpn/reel/Ddy44PAtEs_/) establishes a physical bridge before the typography lands. [The controller](https://www.instagram.com/rpn/reel/Dg2qHdBJXiV/) cuts from a hand to the whole room. [The phone shot](https://www.instagram.com/rpn/reel/DhESPDEpo71/) leaves room for the words beside the gesture. Get the appropriate object on camera first. If all you have is a lecture, a bigger font cannot produce that interaction.
+
+## Screening notes
+
+**Code review**. Start with the recorded line about people writing more code. Cut from the terminal to paper as the speaker says “on paper”. Drop the score at the unchanged output. Use numbered paper requests as an illustration and return to those numbers waiting for one reviewer. The first pass opened too vaguely and put captions across the speaker’s mouth. The second hid some of the request numbers. Check the last frame of the queue at phone size.
+
+**Onboarding**. Cut the abstract introduction. Start with the nightmare of a new hire, show the mess of duplicate filenames, then transfer the same three instructions from a paper list into a Markdown file. The file names and requests are illustrative graphics, not claims about production data. The real next pickup would be a close view of the speaker opening the actual file and running it. Do not invent an agent response.
+
+Listen for missing consonants around the edits. Watch muted for a concrete problem by the second shot. Check the face, the smallest line in the demonstration and the closing question on a phone. Compare the two films with their own previous versions. A count of shots or passing a technical test cannot establish audience preference.
+
+## Studio film previews
+
+Use this optional local command for **authored** recuts of a recording. Standard reel generation and existing projects stay unchanged. It reads a trusted local JSON file and writes a new preview without modifying the sources. It needs FFmpeg with libx264, uv and Python 3.10 or later. Set STUDIO_FILM_PYTHON to use an existing interpreter with Pillow 10+ and NumPy 1.26+ instead of uv. First use of uv may install those two dependencies.
+
+```sh
+npm run studio -- film film.json --out checks/rough.mp4 --draft
+npm run studio -- film film.json --out checks/screening.mp4
+```
+
+Use the exact phrases and their source times from your transcript. This example uses a speaker clip, a shot of writing, macOS fonts and a local key sound. Times are seconds in those recordings. A take plays continuously from its first phrase to its out point. Reorder takes to change the story. All cuts and sounds follow the words. Use a longer phrase if it occurs twice.
+
+```json
+{
+  "source": "speaker.mp4",
+  "style": "essay",
+  "fonts": {
+    "italic": "/System/Library/Fonts/Supplemental/Georgia Italic.ttf",
+    "bold": "/System/Library/Fonts/Supplemental/Arial Black.ttf",
+    "mono": "/System/Library/Fonts/Supplemental/Courier New Bold.ttf",
+    "narrow": "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf"
+  },
+  "takes": [
+    {"phrases": [[31.49,"On paper,"],[32.388,"we should be going"],[33.02,"a lot faster"]],"out":33.66},
+    {"phrases": [[25.37,"it hadn’t changed."]],"out":26.75,"pause":1.8}
+  ],
+  "shots": [
+    {"on":"On paper,","layout":"full","file":"writing.mp4","start":1,"mode":"shout"},
+    {"on":"we should be going","layout":"window"},
+    {"on":"it hadn’t changed.","layout":"black","mode":"punch"},
+    {"on":"it hadn’t changed.","offset":34,"layout":"black","mode":"end","title":"Where does the work wait?"}
+  ],
+  "sounds": [{"on":"it hadn’t changed.","file":"key.wav","peak":-21}]
+}
+```
+
+* All files are local paths relative to the plan or absolute paths. Use the optional top-level crop array [width, height, left, top] to extract a camera from a screen recording. The optional x value controls horizontal framing from 0 to 1. Both outputs are portrait at 24 fps. Draft width is 540 pixels. Full width is 1080.
+* Shots start in increasing order on unique phrases. Offset is an optional signed frame count. The first shot must start on frame zero. A pause holds the final presenter frame and clears its caption, except that shout mode holds the last phrase. Cut to black or a cutaway during longer pauses.
+* Use full for a cutaway, split for a cutaway above the speaker, window for the speaker alone or black for a pause. A cutaway needs file and can set start, x and y. Use still true for an image. On split, title and subtitle can introduce the object. The demo style uses condensed capitals instead of the essay’s italic captions. Use flash true for a three-frame light hit.
+* For a graphic, give the shot a title and an array of short strings called cards. Use search for filenames, pile for accumulating requests and queue for the return to a single review slot. These fit up to five items. Reuse the same array, in order, for pile and queue. Paper and document fit three instructions and use subtitle for the paper heading. Video behind a graphic is optional.
+* Sounds can use start, length, attack and release in seconds. Peak is in dBFS before mastering. Use an until object with its own on and optional offset to cut music on a spoken word. Use only local audio you have rights to use.
+* Run the timeline and audio tests with the same Python environment using `python -m unittest discover -s tests -p test_film.py`.

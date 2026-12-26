@@ -21,6 +21,7 @@ export type Draft = z.infer<typeof ReelInput> & {
   slug: string;
   title: string;
   recordingFirst?: boolean;
+  edit?: import("./reel-director.ts").History;
   covers?: Record<string, string>;
   caption?: string;
   faceless?: string;

@@ -11,7 +11,7 @@ On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `
 
 ## Default reel style
 
-New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a muted green selection. Changes land on the spoken cue. Captures stay at their fitted size. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. A take places the illustration above the speaker with a fixed 192px off-white caption band. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
+New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a muted green selection. Changes land on the spoken cue. Captures stay at their fitted size. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. Split shots place the illustration above the speaker with a fixed 192px off-white caption band. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
 
 Separate up to ten scripts with `---` alone on a line. Generate once to queue them serially. Open individual drafts from Projects while the rest finish. The same API returns `{slugs: [...]}` for a batch. Each script can have up to 6,000 characters.
 
@@ -30,6 +30,14 @@ Follow the moving dot. Endpoints keep their positions when the direction changes
 Setup optionally builds a local phrase selector using Apple Foundation Models on supported Macs. The selector receives the transcript as text and has no tools. Studio checks suggested phrases against the original words. On an unsupported Mac, a timeout, or an ambiguous suggestion, the built-in planner uses the script directly. Studio stores accepted selections in the render plan and reuses them on the next take.
 
 Use **Music** on a new draft to choose a file from your library. Set **Start** in seconds to cue the part you want, for example `105.3`. **Default** keeps the existing library order. Studio checks a selected track and cue before queuing the batch. A-roll keeps the same cue, so listen again if your read changes the timing.
+
+### Automatic cutaways
+
+Put demonstrations you want Studio to reuse in `b-roll/captures/auto/`. Try `Review queue--github pull requests.mp4`. Before the double hyphen is a short display title (36 characters maximum), after it are matching words. Without the separator, the filename serves both purposes. Use MP4, MOV, M4V, WebM or a top-level PNG, JPEG or WebP. Frame the detail tightly at source. An automatic screen must fit at least 900 × 540 inside the panel. Keep private captures outside this folder.
+
+The [director](../../engine/reel-director.ts) scores matches across the whole script and reserves each screen for one line. A single recognised product such as `Notion.png` can match on its own. More specific files need two matching terms. Explicit directions, manual captures and data graphics take priority. Studio uses filenames, so check the actual action and result before posting.
+
+Use `b-roll/atmosphere/` for general coverage such as desk shots. Use at least 1080px on the shorter edge, ideally 4K for portrait crops. Studio can also use numbered clips, common desk or B-roll filenames and topical matches outside captures. It limits these shots to one per three beats rounded up, separates them and weighs the last five projects when choosing media and openings. With no suitable media it keeps the storyboard. A recording retimes the draft’s saved copies. Keep the project workspace alongside the render plans. **Automated review** lists the screen and B-roll counts.
 
 ### Real screen captures
 
@@ -51,13 +59,13 @@ For a direct recording, select **Add A-roll** before generating a draft. Paste t
 
 Agents can POST `{"script":""}` or one matching script to `/api/reels?input=camera`, then POST the recording bytes to `/api/reels/<slug>/camera?name=take.mp4`. No faceless job starts in this mode.
 
-Use **Add A-roll** with a single clean, centred read of the same script under ten minutes. Trim false starts first. The whole recording plays at its own pace. Studio aligns the graphics to your words and retimes screen footage to preserve the visible action. The take fills the lower panel throughout. Frame your face near the centre of a landscape shot or in the upper half of a vertical one. Drop the file on the reel to upload it. Different wording can cause a mismatch. The original faceless version remains available. **Save MP4** saves whichever version is selected.
+Use **Add A-roll** with a single clean, centred read of the same script under ten minutes. Trim false starts first. The whole recording plays at its own pace. Studio aligns the graphics to your words and retimes screen footage to preserve the visible action. The take fills the lower 696px between full-frame cutaways. Frame your face near the centre of a landscape shot or in the upper half of a vertical one. Drop the file on the reel to upload it. Different wording can cause a mismatch. The original faceless version remains available. **Save MP4** saves whichever version is selected.
 
-The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. New drafts use only the footage you name. If present, the local “You Took My Breath Away” recording by Magnus Ludvigsson is the default bed. Otherwise Studio uses the first audio file in music. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
+The three folder buttons open ~/YouTube/Studio/{sfx,b-roll,music}. Override the root with STUDIO_REEL_LIBRARY. Supply media you have permission to use. The folders can be empty. Editorial drafts can use named captures and local B-roll automatically. If present, the local “You Took My Breath Away” recording by Magnus Ludvigsson is the default bed. Otherwise Studio uses the first audio file in music. Top-level files precede subfolders. Effects match filenames containing whoosh, thud, key, accent, chime, click or tap. Only matching cues play. Keep unselected music outside the library if you remove the main bed.
 
 ## Reviewing a draft
 
-Open **Automated review** to jump to a flagged moment. **First cut** and **Revised** keep the same playhead position. **Save MP4** uses the selected cut. A recorded take always owns the lower panel and has a separate report.
+Open **Automated review** to jump to a flagged moment. **First cut** and **Revised** keep the same playhead position. **Save MP4** uses the selected cut. A recorded take has a separate report.
 
 Studio checks the encoded file for timing, dimensions, decode errors, audio levels and missing sound. It examines the portrait image or compares the two panels at four samples per second, excluding the caption bar. It also checks the edit plan for repeated captions, filler panels, runs of stock footage, small captures and some common scripted reactions. Those checks can miss bad edits or flag a deliberate hold. They cannot verify facts, pronunciation, taste, the relevance of a clip or a claim about audience retention.
 
@@ -110,3 +118,40 @@ Supply your own layout.png in the captures folder. A target is the fraction acro
 - Edit as new preserves the directions when changing speed. Rewriting the script in the text box clears the directions to avoid attaching a cue to the wrong sentence. Use separate requests for individually directed scripts.
 
 The project folder contains reel.json, workspace/ for takes, and renders/ for versioned 1080 × 1920, 30 fps MP4s and timing plans. The status endpoint returns the active faceless and camera filenames. Read /<slug>/renders/<filename> from the same server. This is a separate Fframes workflow. Use the YouTube workflow for a finished landscape video.
+
+### Reusable visual cues
+
+After running `npm run reel:setup`, a fresh editorial draft can turn a literal list such as “Three files: README.md, build.ts and index.html.” into a folder. Ordered steps can become a numbered list. These work without a media library. For other examples, save an optional JSON array at `b-roll/captures/auto/cues.json` in your Studio library.
+
+```json
+[
+  {
+    "on": ["review more code", "review queue"],
+    "topic": ["pull request", "code review"],
+    "layout": "queue",
+    "title": "Where work waits",
+    "lines": ["Code", "Review", "Ship"],
+    "light": true
+  },
+  {
+    "on": ["project status"],
+    "layout": "print",
+    "screen": "Status.png",
+    "title": "Check the deadline",
+    "focus": [0.35, 0.61]
+  }
+]
+```
+
+Use whole spoken phrases in `on`. At least one must occur in the beat. Optional `topic` requires one of its phrases anywhere in the script. Set `opening` to true for an opener only. More specific matches win. Include the negative phrase for warnings. Manual directions and existing data graphics take priority. Studio uses each cue and screen at most once per draft. It saves the chosen sequence and source media, then retimes the reveals for a camera take. Rebuild the draft to change the choices.
+
+Keep titles and individual lines within 28 characters. The default background is dark. Use `light` for ivory or `backdrop` for a video path relative to b-roll. The two options are mutually exclusive.
+
+| Layout | Content |
+| --- | --- |
+| print | A screen relative to captures/auto. Optionally use a vertical focus interval from 0 to 1 or one to two verified excerpt lines. |
+| queue, flow | Three labels in order. Dots show a conceptual bottleneck or movement. |
+| folder, index | Two to four files or two to five numbered items. |
+| prompt, terminal | One to three lines of example input or up to five lines in a terminal. Studio only displays these. |
+
+The matcher uses words and phrases. Check meaning and verify excerpts against your own footage. A missing screen or invalid cue leaves the ordinary planner available. Keep the most relevant material in the approved folder. See the [screening checklist](../../docs/studies/visual-interest.md).
