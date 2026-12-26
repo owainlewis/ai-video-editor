@@ -38,7 +38,7 @@ export function inspectReel(path: string, duration: number, shots: Shot[]) {
     ],
     { maxBuffer: 128 * 1024 * 1024 },
   );
-  const frames = inspectFrames(raw, duration, shots[0]?.support === "canvas" && !shots[0].clip);
+  const frames = inspectFrames(raw, duration, shots);
   const report = run("ffmpeg", [
     "-hide_banner",
     "-nostats",

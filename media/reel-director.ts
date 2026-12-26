@@ -1,0 +1,119 @@
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
+import { basename, dirname, extname, join, relative } from "node:path";
+import type { History, Insert } from "../engine/reel-director.ts";
+import { ffmpeg, probeDuration, probeSize, readJson } from "./tools.ts";
+import { reelAssets, screenSize } from "./reel.ts";
+
+// Only opt-in screens are eligible. Unpublished captures remain manual.
+export function library(root: string) {
+  const evidence: string[] = [],
+    footage: string[] = [];
+  for (const file of reelAssets(root, true)) {
+    const name = relative(root, file);
+    if (!name.startsWith("captures/")) footage.push(name);
+    else if (name.startsWith("captures/auto/")) evidence.push(name);
+  }
+  const auto = join(root, "captures", "auto");
+  if (
+    lstatSync(join(root, "captures"), { throwIfNoEntry: false })?.isDirectory() &&
+    lstatSync(auto, { throwIfNoEntry: false })?.isDirectory()
+  ) {
+    for (const f of readdirSync(auto, { withFileTypes: true })) {
+      if (f.isFile() && !f.name.startsWith(".") && /\.(png|jpe?g|webp)$/i.test(f.name))
+        evidence.push(relative(root, join(auto, f.name)));
+    }
+  }
+  return { evidence, footage };
+}
+
+export function history(dir: string) {
+  const root = dirname(dir);
+  const entries = readdirSync(root, { withFileTypes: true }).flatMap((d) => {
+    if (!d.isDirectory() || d.name === basename(dir) || d.name.startsWith(".")) return [];
+    const path = join(root, d.name, "reel.json");
+    const time = lstatSync(path, { throwIfNoEntry: false });
+    return time?.isFile() ? [{ path, at: time.mtimeMs }] : [];
+  });
+  const recent: History[] = [];
+  for (const { path } of entries.sort((a, b) => b.at - a.at).slice(0, 24)) {
+    try {
+      const h = readJson<{ edit?: History }>(path).edit;
+      if (h && typeof h.opening === "string" && Array.isArray(h.assets)) recent.push(h);
+      if (recent.length === 5) break;
+    } catch {
+      /* Other workers can be writing their drafts. */
+    }
+  }
+  return recent;
+}
+
+// A recording reuses the project copy, even if the library has since changed.
+export function prepareInsert(
+  dir: string,
+  media: string,
+  root: string,
+  pick: Insert,
+  index: number,
+  length: number,
+  camera: boolean,
+  reuse: boolean,
+  previous?: number,
+) {
+  const proof = pick.kind === "proof";
+  const ext = extname(pick.asset).toLowerCase();
+  const still = /\.(png|jpe?g|webp)$/.test(ext);
+  const original = join(dir, "workspace", "insert-" + index + ext);
+  if (reuse && !existsSync(original)) throw new Error("Missing archived insert for shot " + (index + 1));
+  if (!reuse) {
+    const files = library(root);
+    if (!(proof ? files.evidence : files.footage).includes(pick.asset)) throw new Error("Missing insert");
+    const source = join(root, pick.asset);
+    if (proof) {
+      const [w, h] = screenSize(source);
+      if (w < 900 || h < 540) throw new Error("Capture too small for automatic use");
+    } else if (Math.min(...probeSize(source)) < 1080) throw new Error("Footage too small");
+    mkdirSync(dirname(original), { recursive: true });
+    copyFileSync(source, original);
+  }
+  const full = !camera || pick.kind === "cutaway";
+  const h = full ? 1920 : 1032;
+  const size = proof ? screenSize(original) : [1080, h];
+  const file = "insert" + index + (still ? ".png" : ".mp4");
+  const fit = proof
+    ? "scale=" + size.join(":") + ":flags=lanczos"
+    : "scale=1080:" + h + ":force_original_aspect_ratio=increase:flags=lanczos,crop=1080:" + h;
+  if (still) {
+    ffmpeg(["-i", original, "-frames:v", "1", "-vf", fit, join(media, file)]);
+    return { ...pick, size, file };
+  }
+  const duration = probeDuration(original);
+  if (!(duration > 0)) throw new Error("Empty clip");
+  const visible = Math.min(duration, previous ?? (proof ? length * 1.7 : length));
+  const ratio = Math.min(1.5, length / visible);
+  ffmpeg([
+    "-i",
+    original,
+    "-an",
+    "-t",
+    String(length + 0.18),
+    "-vf",
+    "trim=duration=" +
+      visible +
+      ",setpts=(PTS-STARTPTS)*" +
+      ratio +
+      ",fps=30," +
+      fit +
+      ",setsar=1,tpad=stop_mode=clone:stop_duration=" +
+      (length + 0.2),
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "15",
+    "-pix_fmt",
+    "yuv420p",
+    join(media, file),
+  ]);
+  return { ...pick, size, file, visible };
+}

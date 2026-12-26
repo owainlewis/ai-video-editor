@@ -41,7 +41,17 @@ struct Change {
     after: String,
 }
 #[derive(Deserialize)]
+struct Insert {
+    kind: String,
+    label: String,
+    file: String,
+    size: [usize; 2],
+}
+#[derive(Deserialize)]
 struct Shot {
+    insert: Option<Insert>,
+    #[serde(default)]
+    wide: bool,
     scene: Option<editorial::Scene>,
     change: Option<Change>,
     #[serde(default)]
@@ -329,7 +339,11 @@ impl Video for Cut {
             .rev()
             .find(|c| c.at <= t)
             .unwrap_or(&s.captions[0]);
-        let band = if let Some(scene) = s.scene.as_ref().filter(|_| s.clip.is_none()) {
+        let band = if s.insert.is_some() && (s.clip.is_none() || s.graphic == "cutaway") {
+            editorial::subtitles(&cue.text, false)
+        } else if s.wide {
+            svgr!(<g><rect x="0" y="1032" width="1080" height="192" fill="#fffefa"/><text x="540" y="1149" font-family="Inter" font-size="62" font-weight="700" letter-spacing="-2.4" text-anchor="middle" fill="#131617">{cue.text.as_str()}</text></g>)
+        } else if let Some(scene) = s.scene.as_ref().filter(|_| s.clip.is_none()) {
             editorial::subtitles(&cue.text, scene.light())
         } else if s.scene.is_some() {
             svgr!(<g><rect x="0" y="864" width="1080" height="192" fill="#fffefa"/><text x="540" y="985" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.88" text-anchor="middle" fill="#17231f">{cue.text.as_str()}</text></g>)

@@ -272,6 +272,66 @@ impl Scene {
         ease(t, self.reveal, reveal_duration(self.reveal, len, 0.69))
     }
 
+    fn insert<'a>(
+        insert: &'a Insert,
+        ctx: &FFramesContext<'a, '_>,
+        frame: &Frame,
+        t: f32,
+        len: f32,
+        full: bool,
+        sustained: bool,
+    ) -> Svgr<'a> {
+        let [w, h] = insert.size;
+        let x = (1080 - w) / 2;
+        let y = if full { (1920 - h) / 2 } else { (1032 - h) / 2 };
+        let image = if insert.file.ends_with(".png") {
+            let still = ctx.get_image(&insert.file).unwrap();
+            svgr!(<image href={still.href()} x={x} y={y} width={w} height={h}/>)
+        } else {
+            let video = frame
+                .video_frame_at(ctx, &insert.file, t.into(), None)
+                .unwrap()
+                .into_image();
+            svgr!(<image href={video.href()} x={x} y={y} width={w} height={h}/>)
+        };
+        if insert.kind == "proof" {
+            let image = if sustained || insert.file.ends_with(".png") {
+                push(
+                    image,
+                    0.946 + 0.054 * ramp(t, 0., len),
+                    (540., if full { 960. } else { 516. }),
+                )
+            } else {
+                image
+            };
+            let head = if full {
+                panels::phrase(&insert.label, 345., 98., PAPER, t)
+            } else {
+                svgr!(<g/>)
+            };
+            return svgr!(<g><rect width="1080" height="1920" fill="#121416"/>{head}{image}</g>);
+        }
+        // A slow push on a long photographic take keeps the subject in view.
+        // Screens are handled above and never pushed past native resolution.
+        let image = if sustained || len > 2.6 {
+            push(
+                image,
+                1. + 0.086 * ramp(t, 0., len),
+                (540., if full { 960. } else { 516. }),
+            )
+        } else {
+            image
+        };
+        let y = if full { 880. } else { 500. };
+        let head = if insert.kind == "cutaway" && insert.label.chars().count() <= 17 {
+            serif(&insert.label, y + 38., 136., PAPER)
+        } else {
+            panels::phrase(&insert.label, y, 110., PAPER, t)
+        };
+        let shade = if insert.label.is_empty() { 0.12 } else { 0.35 };
+        svgr!(<g>{image}<rect width="1080" height="1920" fill="#000" opacity={shade}/>{head}</g>)
+    }
+
     pub(super) fn film<'a>(
         &'a self,
         s: &'a Shot,
@@ -291,18 +351,35 @@ impl Scene {
             svgr!(<g/>)
         };
         let bg = svgr!(<g><rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#111715"}}/>{grid}</g>);
-        let panel = self.panel(s, ctx, frame, t, len, portrait);
-        let scale = if s.sustained {
-            0.95 + 0.05 * ramp(t, 0., len)
+        let art = if let Some(insert) = &s.insert {
+            let full = portrait || insert.kind == "cutaway";
+            let body = Self::insert(insert, ctx, frame, t, len, full, s.sustained);
+            if full {
+                return body;
+            }
+            body
         } else {
-            1.
+            let panel = self.panel(s, ctx, frame, t, len, portrait);
+            let scale = if s.sustained {
+                0.95 + 0.05 * ramp(t, 0., len)
+            } else {
+                1.
+            };
+            let art = push(panel, scale, (540., 432.));
+            if s.wide {
+                svgr!(<g transform="translate(0 84)">{art}</g>)
+            } else {
+                art
+            }
         };
-        let art = push(panel, scale, (540., 432.));
         if let Some(file) = &s.clip {
             let image = frame
                 .video_frame_at(ctx, file, now.into(), None)
                 .unwrap()
                 .into_image();
+            if s.wide {
+                return svgr!(<g>{bg}{art}<image href={image.href()} x="0" y="1224" width="1080" height="696"/></g>);
+            }
             return svgr!(<g>{bg}{art}<image href={image.href()} x="0" y="1056" width="1080" height="864"/></g>);
         }
         let offset = if s.population.is_some() && s.change.is_none() {

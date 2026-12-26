@@ -3,7 +3,7 @@ use super::*;
 
 // Keep the two halves of a phrase comparable in width. A single long
 // identifier stays intact and fits to the available measure.
-fn phrase<'a>(text: &'a str, y: f32, max: f32, ink: &'static str, t: f32) -> Svgr<'a> {
+pub(super) fn phrase<'a>(text: &'a str, y: f32, max: f32, ink: &'static str, t: f32) -> Svgr<'a> {
     let width = |s: &str| {
         s.chars()
             .map(|c| match c {
