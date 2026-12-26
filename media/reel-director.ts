@@ -1,8 +1,31 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { basename, dirname, extname, join, relative } from "node:path";
+import { Motif } from "../engine/reel-sequences.ts";
 import type { History, Insert } from "../engine/reel-director.ts";
 import { ffmpeg, probeDuration, probeSize, readJson } from "./tools.ts";
 import { reelAssets, screenSize } from "./reel.ts";
+
+// A bad optional cue never prevents rendering a plain script.
+export function readMotifs(root: string) {
+  const captures = join(root, "captures");
+  const auto = join(captures, "auto");
+  const path = join(auto, "cues.json");
+  if (![captures, auto].every((p) => lstatSync(p, { throwIfNoEntry: false })?.isDirectory())) return [];
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file?.isFile() || file.size > 512_000) return [];
+  try {
+    const input = readJson<unknown>(path);
+    if (!Array.isArray(input)) return [];
+    return input.slice(0, 500).flatMap((row, i) => {
+      const m = Motif.safeParse(row);
+      if (!m.success) console.warn("Skipping invalid visual cue", i + 1);
+      return m.success ? [m.data] : [];
+    });
+  } catch {
+    console.warn("Unable to read visual cues");
+    return [];
+  }
+}
 
 // Only opt-in screens are eligible. Unpublished captures remain manual.
 export function library(root: string) {
@@ -58,6 +81,7 @@ export function prepareInsert(
   camera: boolean,
   reuse: boolean,
   previous?: number,
+  backdrop = false,
 ) {
   const proof = pick.kind === "proof";
   const ext = extname(pick.asset).toLowerCase();
@@ -103,6 +127,7 @@ export function prepareInsert(
       ratio +
       ",fps=30," +
       fit +
+      (backdrop ? ",gblur=sigma=6" : "") +
       ",setsar=1,tpad=stop_mode=clone:stop_duration=" +
       (length + 0.2),
     "-c:v",

@@ -117,7 +117,7 @@ export function direct(
   const lead = inserts[0];
   if (
     lead &&
-    openings.slice(0, 2).includes("proof") &&
+    openings.slice(0, 2).some((k) => k === "proof" || k === "print") &&
     footage.length &&
     inserts.slice(1, 3).some(Boolean) &&
     ["passage", "title", "illustration"].includes(panels[0].kind)

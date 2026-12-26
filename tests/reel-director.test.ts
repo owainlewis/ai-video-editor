@@ -13,6 +13,15 @@ const proof = "captures/auto/Review queue--github pull requests pending.mp4";
 const desk = ["desk.mov", "office.mp4", "typing.mp4"];
 
 describe("automatic reel direction", () => {
+  it("counts framed screens when rotating recent openings", () => {
+    const beats = ["Pending GitHub pull requests", "View payment reports"].map(line);
+    const screens = [proof, "captures/auto/Billing--payment reports.png"];
+    const first = (opening: string) =>
+      direct(beats, beats.map(() => panel()), new Map(), screens, desk, [{ opening, assets: [] }])[0];
+    expect(first("print")?.kind).toBe("location");
+    expect(first("other")?.kind).toBe("proof");
+  });
+
   it("reserves a screen for the strongest line and keeps a record of the match", () => {
     const beats = ["GitHub requests", "Pending GitHub pull requests", "More GitHub pull requests"].map(line);
     const plan = direct(

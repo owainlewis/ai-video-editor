@@ -8,6 +8,7 @@ use fframes::{
 use serde::Deserialize;
 use studio_motion::{Population, ease, push, ramp, split::*};
 mod editorial;
+mod sequences;
 #[path = "../../output.rs"]
 mod output;
 
@@ -50,6 +51,8 @@ struct Insert {
 #[derive(Deserialize)]
 struct Shot {
     insert: Option<Insert>,
+    sequence: Option<sequences::Sequence>,
+    background: Option<Insert>,
     #[serde(default)]
     wide: bool,
     scene: Option<editorial::Scene>,
@@ -79,6 +82,9 @@ fn reveal_duration(cue: f32, len: f32, preferred: f32) -> f32 {
 
 impl Shot {
     fn cue(&self, len: f32) -> f32 {
+        if let Some(sequence) = &self.sequence {
+            return sequence.cue;
+        }
         match self.graphic.as_str() {
             "action" => self.reveal.max(0.45).min(len * 0.8),
             "chapter" => -0.32,
@@ -255,7 +261,9 @@ impl Video for Cut {
             .get(i + 1)
             .map_or(self.frames as f32 / 30., |x| x.at);
         let len = end - s.at;
-        let film = if let Some(scene) = &s.scene {
+        let film = if let Some(sequence) = &s.sequence {
+            sequence.render(s, ctx, &frame, t, len, now)
+        } else if let Some(scene) = &s.scene {
             scene.film(s, ctx, &frame, t, len, now)
         } else {
             let top = s.top(ctx, &frame, t, len);
@@ -339,7 +347,9 @@ impl Video for Cut {
             .rev()
             .find(|c| c.at <= t)
             .unwrap_or(&s.captions[0]);
-        let band = if s.insert.is_some() && (s.clip.is_none() || s.graphic == "cutaway") {
+        let band = if let Some(sequence) = s.sequence.as_ref().filter(|_| s.clip.is_none()) {
+            editorial::subtitles(&cue.text, sequence.light)
+        } else if s.insert.is_some() && (s.clip.is_none() || s.graphic == "cutaway") {
             editorial::subtitles(&cue.text, false)
         } else if s.wide {
             svgr!(<g><rect x="0" y="1032" width="1080" height="192" fill="#fffefa"/><text x="540" y="1149" font-family="Inter" font-size="62" font-weight="700" letter-spacing="-2.4" text-anchor="middle" fill="#131617">{cue.text.as_str()}</text></g>)

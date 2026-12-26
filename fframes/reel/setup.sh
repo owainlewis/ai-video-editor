@@ -42,4 +42,4 @@ if command -v swiftc >/dev/null && swiftc -parse-as-library fframes/reel/Highlig
 else
   echo "Local phrase selection unavailable. Using the built-in script planner."
 fi
-touch "$cache/editorial-v4"
+touch "$cache/editorial-v5"

@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { scriptBeats } from "../engine/reel.ts";
+import { storyboard } from "../engine/reel-storyboard.ts";
+import { Motif, sequencePlan, timeSequence, mountScreens } from "../engine/reel-sequences.ts";
+import { readMotifs } from "../media/reel-director.ts";
+
+const file = "captures/auto/Review.png";
+const card = Motif.parse({
+  on: ["pull request", "review this pull request"],
+  topic: ["github"],
+  layout: "print",
+  screen: "Review.png",
+  title: "Open the diff",
+  focus: [0.2, 0.6],
+});
+function plan(text: string, motifs: Motif[] = [card], assets = [file], locked = new Map<number, boolean>()) {
+  const beats = scriptBeats(text);
+  const panels = storyboard(
+    beats,
+    beats.map((b) => [{ at: 0, text: b.text }]),
+    new Map(),
+  );
+  return sequencePlan(beats, panels, locked, assets, motifs);
+}
+describe("automatic visual cues", () => {
+  it("reserves one screen for the most specific phrase", () => {
+    const result = plan("Open a pull request on GitHub.\nReview this pull request.");
+    expect(result[0]).toEqual({});
+    expect(result[1]).toMatchObject({ insert: { asset: file }, sequence: { anchor: "review this pull request" } });
+  });
+  it("requires a whole phrase, correct subject and approved media", () => {
+    for (const line of [
+      "Open a pull request.",
+      "Do not open a pull request on GitHub.",
+      "Make a pull requester on GitHub.",
+      "Never review this pull request on GitHub.",
+    ]) {
+      expect(plan(line)[0]).toEqual({});
+    }
+    const line = "Review this pull request on GitHub.";
+    expect(plan(line, [card], [])[0]).toEqual({});
+    expect(plan(line, [card], [file], new Map([[0, true]]))[0]).toEqual({});
+    expect(plan("The diff matters.\n" + line, [{ ...card, opening: true }])).toEqual([{}, {}]);
+  });
+  it("handles apostrophes and explicit negative anchors", () => {
+    const cue = Motif.parse({
+      layout: "prompt",
+      title: "Missing context",
+      lines: ["How do we ship?"],
+      on: ["doesn't know the team"],
+    });
+    expect(plan("It doesn’t know the team.", [cue])[0].sequence?.layout).toBe("prompt");
+  });
+  it("rebuilds list and phrase timings for a new recording", () => {
+    const item = { ...card, anchor: "pull request", lines: ["open", "request"] };
+    const voice = (at: number) => [
+      { text: "Open the pull", at },
+      { text: "request.", at: at + 1 },
+    ];
+    expect(timeSequence(item, voice(0))).toMatchObject({ cue: 0, points: [0, 1] });
+    expect(timeSequence(item, voice(2))).toMatchObject({ cue: 2, points: [2, 3] });
+    expect(timeSequence({ ...item, lines: ["missing", "request"] }, voice(2)).points).toBeUndefined();
+  });
+  it("works on fresh scripts with no library and preserves order", () => {
+    expect(plan("Three files: a.md, b.ts and c.json.", [], [])[0].sequence).toMatchObject({
+      layout: "folder",
+      lines: ["a.md", "b.ts", "c.json"],
+    });
+    expect(plan("Three steps: build, test and deploy.", [], [])[0].sequence).toMatchObject({
+      layout: "index",
+      lines: ["build", "test", "deploy"],
+    });
+    for (const text of [
+      "Five steps: build, test and deploy.",
+      "Two files: testing and staging.",
+      "Three steps: test or deploy.",
+      "Three steps: test, test and deploy.",
+    ])
+      expect(plan(text, [], [])[0]).toEqual({});
+  });
+  it("keeps explicit screen directions and skips ambiguous labels", () => {
+    const beats = scriptBeats("Review this pull request on GitHub.");
+    const insert = { kind: "proof" as const, asset: file, label: "Review", match: ["review"] };
+    expect(mountScreens([{ insert }], beats)[0].sequence?.anchor).toBe("review");
+    expect(mountScreens([{ insert: { ...insert, label: "" } }], beats)[0].sequence).toBeUndefined();
+    expect(mountScreens(plan(beats[0].text), beats)[0].sequence?.focus).toEqual([0.2, 0.6]);
+  });
+  it("rejects traversal, invalid shapes and unreadable ranges", () => {
+    for (const props of [
+      { screen: "../secret" },
+      { screen: "/test" },
+      { screen: ".hidden" },
+      { focus: [0.8, 0.6] },
+      { lines: ["One"] },
+      { backdrop: "foo/../desk.mp4" },
+      { light: true, backdrop: "desk.mp4" },
+      { on: ["..."] },
+    ]) {
+      expect(Motif.safeParse({ ...card, ...props }).success).toBe(false);
+    }
+  });
+  it("accepts good rows independently and never follows a symlink to cues", () => {
+    const root = mkdtempSync(join(tmpdir(), "visual-cues-"));
+    try {
+      const dir = join(root, "captures", "auto");
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, "cues.json");
+      writeFileSync(file, JSON.stringify([card, {}]));
+      expect(readMotifs(root)).toEqual([card]);
+      rmSync(file);
+      writeFileSync(join(root, "outside.json"), JSON.stringify([card]));
+      symlinkSync(join(root, "outside.json"), file);
+      expect(readMotifs(root)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
