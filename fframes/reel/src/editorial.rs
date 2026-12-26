@@ -1,6 +1,8 @@
 //! An illustration occupies either a portrait frame or the space above a take.
 //! Stage coordinates are shared, so swapping in footage never squeezes the art.
 use super::*;
+#[path = "panels.rs"]
+mod panels;
 
 #[derive(Deserialize)]
 pub(super) struct Scene {
@@ -8,6 +10,11 @@ pub(super) struct Scene {
     title: String,
     lines: Vec<String>,
     reveal: f32,
+    symbol: Option<String>,
+    values: Option<[f32; 2]>,
+    #[serde(default)]
+    nodes: Vec<String>,
+    link: Option<[usize; 2]>,
     target: Option<[f32; 2]>,
 }
 
@@ -21,6 +28,25 @@ fn serif<'a>(v: &'a str, y: f32, max: f32, color: &'static str) -> Svgr<'a> {
 }
 
 impl Scene {
+    pub(super) fn light(&self) -> bool {
+        matches!(
+            self.kind.as_str(),
+            "tally"
+                | "passage"
+                | "illustration"
+                | "bars"
+                | "route"
+                | "tree"
+                | "action"
+                | "tools"
+                | "quote"
+                | "repo"
+                | "comment"
+                | "file"
+                | "branches"
+                | "sequence"
+        )
+    }
     fn document<'a>(&'a self, t: f32, beat: f32) -> Svgr<'a> {
         let size = (1020. / self.title.chars().count().max(1) as f32).min(86.);
         let n = self.lines.len() as f32;
@@ -41,8 +67,8 @@ impl Scene {
           {lines}</g>)
     }
 
-    fn fork<'a>(&'a self, t: f32, beat: f32) -> Svgr<'a> {
-        let a = ease(t, beat, 0.42);
+    fn fork<'a>(&'a self, t: f32, beat: f32, len: f32) -> Svgr<'a> {
+        let a = ease(t, beat, reveal_duration(beat, len, 0.42));
         let file = label(&self.title, 243., 82., INK);
         let nodes=self.lines.iter().enumerate().map(|(i,line)|{
             let x=if i==0 {298.}else{782.};
@@ -68,7 +94,9 @@ impl Scene {
         let title = label(&self.title, 142., 77., INK);
         let items=self.lines.iter().enumerate().map(|(i,line)|{
             let y=start+(i as f32-(n-1.)/2.)*218.;
-            let a=ease(t,if i==0{-0.21}else{beat.min(len*0.38).max(0.12)+len*0.27*(i-1) as f32},0.28);
+            let gap=(len*0.27).min((len-beat).max(0.)*0.35);
+            let cue=if i==0{-0.21}else{beat+gap*(i-1) as f32};
+            let a=ease(t,cue,reveal_duration(cue,len,0.28));
             let size=(1020./line.chars().count().max(1) as f32).min(65.);
             let last=i+1==self.lines.len();
             let tr=format!("translate(0 {})",y+16.*(1.-a));
@@ -89,15 +117,17 @@ impl Scene {
         len: f32,
         portrait: bool,
     ) -> Svgr<'a> {
-        let beat = self.reveal.min(len * 0.76);
+        let beat = self.reveal;
         let title = self.title.as_str();
         match self.kind.as_str() {
+            "tally" | "example" | "route" | "illustration" | "bars" | "tree" => self.ink(t, len),
+            "title" if self.lines.is_empty() => self.ink(t, len),
+            "passage" => rows(&self.lines, 432., 112., INK, t),
             "file" => self.document(t, beat),
-            "branches" => self.fork(t, beat),
+            "branches" => self.fork(t, beat, len),
             "sequence" => self.steps(t, beat, len),
             "terminal" => {
-                let cue = beat.min(len * 0.38);
-                let typing = terminal(title, t - cue, len - cue);
+                let typing = terminal(title, t - beat, len - beat);
                 if let (true, Some(x)) = (portrait, s.subjects.first()) {
                     let icon = mark(ctx, &x.mark, 540., -59., 190.);
                     return svgr!(<g>{icon}{typing}</g>);
@@ -179,7 +209,20 @@ impl Scene {
                 }
                 screen
             }
-            "action" => action(title, t, s.cue(len)),
+            "action" => self.button(t, s.cue(len)),
+            "tools"
+                if s.subjects.len() == 1
+                    && s.subjects[0].mark == "claude-code.png"
+                    && title.is_empty() =>
+            {
+                let logo = mark(ctx, "claude.png", 540., 302., 205.);
+                let name = label(&s.subjects[0].name, 597., 132., INK);
+                push(
+                    svgr!(<g>{logo}{name}</g>),
+                    0.91 + 0.09 * ease(t, -0.09, 0.55),
+                    (540., 432.),
+                )
+            }
             "tools" => {
                 let nodes = s
                     .subjects
@@ -195,7 +238,7 @@ impl Scene {
                 svgr!(<g>{extra}{nodes}</g>)
             }
             "repo" => s.top(ctx, frame, t, len),
-            "comment" => comment(title, t, len),
+            "comment" => self.response(t, len),
             "quote" => {
                 let mark = if title.is_empty() { "“" } else { title };
                 let head = serif(
@@ -225,6 +268,10 @@ impl Scene {
         }
     }
 
+    fn population_progress(&self, t: f32, len: f32) -> f32 {
+        ease(t, self.reveal, reveal_duration(self.reveal, len, 0.69))
+    }
+
     pub(super) fn film<'a>(
         &'a self,
         s: &'a Shot,
@@ -236,12 +283,14 @@ impl Scene {
     ) -> Svgr<'a> {
         let portrait = s.clip.is_none();
         // Keep the stage still. Only the part under discussion should move.
-        let paper = matches!(
-            self.kind.as_str(),
-            "action" | "tools" | "quote" | "repo" | "comment" | "file" | "branches" | "sequence"
-        );
-        let bg =
-            svgr!(<rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#141715"}}/>);
+        let paper = self.light();
+        let grid = if paper {
+            let lines=(0..25).map(|i|{let n=i*80+20; svgr!(<path d={format!("M{n} 0V1920 M0 {n}H1080")} stroke={FOREST} stroke-width="1.5" opacity="0.045"/>) }).collect::<Vec<_>>();
+            svgr!(<g>{lines}</g>)
+        } else {
+            svgr!(<g/>)
+        };
+        let bg = svgr!(<g><rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#111715"}}/>{grid}</g>);
         let panel = self.panel(s, ctx, frame, t, len, portrait);
         let scale = if s.sustained {
             0.95 + 0.05 * ramp(t, 0., len)
@@ -270,7 +319,7 @@ impl Scene {
                 selected,
                 columns: (total as f32 * 2.15).sqrt().ceil() as usize,
             };
-            let body = dots.draw(ease(t, self.reveal.min(len * 0.44), 0.69), 180., 715., MINT);
+            let body = dots.draw(self.population_progress(t, len), 180., 715., MINT);
             svgr!(<g transform="translate(0 944)">{body}</g>)
         } else {
             svgr!(<g/>)
@@ -279,7 +328,77 @@ impl Scene {
     }
 }
 
-pub(super) fn subtitles(text: &str) -> Svgr<'_> {
-    svgr!(<g><rect x="60" y="1456" width="960" height="152" rx="35" fill="#111114" opacity="0.92"/>
-    <text x="540" y="1558" font-family="Inter" font-size="72" letter-spacing="-2.8" fill={PAPER} text-anchor="middle">{text}</text></g>)
+pub(super) fn subtitles(text: &str, light: bool) -> Svgr<'_> {
+    svgr!(<text x="540" y="1558" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.8" fill={if light{FOREST}else{PAPER}} text-anchor="middle">{text}</text>)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fframes::{FFramesMode, TimeBase, VideoSize};
+
+    fn scene(kind: &str, title: &str, lines: &[&str]) -> Scene {
+        // This is the late, explicit reveal delivered in cut.json by the planner.
+        serde_json::from_value(serde_json::json!({
+            "kind": kind, "title": title, "lines": lines, "reveal": 4.5
+        }))
+        .unwrap()
+    }
+
+    fn panel(scene: &Scene, t: f32) -> String {
+        let shot = crate::tests::shot();
+        let ctx = FFramesContext {
+            time_base: TimeBase {
+                fps: 30,
+                sample_rate: 48000,
+            },
+            current_video_size: VideoSize {
+                width: 1080,
+                height: 1920,
+            },
+            duration_in_frames: 150,
+            mode: FFramesMode::Renderer,
+            scenes: None,
+            media_source: None,
+            font_source: None,
+            abort_signal: None,
+        };
+        let frame = Frame::new((t * 30.) as usize, (t * 30.) as usize, 30);
+        scene.panel(&shot, &ctx, &frame, t, 5., true).to_string()
+    }
+
+    #[test]
+    fn branch_stays_neutral_until_its_spoken_cue() {
+        let scene = scene("branches", "rules.md", &["main", "feature"]);
+        assert_eq!(panel(&scene, 4.4), panel(&scene, 0.));
+        assert_ne!(panel(&scene, 4.9), panel(&scene, 0.));
+    }
+
+    #[test]
+    fn editorial_terminal_does_not_type_before_its_cue() {
+        let scene = scene("terminal", "deploy late", &[]);
+        assert!(!panel(&scene, 4.4).contains("deploy late"));
+        assert!(panel(&scene, 4.95).contains("deploy late"));
+    }
+
+    #[test]
+    fn sequence_waits_then_fits_remaining_steps_into_the_shot() {
+        let scene = scene("sequence", "", &["Plan", "Build", "Verify"]);
+        assert_eq!(panel(&scene, 4.4), panel(&scene, 0.5));
+        assert_ne!(panel(&scene, 4.95), panel(&scene, 0.5));
+    }
+
+    #[test]
+    fn example_keeps_the_answer_hidden_until_its_cue() {
+        let scene = scene("example", "Result", &["Before", "After"]);
+        assert_eq!(panel(&scene, 4.4), panel(&scene, 0.5));
+        assert_ne!(panel(&scene, 4.95), panel(&scene, 0.5));
+    }
+
+    #[test]
+    fn portrait_population_waits_for_the_narrated_number() {
+        let scene = scene("stat", "50%", &[]);
+        assert_eq!(scene.population_progress(4.4, 5.), 0.);
+        assert_eq!(scene.population_progress(4.95, 5.), 1.);
+    }
 }

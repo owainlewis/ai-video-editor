@@ -19,6 +19,15 @@ export function ScriptReel({ slug }: { slug?: string }) {
   const [copy] = useState(() => (slug ? undefined : nextDraft));
   const [script, setScript] = useState(copy?.script ?? "");
   const [speed, setSpeed] = useState(copy?.speed ?? 1.12);
+  const [tracks, setTracks] = useState<string[]>([]);
+  const [track, setTrack] = useState(copy?.music);
+  const [cue, setCue] = useState(copy?.musicStart);
+  useEffect(() => {
+    fetch(endpoint + "/music")
+      .then(json<string[]>)
+      .then(setTracks)
+      .catch(() => setTracks([]));
+  }, [slug]);
   const [draft, setDraft] = useState<Reel>();
   const [version, setVersion] = useState<"faceless" | "camera" | "first">("faceless");
   const [error, setError] = useState("");
@@ -44,6 +53,8 @@ export function ScriptReel({ slug }: { slug?: string }) {
         setDraft(reel);
         setScript(reel.script);
         setSpeed(reel.speed);
+        setTrack(reel.music);
+        setCue(reel.musicStart);
         if (reel.status && !reel.status.done) timer = window.setTimeout(load, 1000);
         else if (reel.camera) setVersion("camera");
       } catch (e) {
@@ -63,8 +74,8 @@ export function ScriptReel({ slug }: { slug?: string }) {
     visuals: script === (draft ?? copy)?.script ? (draft ?? copy)?.visuals : undefined,
     script,
     speed,
-    music: (draft ?? copy)?.music,
-    musicStart: (draft ?? copy)?.musicStart,
+    music: track,
+    musicStart: cue,
   };
   const build = async (file?: File) => {
     setError("");
@@ -187,6 +198,48 @@ export function ScriptReel({ slug }: { slug?: string }) {
                     </option>
                   ))}
                 </select>
+              </label>
+            )}
+            {!frozen && (tracks.length > 0 || track) && (
+              <label>
+                Music
+                <select
+                  aria-label="Music track"
+                  disabled={!!busy}
+                  value={track ?? ""}
+                  onChange={(e) => {
+                    setTrack(e.target.value || undefined);
+                    setCue(undefined);
+                  }}
+                >
+                  <option value="">Default</option>
+                  {tracks.map((name) => (
+                    <option key={name} value={name}>
+                      {name
+                        .split("/")
+                        .at(-1)
+                        ?.replace(/^ES_/, "")
+                        .replace(/\.[^.]+$/, "")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!frozen && track && (
+              <label>
+                Start
+                <input
+                  aria-label="Music start in seconds"
+                  type="number"
+                  min={0}
+                  max={3600}
+                  step="0.01"
+                  placeholder="0"
+                  disabled={!!busy}
+                  value={cue ?? ""}
+                  onChange={(e) => setCue(e.target.value === "" ? undefined : Number(e.target.value))}
+                />
+                s
               </label>
             )}
             <span className="spacer" />

@@ -61,14 +61,22 @@ struct Shot {
     sound: Option<String>,
 }
 
+// Leave the spoken anchor alone. Fit the animation into the remainder
+// of this shot, allowing a short hold before the next cut.
+fn reveal_duration(cue: f32, len: f32, preferred: f32) -> f32 {
+    preferred.min((len - cue).max(0.01) * 0.75)
+}
+
 impl Shot {
     fn cue(&self, len: f32) -> f32 {
         match self.graphic.as_str() {
-            "terminal" => self.reveal.min(len * 0.4),
             "action" => self.reveal.max(0.45).min(len * 0.8),
             "chapter" => -0.32,
             _ => self.reveal,
         }
+    }
+    fn population_progress(&self, t: f32, len: f32) -> f32 {
+        ease(t, self.reveal, reveal_duration(self.reveal, len, 0.84))
     }
     fn tools<'a>(&'a self, ctx: &FFramesContext<'a, '_>, t: f32) -> Svgr<'a> {
         let nodes = self
@@ -200,7 +208,11 @@ impl Video for Cut {
         if self.music {
             a.push(
                 AudioTrack::new("music.wav", Second(0.)..Eof)
-                    .normalize_lufs(-25.)
+                    .normalize_lufs(if self.shots.first().is_some_and(|s| s.scene.is_some()) {
+                        -29.
+                    } else {
+                        -25.
+                    })
                     .fade_in(0.32)
                     .fade_out(0.85),
             );
@@ -286,19 +298,10 @@ impl Video for Cut {
                             selected: n,
                             columns,
                         };
-                        let start = if s.support == "sample" {
-                            s.reveal
-                        } else {
-                            s.reveal.min(len * 0.55)
-                        };
-                        let body = chart.draw(
-                            ease(t, start, 0.84_f32.min((len - start).max(0.01) * 0.75)),
-                            142.,
-                            805.,
-                            PEACH,
-                        );
+                        let start = s.reveal;
+                        let body = chart.draw(s.population_progress(t, len), 142., 805., PEACH);
                         if s.support == "sample" {
-                            let a = ease(t, start, 0.31);
+                            let a = ease(t, start, reveal_duration(start, len, 0.31));
                             let heading = label(&s.detail, 465., 107., PAPER);
                             surface(
                                 true,
@@ -326,11 +329,16 @@ impl Video for Cut {
             .rev()
             .find(|c| c.at <= t)
             .unwrap_or(&s.captions[0]);
-        let band = if s.scene.is_some() && s.clip.is_none() {
-            editorial::subtitles(&cue.text)
+        let band = if let Some(scene) = s.scene.as_ref().filter(|_| s.clip.is_none()) {
+            editorial::subtitles(&cue.text, scene.light())
+        } else if s.scene.is_some() {
+            svgr!(<g><rect x="0" y="864" width="1080" height="192" fill="#fffefa"/><text x="540" y="985" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.88" text-anchor="middle" fill="#17231f">{cue.text.as_str()}</text></g>)
         } else {
             rail(&cue.text)
         };
+        if s.scene.is_some() {
+            return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}{band}</svg>);
+        }
         let grain = ctx.get_image("grain.png").unwrap();
         let fade = ramp(now, self.frames as f32 / 30. - 0.18, 0.18);
         svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}
@@ -342,4 +350,31 @@ fn main() -> std::process::ExitCode {
     let cut: Cut = serde_json::from_slice(&std::fs::read("cut.json").expect("missing cut.json"))
         .expect("invalid timed reel");
     output::run(&cut)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub(super) fn shot() -> Shot {
+        serde_json::from_value(serde_json::json!({
+            "at": 0, "captions": [{"at": 0, "text": "Choose later"}],
+            "graphic": "terminal", "support": "population", "lines": [],
+            "detail": "deploy late", "subjects": [], "reveal": 4.5,
+            "transition": "cut", "population": [50, 100]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn population_waits_for_the_narrated_number() {
+        let shot = shot();
+        assert_eq!(shot.population_progress(4.4, 5.), 0.);
+        assert_eq!(shot.population_progress(4.95, 5.), 1.);
+    }
+
+    #[test]
+    fn terminal_keeps_the_narrated_command_cue() {
+        assert_eq!(shot().cue(5.), 4.5);
+    }
 }

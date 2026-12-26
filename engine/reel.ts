@@ -240,7 +240,7 @@ export function scriptBeats(script: string): Beat[] {
 }
 
 // Keep short spoken phrases together. Caption breaks never change the narration.
-export function phrases(text: string) {
+export function phrases(text: string,maxWords=3) {
   return text
     .replaceAll("\x60", "")
     .replace(/\/[\w-]{14,}/g, (command) => command.replaceAll("-", " "))
@@ -266,7 +266,7 @@ export function phrases(text: string) {
                       : 1.1),
             0,
           );
-        if (row && (units + measure(word) > 11.55 || row.split(" ").length >= 3)) {
+        if (row && (units + measure(word) > 11.55 || row.split(" ").length >= maxWords)) {
           rows.push(row);
           row = "";
           units = 0;
