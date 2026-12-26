@@ -67,8 +67,8 @@ impl Scene {
           {lines}</g>)
     }
 
-    fn fork<'a>(&'a self, t: f32, beat: f32) -> Svgr<'a> {
-        let a = ease(t, beat, 0.42);
+    fn fork<'a>(&'a self, t: f32, beat: f32, len: f32) -> Svgr<'a> {
+        let a = ease(t, beat, reveal_duration(beat, len, 0.42));
         let file = label(&self.title, 243., 82., INK);
         let nodes=self.lines.iter().enumerate().map(|(i,line)|{
             let x=if i==0 {298.}else{782.};
@@ -94,7 +94,9 @@ impl Scene {
         let title = label(&self.title, 142., 77., INK);
         let items=self.lines.iter().enumerate().map(|(i,line)|{
             let y=start+(i as f32-(n-1.)/2.)*218.;
-            let a=ease(t,if i==0{-0.21}else{beat.min(len*0.38).max(0.12)+len*0.27*(i-1) as f32},0.28);
+            let gap=(len*0.27).min((len-beat).max(0.)*0.35);
+            let cue=if i==0{-0.21}else{beat+gap*(i-1) as f32};
+            let a=ease(t,cue,reveal_duration(cue,len,0.28));
             let size=(1020./line.chars().count().max(1) as f32).min(65.);
             let last=i+1==self.lines.len();
             let tr=format!("translate(0 {})",y+16.*(1.-a));
@@ -115,18 +117,17 @@ impl Scene {
         len: f32,
         portrait: bool,
     ) -> Svgr<'a> {
-        let beat = self.reveal.min(len * 0.76);
+        let beat = self.reveal;
         let title = self.title.as_str();
         match self.kind.as_str() {
             "tally" | "example" | "route" | "illustration" | "bars" | "tree" => self.ink(t, len),
             "title" if self.lines.is_empty() => self.ink(t, len),
             "passage" => rows(&self.lines, 432., 112., INK, t),
             "file" => self.document(t, beat),
-            "branches" => self.fork(t, beat),
+            "branches" => self.fork(t, beat, len),
             "sequence" => self.steps(t, beat, len),
             "terminal" => {
-                let cue = beat.min(len * 0.38);
-                let typing = terminal(title, t - cue, len - cue);
+                let typing = terminal(title, t - beat, len - beat);
                 if let (true, Some(x)) = (portrait, s.subjects.first()) {
                     let icon = mark(ctx, &x.mark, 540., -59., 190.);
                     return svgr!(<g>{icon}{typing}</g>);
@@ -267,6 +268,10 @@ impl Scene {
         }
     }
 
+    fn population_progress(&self, t: f32, len: f32) -> f32 {
+        ease(t, self.reveal, reveal_duration(self.reveal, len, 0.69))
+    }
+
     pub(super) fn film<'a>(
         &'a self,
         s: &'a Shot,
@@ -314,7 +319,7 @@ impl Scene {
                 selected,
                 columns: (total as f32 * 2.15).sqrt().ceil() as usize,
             };
-            let body = dots.draw(ease(t, self.reveal.min(len * 0.44), 0.69), 180., 715., MINT);
+            let body = dots.draw(self.population_progress(t, len), 180., 715., MINT);
             svgr!(<g transform="translate(0 944)">{body}</g>)
         } else {
             svgr!(<g/>)
@@ -325,4 +330,75 @@ impl Scene {
 
 pub(super) fn subtitles(text: &str, light: bool) -> Svgr<'_> {
     svgr!(<text x="540" y="1558" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.8" fill={if light{FOREST}else{PAPER}} text-anchor="middle">{text}</text>)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fframes::{FFramesMode, TimeBase, VideoSize};
+
+    fn scene(kind: &str, title: &str, lines: &[&str]) -> Scene {
+        // This is the late, explicit reveal delivered in cut.json by the planner.
+        serde_json::from_value(serde_json::json!({
+            "kind": kind, "title": title, "lines": lines, "reveal": 4.5
+        }))
+        .unwrap()
+    }
+
+    fn panel(scene: &Scene, t: f32) -> String {
+        let shot = crate::tests::shot();
+        let ctx = FFramesContext {
+            time_base: TimeBase {
+                fps: 30,
+                sample_rate: 48000,
+            },
+            current_video_size: VideoSize {
+                width: 1080,
+                height: 1920,
+            },
+            duration_in_frames: 150,
+            mode: FFramesMode::Renderer,
+            scenes: None,
+            media_source: None,
+            font_source: None,
+            abort_signal: None,
+        };
+        let frame = Frame::new((t * 30.) as usize, (t * 30.) as usize, 30);
+        scene.panel(&shot, &ctx, &frame, t, 5., true).to_string()
+    }
+
+    #[test]
+    fn branch_stays_neutral_until_its_spoken_cue() {
+        let scene = scene("branches", "rules.md", &["main", "feature"]);
+        assert_eq!(panel(&scene, 4.4), panel(&scene, 0.));
+        assert_ne!(panel(&scene, 4.9), panel(&scene, 0.));
+    }
+
+    #[test]
+    fn editorial_terminal_does_not_type_before_its_cue() {
+        let scene = scene("terminal", "deploy late", &[]);
+        assert!(!panel(&scene, 4.4).contains("deploy late"));
+        assert!(panel(&scene, 4.95).contains("deploy late"));
+    }
+
+    #[test]
+    fn sequence_waits_then_fits_remaining_steps_into_the_shot() {
+        let scene = scene("sequence", "", &["Plan", "Build", "Verify"]);
+        assert_eq!(panel(&scene, 4.4), panel(&scene, 0.5));
+        assert_ne!(panel(&scene, 4.95), panel(&scene, 0.5));
+    }
+
+    #[test]
+    fn example_keeps_the_answer_hidden_until_its_cue() {
+        let scene = scene("example", "Result", &["Before", "After"]);
+        assert_eq!(panel(&scene, 4.4), panel(&scene, 0.5));
+        assert_ne!(panel(&scene, 4.95), panel(&scene, 0.5));
+    }
+
+    #[test]
+    fn portrait_population_waits_for_the_narrated_number() {
+        let scene = scene("stat", "50%", &[]);
+        assert_eq!(scene.population_progress(4.4, 5.), 0.);
+        assert_eq!(scene.population_progress(4.95, 5.), 1.);
+    }
 }

@@ -153,8 +153,8 @@ impl Scene {
         svgr!(<g>{prompt}<rect x="95" y="421" width="890" height="186" rx="93" fill="#fff" stroke="#b0bcb5" stroke-width="3"/><text x="167" y={512.+0.35*size} font-family="JetBrains Mono" font-size={size} fill={INK}>{word}</text><circle cx="889" cy="514" r="67" fill={FOREST}/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="8"><path opacity={1.-done} d="M889 544V484 M861 512L889 484L917 512"/><path opacity={done} d="M860 511L882 533L918 495"/></g></g>)
     }
     pub(super) fn ink<'a>(&'a self, t: f32, len: f32) -> Svgr<'a> {
-        let cue = self.reveal.min(len * 0.68);
-        let p = ease(t, cue - 0.08, 0.5_f32.min(len * 0.23));
+        let cue = self.reveal;
+        let p = ease(t, cue, reveal_duration(cue, len, 0.5_f32.min(len * 0.23)));
         let name = self.title.as_str();
         match self.kind.as_str() {
             "illustration" => {
@@ -203,7 +203,7 @@ impl Scene {
       let y=400.+i as f32*215.;
       let n=v.chars().count().max(1) as f32;
       let size=(1440./n).min(if i==0{94.}else{112.});
-      let p=if i==0{1.}else{ease(t,cue.max(0.27*len),0.32_f32.min(len*0.2))};
+      let p=if i==0{1.}else{ease(t,cue,reveal_duration(cue,len,0.32_f32.min(len*0.2)))};
       svgr!(<text x="540" y={y+23.*(1.-p)} font-family="JetBrains Mono" font-size={size} fill={if i==0{PAPER}else{"#bce3cd"}} text-anchor="middle" opacity={p}>{v.as_str()}</text>)
    }).collect::<Vec<_>>();
                 svgr!(<g>{heading}{labels}</g>)
