@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Orchestration · Fibre</title>
+    <style>
+      * {
+        margin: 0;
+      }
+      body {
+        background: #060718;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+    <script src="assets/gsap.min.js"></script>
+    <script src="assets/score.js"></script>
+  </head>
+  <body>
+    <div id="main" data-composition-id="main" data-start="0" data-duration="8" data-width="1280" data-height="720">
+      <canvas
+        id="fibre"
+        class="clip"
+        data-start="0"
+        data-duration="8"
+        data-track-index="0"
+        width="1280"
+        height="720"
+      ></canvas>
+    </div>
+    <script>
+      const ctx = document.querySelector("canvas").getContext("2d");
+      const tau = 2 * Math.PI;
+      const tl = gsap.timeline({ paused: true });
+      const camera = { spread: 0, finish: 0, press: 0, result: 0, time: 0 };
+      tl.to(camera, { time: 8, duration: 8, ease: "none" }, 0)
+        .to(camera, { press: 1, duration: 0.18, repeat: 1, yoyo: true }, 0.38)
+        .to(camera, { spread: 1, duration: 1.5, ease: "power2.inOut" }, 0.42)
+        .to(camera, { result: 1, duration: 0.53, ease: "expo.out" }, 5.2)
+        .to(camera, { finish: 1, duration: 1.6, ease: "power2.inOut" }, 5.85);
+      const strands = score.colors.map((color, i) => {
+        const state = { send: 0, receive: 0, scale: 0, work: 0, color };
+        tl.to(state, { send: 1, duration: 0.79, ease: "power2.inOut" }, 0.85 + 0.086 * i)
+          .to(state, { scale: 1, duration: 0.6, ease: "back.out(1.3)" }, 1.39 + 0.096 * i)
+          .to(state, { work: 1, duration: 2, ease: "none" }, 2.45 + 0.12 * i)
+          .to(state, { receive: 1, duration: 0.79, ease: "power2.inOut" }, 4.48 + 0.085 * i);
+        return state;
+      });
+
+      function circle(x, y, r, fill) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, tau);
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+
+      function halo(x, y, r, color, opacity) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, color);
+        g.addColorStop(1, color + "00");
+        ctx.save();
+        ctx.globalAlpha = opacity;
+        circle(x, y, r, g);
+        ctx.restore();
+      }
+
+      function thread(i, side, amount) {
+        if (amount <= 0) return;
+        const { color } = strands[i];
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let j = -8; j <= 8; j++) {
+          const point = (u) => {
+            const v = side === 1 ? u : 1 - u;
+            const offset = Math.sin(v * Math.PI);
+            return [
+              (i - 2) * (12 + 215 * v * v * (3 - 2 * v)) + j * offset * 3,
+              side * (-243 + 243 * v) +
+                j * offset * 2.1 +
+                offset * 6 * Math.sin(camera.time * 3 + j * 0.27 + v * 6),
+            ];
+          };
+          ctx.beginPath();
+          for (let k = 0; k <= 55; k++) ctx.lineTo(...point((amount * k) / 55));
+          ctx.lineWidth = j === 0 ? 2.7 : 0.85;
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = j === 0 ? 0.86 : 0.32;
+          ctx.stroke();
+          const u = (camera.time * 0.64 + (j + 8) * 0.133 + i * 0.37) % 1;
+          ctx.globalAlpha = 0.9;
+          if (u < amount) circle(...point(u), j % 3 === 0 ? 2.2 : 1.2, "#c7daff");
+          if (j === 0 && amount < 1) halo(...point(amount), 42, color, 0.9);
+        }
+        ctx.restore();
+      }
+
+      function lens(x, y, size, color, paths, index, work) {
+        if (size <= 0) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(size, size);
+        halo(0, 0, 152, color, 0.42);
+        circle(0, 0, 69, "#090b1b");
+        halo(0, 24, 86, color, 0.35);
+        ctx.globalCompositeOperation = "lighter";
+        for (let j = 0; j < 24; j++) {
+          ctx.beginPath();
+          const phase = camera.time * 0.9 + j * 0.15 + index;
+          for (let k = 0; k <= 160; k++) {
+            const a = (k * tau) / 160;
+            const r =
+              68 +
+              (5 + 9 * Math.sin(work * Math.PI)) *
+                Math.cos(4 * a + phase) *
+                Math.sin(j * 0.19 + a * 3 + camera.time);
+            ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = 0.26;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 92, -tau / 4, tau * (work - 0.25));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.scale(43, -43);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 0.135;
+        ctx.lineJoin = ctx.lineCap = "round";
+        for (const path of paths) {
+          ctx.beginPath();
+          for (const p of path) ctx.lineTo(...p);
+          ctx.stroke();
+        }
+        if (index === 0) {
+          ctx.beginPath();
+          ctx.arc(-0.12, 0.12, 0.45, 0, tau);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function draw() {
+        ctx.fillStyle = "#050612";
+        ctx.fillRect(0, 0, 1280, 720);
+        halo(640, 340, 760, "#18245a", 0.43);
+        ctx.save();
+        const zoom = 1 + 1.22 * (1 - camera.spread + camera.finish);
+        ctx.translate(640, 360);
+        ctx.scale(zoom, zoom);
+        ctx.translate(0, 243 * (1 - camera.spread - camera.finish));
+        for (let k = 0; k < 520; k++) {
+          circle(Math.sin(k * 37.11) * 730, Math.cos(k * 28.33) * 500, k % 5 === 0 ? 1 : 0.6, "#c4d4ff44");
+        }
+        strands.forEach((s, i) => {
+          thread(i, 1, s.send);
+          thread(i, -1, s.receive);
+          lens((i - 2) * 227, 0, s.scale, s.color, score.agents[i], i, s.work);
+        });
+        lens(0, -243, 0.88 - camera.press * 0.1, "#b6c5ff", score.icons, -1, 0);
+        lens(0, 243, camera.result * 0.88, "#dbebff", score.check, -1, 0);
+        ctx.restore();
+      }
+
+      tl.eventCallback("onUpdate", draw);
+      window.addEventListener("hf-seek", (e) => {
+        tl.time(e.detail.time, true);
+        draw();
+      });
+      draw();
+      window.__timelines = window.__timelines || {};
+      window.__timelines.main = tl;
+    </script>
+  </body>
+</html>
