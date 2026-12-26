@@ -88,9 +88,9 @@ export const Library: React.FC<{
   return (
     <aside className={`library ${canvas === "reel" ? "reel" : ""}`}>
       <div className="tabs">
-        <button className={tab === "media" ? "on" : ""} onClick={() => setTab("media")}>
+        {!r.graphicsOnly && <button className={tab === "media" ? "on" : ""} onClick={() => setTab("media")}>
           Media
-        </button>
+        </button>}
         <button className={tab === "graphics" ? "on" : ""} onClick={() => setTab("graphics")}>
           Graphics
         </button>
@@ -207,7 +207,7 @@ export const Library: React.FC<{
       ) : tab === "effects" ? (
         <div className="assets">
           <p className="muted small">
-            Every graphic in this video's look ({lookName(canvas, theme)}), live. House graphics first. Hover to play; click one to add it at the playhead (<Clock />). <a href={`#/gallery?canvas=${canvas}&theme=${theme === "dark" || theme === "black" ? "dark" : "light"}`}>Open the gallery</a>
+            Every graphic in this video's look ({lookName(canvas, theme)}), live. House graphics first. Hover to play; click one to add it at the playhead (<Clock />). <a href={`#/components?canvas=${canvas}&theme=${theme === "dark" || theme === "black" ? "black" : "light"}`}>Browse components</a>
           </p>
           {error && <p className="error small">{error}</p>}
           <div className="effects">
@@ -231,7 +231,7 @@ export const Library: React.FC<{
           )}
         </div>
       ) : (
-        <Script words={words} sentences={sentences} cut={cut} onCut={onCut} onSeek={onSeek} onSelect={onSelect} />
+        <Script locked={r.graphicsOnly} words={words} sentences={sentences} cut={cut} onCut={onCut} onSeek={onSeek} onSelect={onSelect} />
       )}
     </aside>
   );
@@ -245,13 +245,14 @@ const lookName = (canvas: string, theme?: Resolved["theme"]) =>
 // Tighten proposes what to lose (retakes, fillers, long pauses) struck through in the script; click
 // one to keep it, then cut the rest in one go. Every cut is one version, so undo brings it back.
 const Script: React.FC<{
+  locked?: boolean;
   words: Word[];
   sentences: { start: number; end: number; text: string }[];
   cut: CutPlan;
   onCut: (cut: CutPlan) => Promise<unknown>;
   onSeek: (t: number) => void;
   onSelect: (range: { start: number; end: number; label?: string } | null) => void;
-}> = ({ words, cut, onCut, onSeek, onSelect }) => {
+}> = ({ locked, words, cut, onCut, onSeek, onSelect }) => {
   // The word being said: the script is redrawn when the playhead reaches the next word.
   const here = usePlayhead((t) => words.findIndex((w, i) => t >= w.start && t < (words[i + 1]?.start ?? w.end)));
   const [picked, setPicked] = useState<[number, number] | null>(null);
@@ -303,7 +304,7 @@ const Script: React.FC<{
   return (
     <div className="script-panel">
       <div className="script-bar">
-        {picked ? (
+        {locked ? <span className="muted small">Select words to place a graphic.</span> : picked ? (
           <>
             <button className="small primary" onClick={() => apply([wordsRange(words, picked[0], picked[1])]).then((ok) => ok && setPicked(null))}>Cut {picked[1] - picked[0] + 1} word{picked[0] === picked[1] ? "" : "s"}</button>
             <button className="small quiet" onClick={() => (setPicked(null), onSelect(null), window.getSelection()?.removeAllRanges())}>Cancel</button>

@@ -207,7 +207,7 @@ export const Chat: React.FC<{
           value={provider}
           onChange={(e) => setProvider(e.target.value as AgentProvider)}
           disabled={working}
-          style={{ height: 26, width: "auto", whiteSpace: "nowrap", flexShrink: 0, borderRadius: 6, padding: "0 6px", fontSize: 12, fontWeight: 600 }}
+          style={{ height: 26, width: 86, whiteSpace: "nowrap", flexShrink: 0, borderRadius: 6, padding: "0 6px", fontSize: 12, fontWeight: 600 }}
         >
           <option value="claude">Claude</option>
           <option value="codex">Codex</option>

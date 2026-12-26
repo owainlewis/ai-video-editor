@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Actions } from "../engine/api.ts";
 import { safeAuphonicFilename } from "../media/auphonic.ts";
-import { cleanWords, liveStatus, reelMusic, starterPlan } from "../media/ingest.ts";
+import { cleanWords, whisperWords, liveStatus, reelMusic, starterPlan } from "../media/ingest.ts";
 import { resolveProject, useLogo } from "../media/project.ts";
 import { Edit } from "../engine/schema.ts";
 import { ask, promptFor } from "../server/agent.ts";
@@ -23,6 +23,16 @@ const words = [
   { text: "an", start: 1.52, end: 1.8 },
   { text: "article.", start: 1.82, end: 2.1 },
 ];
+
+it("keeps technical names, suffixes and punctuation together in whisper.cpp transcripts", () => {
+  const tokens = ["[BEG]", " It", "'s", " REVIEW", ".", "md", ".", "[END]"].map((text, i) => ({
+    text, offsets: { from: i * 100, to: (i + 1) * 100 },
+  }));
+  expect(whisperWords(tokens)).toEqual([
+    { text: "It's", start: 0.1, end: 0.3 },
+    { text: "REVIEW.md.", start: 0.3, end: 0.7 },
+  ]);
+});
 
 describe("the history as a story", () => {
   it("names each of Claude's versions by the note that made it", () => {
@@ -727,6 +737,40 @@ describe("local HTTP server security, resilience, and SSE boot ID", () => {
     else process.env.STUDIO_BROLL = savedBroll;
     rmSync(projectsDir, { recursive: true, force: true });
     rmSync(brollDir, { recursive: true, force: true });
+  });
+
+  it("shows import progress and failures before project metadata exists", async () => {
+    const dir = join(projectsDir, "pending");
+    mkdirSync(dir);
+    for (const status of [{ stage: "Importing video", done: false }, { stage: "Failed", done: true, error: "Use 16:9" }]) {
+      writeFileSync(join(dir, "status.json"), JSON.stringify(status));
+      const res = await rawReq(port, "/api/projects/pending", { headers: { host: `localhost:${port}` } });
+      expect(JSON.parse(res.body)).toEqual({ slug: "pending", status });
+    }
+  });
+
+  it("locks the finished YouTube edit through the API and rejects conflicting plan changes", async () => {
+    const slug = "locked";
+    const dir = join(projectsDir, slug);
+    mkdirSync(join(dir, "build"), { recursive: true });
+    writeFileSync(join(dir, "project.json"), JSON.stringify({ slug, duration: 3, size: [1920, 1080], graphicsOnly: true }));
+    writeFileSync(join(dir, "transcript.json"), JSON.stringify(words));
+    const plan = starterPlan(slug, words, [1920, 1080], { canvas: "youtube", graphicsOnly: true });
+    writeFileSync(join(dir, "edit.json"), JSON.stringify(plan));
+    expect(resolveProject(projectsDir, slug).resolved).toMatchObject({
+      graphicsOnly: true, captions: false, grade: { brightness: 1, contrast: 1, saturate: 1 }, duration: 3,
+    });
+    for (const action of ["cut", "music", "clips", "mix"]) {
+      const res = await rawReq(port, "/api/projects/locked/" + action, {
+        method: "POST", headers: { host: `localhost:${port}`, "content-type": "application/json" }, body: "{}",
+      });
+      expect(res.status).toBe(409);
+    }
+    for (const patch of [{ remove: [[0, 1]] }, { voiceGain: 3 }, { mixed: false }, { grade: { contrast: 1.4 } }, { canvas: "reel" }]) {
+      writeFileSync(join(dir, "edit.json"), JSON.stringify({ ...plan, ...patch }));
+      expect(resolveProject(projectsDir, slug).issues[0].message).toContain("Graphics only");
+    }
+    writeFileSync(join(dir, "edit.json"), JSON.stringify(plan));
   });
 
   it("validates Host header on /api/* requests", async () => {

@@ -32,9 +32,9 @@ export const LIBRARY = join(ROOT, "library");
 // from instead of playing segments.
 export function resolveProject(projects: string, slug: string, exportCut?: { video: string; voice: string }): { resolved?: Resolved; issues: Issue[] } {
   const dir = join(projects, slug);
-  let meta0: { duration: number; size?: [number, number]; script?: boolean };
+  let meta0: { duration: number; size?: [number, number]; script?: boolean; graphicsOnly?: boolean };
   try {
-    meta0 = readJson<{ duration: number; size?: [number, number]; script?: boolean }>(join(dir, "project.json"));
+    meta0 = readJson<typeof meta0>(join(dir, "project.json"));
   } catch (e) {
     return { issues: [{ level: "error", message: `project.json: ${String((e as Error).message ?? e)}` }] };
   }
@@ -60,6 +60,10 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   if (!parsed.success) return { issues: parsed.error.issues.map((i) => ({ level: "error", message: `edit.json ${i.path.join(".")}: ${i.message}` })) };
   const plan = parsed.data;
   const youtube = plan.canvas === "youtube";
+  if (meta.graphicsOnly && (!youtube || explicit || plan.remove.length || !plan.mixed || plan.music !== false ||
+      plan.voiceGain !== 0 || plan.captions || Object.values(plan.grade).some((v) => v !== 1))) {
+    return { issues: [{ level: "error", message: "Graphics only. Keep the finished YouTube cut, grade and sound mix unchanged." }] };
+  }
   const face = meta.script ? PLACEHOLDER_FACE : (plan.face ?? (youtube ? { x: 0.5, y: 0.38, h: 0.3 } : undefined));
   if (!face) return { issues: [{ level: "error", message: 'edit.json needs "face": measure it on checks/frame.jpg' }] };
 
@@ -78,7 +82,7 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   const effectiveTheme = rawObj.theme !== undefined ? plan.theme : pack.layout.defaultTheme;
   const effectivePalette = rawObj.palette !== undefined ? plan.palette : pack.layout.defaultPalette;
   const effectiveSplit = rawObj.split !== undefined ? plan.split : pack.layout.split;
-  const effectiveGrade = rawObj.grade !== undefined ? plan.grade : pack.layout.grade;
+  const effectiveGrade = meta.graphicsOnly || rawObj.grade !== undefined ? plan.grade : pack.layout.grade;
 
   const { parts, issues: partIssues } = resolveParts(plan.parts, words, meta.duration, FPS, explicit);
   issues.push(...partIssues);
@@ -365,13 +369,14 @@ export function resolveProject(projects: string, slug: string, exportCut?: { vid
   for (const a of plan.accents) if (!spoken.includes(a.toLowerCase())) issues.push({ level: "warn", message: `accent word not spoken: "${a}"` });
 
   const resolved: Resolved = {
+    ...(meta.graphicsOnly ? { graphicsOnly: true } : {}),
     slug,
     title: plan.title,
     duration: meta.duration,
     fps: FPS,
     video: meta.script ? "" : exportCut?.video ?? `${slug}/source/talking.mp4`,
     videoSize: meta.size ?? [1080, 1920],
-    audio: existsSync(join(dir, "build/mix.wav")) && (!explicit || exportCut) ? `${slug}/build/mix.wav` : null,
+    audio: !meta.graphicsOnly && existsSync(join(dir, "build/mix.wav")) && (!explicit || exportCut) ? `${slug}/build/mix.wav` : null,
     face,
     remove: plan.remove,
     grade: effectiveGrade,

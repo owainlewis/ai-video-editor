@@ -321,7 +321,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   const fresh = useMemo(() => freshIds(history), [history]);
   // The mix by default, so the sound effects are heard; the voice alone until a mix exists.
   const [mixed, setMixed] = useState(true);
-  const mix = mixed && p?.mix ? p.mix.file : undefined;
+  const mix = !p?.resolved?.graphicsOnly && mixed && p?.mix ? p.mix.file : undefined;
   const player = useRef<PlayerRef>(null);
   // The panels' sizes and which are showing (app/layout.tsx), kept apart for reels and YouTube.
   // Wait until the project's canvas is known so opening a YouTube project never touches reel panels.
@@ -458,7 +458,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   // The editor's keys, as in Final Cut: J K L to play back, pause and play (again to go faster),
   // I and O to mark a range, B to blade at the playhead, Delete to ripple delete the selected
   // segment or the marked range, Cmd-Z and Shift-Cmd-Z to undo and redo. Not while typing a note.
-  const keys = useRef({ selection, segment, cut, rate, picked, duration: r?.duration ?? 0, fps: r?.fps ?? 30, beats, step, seek, toggleSafe, setSkim });
+  const keys = useRef({ selection, segment, cut, rate, picked, locked: r?.graphicsOnly, duration: r?.duration ?? 0, fps: r?.fps ?? 30, beats, step, seek, toggleSafe, setSkim });
   const marks = useRef<{ in?: number; out?: number }>({});
   // J K L: which way the playhead is moving, and the timer that steps it back for J.
   const shuttle = useRef<{ dir: -1 | 0 | 1; speed: number; timer?: number }>({ dir: 0, speed: 1 });
@@ -493,7 +493,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
       pl.removeEventListener("play", played);
     };
   }, [p?.resolved]);
-  keys.current = { selection, segment, cut, rate, picked, duration: r?.duration ?? 0, fps: r?.fps ?? 30, beats, step, seek, toggleSafe, setSkim };
+  keys.current = { selection, segment, cut, rate, picked, locked: r?.graphicsOnly, duration: r?.duration ?? 0, fps: r?.fps ?? 30, beats, step, seek, toggleSafe, setSkim };
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) return;
@@ -512,12 +512,12 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
         // With a graphic open, Delete takes the graphic off; it never cuts the footage under it.
         e.preventDefault();
         api.post(slug, "shot", { id: k.picked, remove: true }).then(() => setPicked(null)).catch((err) => setDropError(String(err.message)));
-      } else if (key === "b") saveCut(splitAt(k.cut, time)).catch(() => {});
+      } else if (!k.locked && key === "b") saveCut(splitAt(k.cut, time)).catch(() => {});
       // A note for the review at this moment. The video keeps playing while it is written.
       else if (key === "m") setNoting(time);
       else if (key === "g") k.toggleSafe();
       else if (key === "s") k.setSkim((v) => !v);
-      else if (key === "delete" || key === "backspace") {
+      else if (!k.locked && (key === "delete" || key === "backspace")) {
         e.preventDefault();
         if (k.segment) saveCut(rippleDelete(k.cut, k.segment)).then(() => setSegment(null)).catch(() => {});
         else if (k.selection && k.selection.end - k.selection.start > 0.04)
@@ -593,7 +593,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
       <Shell title={slug}>
         <div className="pad">
           <p>{p.status?.error ? `Import failed: ${p.status.error}` : `${p.status?.stage ?? "Importing"}…`}</p>
-          {!p.status?.done && <p className="muted">This takes about a minute for a reel. The editor opens by itself when it is ready.</p>}
+          {!p.status?.done && <p className="muted">The editor opens when the transcript is ready.</p>}
           {p.issues?.map((i, k) => <p key={k} className="error">{i.message}</p>)}
         </div>
       </Shell>
@@ -626,9 +626,9 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
   return (
     <Shell
       title={r.title}
-      kind={r.canvas === "youtube" ? "YouTube" : "Reel"}
+      kind={r.graphicsOnly ? "YouTube · Graphics" : r.canvas === "youtube" ? "YouTube" : "Reel"}
       badge={approval && <ApprovalBadge a={approval} />}
-      keys={KEYS}
+      keys={r.graphicsOnly ? KEYS.filter(([key]) => key !== "B").map(([key, label]) => [key, key === "Delete" ? "Remove the picked graphic" : label]) : KEYS}
       issues={p.issues ?? []}
       view={[
         ...panelItems(layout.panels, layout.toggle),
@@ -652,14 +652,14 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
               ))}
             </select>
           )}
-          <MusicPick
+          {!r.graphicsOnly && <MusicPick
             slug={slug}
             current={planMusic}
             tracks={musicTracks}
             running={!!rendering}
             onApplied={() => setMixed(true)}
             onError={setDropError}
-          />
+          />}
           <button className="icon" onClick={() => api.post(slug, "undo")} disabled={(p.versions?.length ?? 0) < 2} title="Undo: go back to the previous version of the plan and cut (⌘Z)" aria-label="Undo">
             <UndoIcon />
           </button>
@@ -736,7 +736,7 @@ export const Editor: React.FC<{ slug: string }> = ({ slug }) => {
             }}
             onFrame={(dir) => (stopShuttle(), seek(Math.max(0, Math.min(r.duration, playhead.get() + dir / r.fps))))}
           >
-            <SoundPick slug={slug} p={p} on={mixed} set={setMixed} />
+            {!r.graphicsOnly && <SoundPick slug={slug} p={p} on={mixed} set={setMixed} />}
           </Transport>
           {beats.length > 0 && (
             <div className="stage-foot">

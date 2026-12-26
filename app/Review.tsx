@@ -52,7 +52,7 @@ export const Review: React.FC<{ slug: string }> = ({ slug }) => {
   // The review plays the mix (made on its own, see SoundPick): it is the last look before an export.
   const [picked, setMixed] = useState<boolean | null>(null);
   const mixed = picked ?? true;
-  const mix = mixed && p?.mix ? p.mix.file : undefined;
+  const mix = !p?.resolved?.graphicsOnly && mixed && p?.mix ? p.mix.file : undefined;
   const r = useMemo(() => (p?.resolved ? playable(p.resolved, mix) : null), [p?.resolved, mix]);
   const state = p?.review;
   const items = state?.items ?? [];
@@ -216,7 +216,7 @@ export const Review: React.FC<{ slug: string }> = ({ slug }) => {
               <button className={!watch ? "on" : ""} onClick={() => setWatch(false)} title="Loop the graphic picked in the list">This graphic</button>
               <button className={watch ? "on" : ""} onClick={() => setWatch(true)} title="Play the whole video through (W)">Watch all</button>
             </div>
-            <SoundPick slug={slug} p={p} on={mixed} set={setMixed} />
+            {!r.graphicsOnly && <SoundPick slug={slug} p={p} on={mixed} set={setMixed} />}
             {reel && (
               <div className="seg">
                 <button className={phone ? "on" : ""} onClick={() => setPhone((v) => !v)} title="Draw Instagram's interface over the reel (P)">Phone</button>

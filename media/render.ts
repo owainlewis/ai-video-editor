@@ -123,7 +123,8 @@ export function verifyReel(out: string, length: number, size: [number, number]) 
 // `range`: a YouTube part flattens only that stretch of the picture. The audio is still mixed whole
 // and the render takes its stretch of it, so a part sounds exactly as it will in the finished video.
 export async function prepareExport(projects: string, slug: string, onStage: (stage: string) => void, log?: Log, range?: Range) {
-  ensureResolved(projects, slug);
+  const resolved = ensureResolved(projects, slug);
+  if (resolved.graphicsOnly) return { flat: undefined, resolved };
   const flat = hasCut(projects, slug) ? await renderCut(projects, slug, onStage, log, range) : undefined;
   if (flat) ensureResolved(projects, slug, flat);
   onStage("Mixing audio");

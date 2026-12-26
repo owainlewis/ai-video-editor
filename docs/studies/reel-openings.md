@@ -1,0 +1,39 @@
+# Ten reel openings, two ways to hold attention
+
+The useful distinction is what moves while the viewer reads. Asha keeps the headline still and changes the spoken words. RPN can keep the caption or presenter still while moving the example. Studio's early pass changed the photo, sentence, type size and background at the same instant, then left the viewer reading for several seconds. Give the eye one place to come back to.
+
+These are notes from muted public Instagram playback. I sampled the opening 6 to 8 seconds of each post at roughly 0.8 to 1.0 second intervals. Times below are sightings on the player clock, rounded to tenths. A change between sightings can contain several cuts. Runtime is for the whole reel. Labels identify the subject or visible cover. Typeface descriptions are visual estimates. The sample cannot establish narration speed, sound design, retiming percentages, or audience retention.
+
+## Asha Builds · the question stays put
+
+Across these three examples the title occupies roughly two thirds of picture width and a quarter of picture height. Tall, very tightly spaced white capitals sit over a dark, warm room. A single serif word or short phrase sits roughly four fifths down the image. An evidence panel sits at the top. In all three samples the two-line title was visible around 2.9 seconds and absent by 4.0. Each of the three layers has its own clock.
+
+| Opening | What I saw | Editing decision to try |
+| --- | --- | --- |
+| [MacBook or Box?](https://www.instagram.com/ashabuilds/reel/DhTzhUDuyZm/) · 70.7 s | 0.9 and 2.8, same title and comment, different serif words. At 3.8 the title has cleared. At 4.8 the speaker fills more of the frame, with the comment still visible. By 5.8 the comment clears too. | Stage the exit. Clear the question before the first answer. Let the proof survive the first punch-in. |
+| [Can Local AI Code?](https://www.instagram.com/ashabuilds/reel/DhTyBKCufp-/) · 119.8 s | A dense comment takes up the top third. The title below it is still visible at 3.0. At 4.0 only the comment and lower phrase remain. The same room and comment hold through 7.0. | The question summarizes the objection. Viewers can pause on the source. For Studio, crop an actual issue or terminal excerpt to the one line worth reading. |
+| [Who Gets a Choice?](https://www.instagram.com/ashabuilds/reel/DhTwx9AuFc_/) · 72.5 s | A moving inset sits above the presenter. At 2.9 the headline remains. At 3.9 it clears, at 4.9 the upper shot has tightened, and by 6.8 the presenter fills the screen. | In a software reel, play the failing test above the speaker. Return to the full camera when the speaker interprets the result. |
+
+Asha's consistency comes with a cost. In the long-comment example, the headline covers most of the face and the source is too small to absorb in real time. Keep the timing, reframe around the eyes, and avoid the comment layer unless it genuinely explains where the question came from.
+
+## RPN · pick the pace from the action
+
+| Opening | What I saw | Editing decision to try |
+| --- | --- | --- |
+| [Agent Wars, egg capsule](https://www.instagram.com/rpn/reel/DekDo8lpPIl/) · 109.7 s | The cover names the series. By 0.9 the monitor is the subject. At about 1.5 a serif label and arrow point to the example. At 1.8, 2.6 and 3.4 the labels “Design”, “Engineer”, “3d print” follow a printer, screen and hands. By 4.1 gold type names the object. At 5.0 he points, at 5.8 the object hits the floor, at 6.7 the yolk is visible. By 7.5 the room is wide again. | This is the fast extreme. Three different actions in about 2.4 seconds earn three short labels. In a coding reel, cut between the command, the permission prompt and the result only if all three are available. |
+| [Life with Claude](https://www.instagram.com/rpn/reel/DfP82wHpjx5/) · 66.2 s | The cover uses oversized off-centre caps. Playback is landscape. A small white POV title holds over the moving car door at 0.9 and 1.9, then clears by 2.8. The camera travels into the room. Near 6.5 the small lower caption changes from white sans to warm serif. | Use the movement of an actual hand or camera as the transition. Reserve a type change for a turn in the story. |
+| [Future of Jobs](https://www.instagram.com/rpn/reel/Dg2vaUANMio/) · 95.3 s | The cover gives the year a gold accent. At 0.9 the tablet moves toward camera. By 1.8 a small dark caption sits on it. At 2.7 it is the same tablet from above. Back on the presenter at 3.5. At 5.2 and 6.1 two different tables occupy the same lower rectangle. | Match on the object. Keep table headers and columns fixed as the values change. Leave breathing room around the source. |
+| [3D Builds](https://www.instagram.com/rpn/reel/DhOQaKfSfoE/) · 72.0 s | Warm copper block type on a drafting grid just above the split. Model view at 0.9, room simulation at 1.7, road scene by 3.4. The presenter stays underneath. The title blurs near 4.2 and is gone by 5.9. | Let the upper half cut faster than the lower. The grid has a reason to exist here, since the subject is a CAD model. |
+| [Gemini Agent](https://www.instagram.com/rpn/reel/DhESPDEpo71/) · 66.0 s | At 0.9 and 1.8 the app state changes above a pointing hand. Full overhead desk by 2.7. At 3.5 a small staggered italic phrase appears near the phone. By 4.3 a bold sans word takes its place as the crop tightens. Full presenter by 6.0. | A pointing gesture sets the next crop. Put the title in the dark space next to the object, and clear it for the demo. |
+| [The Industrialization of Mediocrity](https://www.instagram.com/rpn/reel/DgglcFStQQU/) · 66.1 s | A cream, tilted, high-contrast serif title fills the space between a huge paper lamp and a seated speaker. Tiny joining words separate the large nouns. Same frame at 0.9, 1.9, 2.7, 3.6 and 4.5. Small italic subtitles appear by 2.7. A very dark insert replaces the room by 5.5. | Best reference for a cinematic essay. Compose the room around the title before filming. Hold the wide shot through the thesis and cut on the consequence. |
+| [Warehouse transformation](https://www.instagram.com/rpn/reel/DdX1ExRts3I/) · 13.0 s | One small white sentence stays centred across the unfinished floor at 0.3, staircase at 2.0, mezzanine at 3.0 and rail at 3.9. By 4.8 the lit staircase is back, with no type. | Best reference for a before/after. Match the geometry at the reveal and remove the words. Let the viewer discover the change. |
+
+## A Studio edit for the Claude Code example
+
+1. **Name the risk.** Open on hands and a screen with “A dangerous command” in two compact lines. Use the phrase from the script as the title. Hold the title for up to about three seconds. Let the spoken phrase change below it.
+2. **Show the denominator before the answer.** Give 1,053 people a separate beat, then turn the 910 approvals into a field of marks. Do not treat a count as a percentage. Keep the controlled-test qualification.
+3. **Change the reading distance.** Use a small gold ordinal and serif phrase for chapter headings. Return to a short lower caption for the explanation. Give a diagram its own frame when it expresses a relationship.
+4. **Use a clean camera take as the base.** The current automatic cut uses full-frame inserts. For a future split, record a real prompt and the result in OBS. Use the upper panel only while there is something to inspect. Remove it before the speaker's reaction.
+5. **Judge with sound off, then on.** Pause at 1, 4 and 7 seconds. Can you identify the risk, sample and result? Then listen for any effect masking the first consonant. The restrained sound mix is a Studio decision. It was not inferred from the reference clips.
+
+The highest-value footage to add next is one clean permission prompt, one rejected command and one green test run. More shots of typing cannot explain those events.

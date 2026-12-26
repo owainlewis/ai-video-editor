@@ -54,7 +54,7 @@ export async function exportOverOriginal(projects: string, slug: string, onStage
   const original = flat?.picture ?? meta.original;
   const [num, den] = probeRate(original);
   const fps = num / den;
-  const [w] = probeSize(original);
+  const [w, h] = probeSize(original);
   const comp = compositionFor(r.canvas);
   const scale = Math.max(1, Math.round(w / comp.width));
   // Where the part starts on the timeline, and how long it is. A flattened part's picture already
@@ -94,7 +94,12 @@ export async function exportOverOriginal(projects: string, slug: string, onStage
     // Each section is a timed input laid over the original from its first frame; outside its time it
     // passes the picture through untouched.
     const inputs = files.flatMap(({ file, s }) => ["-itsoffset", s.start.toFixed(6), "-i", file]);
-    const chain = files.map(({ s }, k) => `[v${k}][${k + 1}:v]overlay=eof_action=pass:enable='${overlayEnable(s, fps)}'[v${k + 1}]`);
+    const resize = w !== comp.width * scale || h !== comp.height * scale;
+    const chain = files.map(({ s }, k) => {
+      const fit = resize ? `[${k + 1}:v]scale=${w}:${h}:flags=lanczos,setsar=1[g${k}];` : "";
+      const layer = resize ? `g${k}` : `${k + 1}:v`;
+      return `${fit}[v${k}][${layer}]overlay=eof_action=pass:enable='${overlayEnable(s, fps)}'[v${k + 1}]`;
+    });
     const graph = files.length ? `[0:v]null[v0];${chain.join(";")}` : "[0:v]null[v0]";
     // Stretches cut out (a section said twice): the overlaid picture and the mix are cut at the same
     // points and joined, in the same pass.
@@ -114,7 +119,13 @@ export async function exportOverOriginal(projects: string, slug: string, onStage
       vOut = "[vcut]";
       aOut = "[acut]";
     }
+    // A finished cut already has its sound mix. Read it from the original, bypassing
+    // voice processing and graphic sound effects. Only whole AAC tracks can pass through.
     const audio = join(dir, "build/mix.wav");
+    if (r.graphicsOnly) aOut = "0:a:0";
+    const copyAudio = r.graphicsOnly && !win && spawnSync("ffprobe", [
+      "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", original,
+    ], { encoding: "utf8" }).stdout?.trim() === "aac";
     const out = join(dir, "renders", preview?.file ?? "final.mp4");
     mkdirSync(join(dir, "renders"), { recursive: true });
     const hw = hasHardwareH264();
@@ -123,12 +134,13 @@ export async function exportOverOriginal(projects: string, slug: string, onStage
     const tmp = tempSibling(out);
     try {
       await ffmpegProgress([
-        ...(flat ? [] : stretch), "-i", original, ...inputs, ...stretch, "-i", audio,
+        ...(flat ? [] : stretch), "-i", original, ...inputs, ...(r.graphicsOnly ? [] : [...stretch, "-i", audio]),
         "-filter_complex", graphFull, "-map", vOut, "-map", aOut,
         ...(hw
           ? ["-c:v", "h264_videotoolbox", "-profile:v", "high", "-b:v", w >= 3840 ? "68M" : "24M"]
           : ["-c:v", "libx264", "-profile:v", "high", "-crf", "14", "-preset", "medium"]),
-        "-pix_fmt", "yuv420p", ...rec709, "-r", `${num}/${den}`, "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", "-shortest", tmp,
+        "-pix_fmt", "yuv420p", ...rec709, "-r", `${num}/${den}`, ...(copyAudio ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "320k"]),
+        "-movflags", "+faststart", ...(r.graphicsOnly ? [] : ["-shortest"]), tmp,
       ], total, (f) => {
         const pct = Math.floor(f * 100);
         if (pct !== last) onStage(`Finishing ${pct}%`), (last = pct);

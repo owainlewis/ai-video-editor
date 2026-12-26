@@ -88,7 +88,7 @@ async function main() {
       if (!target || !existsSync(target)) throw new Error("ingest needs a video file");
       const slug = flag("slug") ?? slugFor(target);
       const canvas = flag("canvas");
-      await ingest(projects, resolve(target), slug, log, { canvas: canvas === "reel" || canvas === "youtube" ? canvas : undefined, title: flag("title") });
+      await ingest(projects, resolve(target), slug, log, { graphicsOnly: canvas === "youtube" && args.includes("--graphics-only"), canvas: canvas === "reel" || canvas === "youtube" ? canvas : undefined, title: flag("title") });
       console.log(`Imported projects/${slug}. Open it in the editor, or run: npm run studio -- check ${slug}`);
       return;
     }

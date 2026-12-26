@@ -5,7 +5,7 @@ import { cardPlan, type Canvas, settledTime, shotPlan } from "../effects/preview
 import { Reel } from "../effects/Reel";
 import { Wide } from "../effects/Wide";
 import type { Resolved } from "../engine/schema";
-import { api, type CardReview, clock, type Effect, type Verdict } from "./api";
+import { api, json, type CardReview, clock, type Effect, type Verdict } from "./api";
 import { NewProject } from "./NewProject";
 import { Side } from "./ui";
 
@@ -31,7 +31,7 @@ export const Gallery: React.FC = () => {
   // Reels first: the library is the reel kit (Owain, 2026-11-14: the YouTube view looked like old
   // cards). YouTube shows its two looks: Ivory, the default, and Black now and then (never dark green).
   const [canvas, setCanvas] = useState<Canvas>(q0.get("canvas") === "youtube" ? "youtube" : "reel");
-  const [theme, setTheme] = useState<"black" | "light">(q0.get("theme") === "black" ? "black" : "light");
+  const [theme, setTheme] = useState<"black" | "light">(["black","dark"].includes(q0.get("theme") ?? "") ? "black" : "light");
   const [search, setSearch] = useState(q0.get("q") ?? "");
   const [longest, setLongest] = useState(q0.get("text") === "longest");
   // The library's cards, or the ones taken out of it, to add back.
@@ -49,7 +49,7 @@ export const Gallery: React.FC = () => {
 
   useEffect(() => {
     const params = new URLSearchParams({ tab, canvas, theme, ...(longest ? { text: "longest" } : {}), ...(removed ? { view: "removed" } : {}), ...(reviewing ? { review: "1" } : {}), ...(search ? { q: search } : {}) });
-    history.replaceState(null, "", `#/gallery?${params}`);
+    history.replaceState(null, "", `#/components?${params}`);
   }, [tab, canvas, theme, longest, removed, reviewing, search]);
 
   // The review marks, again whenever anyone changes one.
@@ -138,7 +138,7 @@ export const Gallery: React.FC = () => {
       <main className="main">
         <div className="page">
           <div className="page-head gallery-head">
-            <h1>Gallery</h1>
+            <a className="button" href="#/references">‹ References</a><h1>Components</h1>
             <div className="seg">
               <button className={tab === "library" ? "on" : ""} onClick={() => setTab("library")}>Library</button>
               <button className={tab === "projects" ? "on" : ""} onClick={() => setTab("projects")}>In projects</button>
@@ -298,6 +298,20 @@ const Big: React.FC<{ item: Item; reviewId?: string; review: CardReview; onMark:
   const [footage, setFootage] = useState(!!item.footage);
   const saved = reviewId ? review.owain[reviewId]?.note ?? "" : "";
   const [note, setNote] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const pin = async () => {
+    if (!item.card) return;
+    setSaving(true);
+    try {
+      const body = { kind: "component", title: item.title, card: item.card.id, canvas: item.plan.canvas, longest: query().get("text") === "longest", theme: item.plan.theme === "black" ? "black" : "light", note };
+      const [saved] = await fetch("/api/references", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)}).then(json<{id:string}[]>);
+      location.hash = "#/references?id=" + saved.id;
+    } catch (err) {
+      setSaveError((err as Error).message);
+      setSaving(false);
+    }
+  };
   useEffect(() => setNote(saved), [saved]);
   const r = footage && item.footage ? item.footage : item.plan;
   const comp = compositionFor(r.canvas);
@@ -317,6 +331,8 @@ const Big: React.FC<{ item: Item; reviewId?: string; review: CardReview; onMark:
               <input type="checkbox" checked={footage} onChange={(e) => setFootage(e.target.checked)} /> Footage
             </label>
           )}
+          {saveError && <span className="error">{saveError}</span>}
+          {item.card && <button disabled={saving} className="primary" onClick={pin}>Save reference</button>}
           {item.slug && <a href={`#/p/${item.slug}`}>Open project</a>}
           {item.card &&
             (item.card.inLibrary ? (
