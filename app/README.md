@@ -8,6 +8,8 @@ The React editor UI, served by Vite from `server/`. It shows the plan live and s
 
 ### Pages
 
+**New video** opens the shared upload page. `#/reel` starts on Instagram, `#/youtube` on YouTube. `#/reel/<slug>` opens a reel and `#/p/<slug>` opens a timeline project. Uploads live under `~/Video`.
+
 Routes are read from the hash in `main.tsx`:
 
 - `#/references` and `#/gallery` open the curated board. `#/references?id=<id>` opens a saved example. `#/components` and older `#/gallery?...` links open the full component picker.
@@ -42,7 +44,7 @@ The UI's `api.post` actions: `cut`, `shot`, `shot-start`, `shot-end`, `undo`, `r
 
 ### Components
 
-- `Editor` (`slug`), `Review` (`slug`), `Preflight` (`slug`, `p`, `onClose`), `Home`, `NewProject` (`onClose`), `Gallery`, `Tile`, `BeatBar`, `NoteBox`, `SoundPick`, `Shell`.
+- `Editor` (`slug`), `Review` (`slug`), `Preflight` (`slug`, `p`, `onClose`), `Home`, `NewProject` (`channel`), `Gallery`, `Tile`, `BeatBar`, `NoteBox`, `SoundPick`, `Shell`.
 - `dialog.tsx`: `ask(q)` resolves to the text typed or null, `confirmIt(q)` to true or false; `Dialogs` is mounted once in `main.tsx` and draws the one that is open. The app never calls the browser's `prompt`, `confirm` or `alert`.
 - `Approval.tsx`: `ApprovalBadge` (`a`), the pill by the title; `ApprovalLine` (`slug`, `a`, `running`, `onError`), the line on the export sheet; `useApproval(slug, onError)` (`approve`, `unapprove`, `reveal`, `busy`); `explain(a)`, `LABEL`, `shortDate`.
 - `ui.tsx`: `ThemeSwitch` (the sidebar's switch), `useTheme()`, `useKeysSheet(keys)` (the keys sheet and `?`), `Menu` (a button and the list under it), `ViewMenu` (`items`, `onKeys`), `IssuesMenu` (`issues`) and `issueCount(issues)`, `UndoIcon`, `RedoIcon`, `ago(ms)`.
@@ -88,7 +90,6 @@ Handled elsewhere:
 | Cmd/Ctrl+Enter | `Chat` note box | Send the note |
 | Enter | `Inspector` takes brief | Ask Claude for takes, unless Claude is working |
 | Space | Player in `Editor` and the large `Gallery` view | Play or pause |
-| Escape | `NewProject`, on `window` | Close the dialog, unless an upload is running |
 | Escape | Large `Gallery` view, on `window` | Close the view |
 | Alt while trimming a segment edge | `Timeline` | Snap to frames instead of word edges |
 

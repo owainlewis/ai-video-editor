@@ -1,0 +1,321 @@
+.reel-page {
+  --canvas: light-dark(#fcfcfb, #131313);
+  --sheet: light-dark(#fff, #202020);
+  --ink: light-dark(#1c1c1c, #f2f2ef);
+  --ink-2: light-dark(#383836, #d2d2cf);
+  --muted: light-dark(#666662, #a2a29f);
+  --faint: light-dark(#81817b, #858581);
+  --raise: light-dark(#eeeeec, #252525);
+  --pad: clamp(22px, 5vw, 72px);
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  letter-spacing: -0.015em;
+}
+.reel-page :is(button, .button, summary) {
+  font-size: 14px;
+  letter-spacing: -0.015em;
+  color: var(--muted);
+  font-weight: 500;
+}
+.reel-page :is(button, .button):hover:not(:disabled),
+.reel-menu summary:hover,
+.reel-menu[open] summary {
+  color: var(--ink);
+  background: var(--raise);
+}
+.reel-page :focus-visible {
+  outline: 1px solid var(--muted);
+  outline-offset: 3px;
+}
+.reel-page svg {
+  flex: none;
+}
+.reel-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 clamp(18px, 2.7vw, 52px);
+  min-height: 68px;
+  border-bottom: 1px solid var(--line);
+}
+.reel-bar > :first-child {
+  justify-self: start;
+  margin-left: -10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  color: var(--ink-2);
+  text-decoration: none;
+  font-weight: 500;
+}
+.reel-bar > :last-child {
+  justify-self: end;
+}
+.reel-steps,
+.sr-downloads {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.reel-steps {
+  gap: 8px;
+  color: var(--faint);
+}
+.reel-steps :is(button, span) {
+  padding: 6px 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.reel-steps svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.66;
+}
+.reel-steps [aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.reel-page h1 {
+  font-weight: 700;
+  font-size: clamp(32px, 3.4vw, 44px);
+  letter-spacing: -0.055em;
+  line-height: 1.12;
+}
+.reel-page textarea,
+.reel-page textarea:focus {
+  display: block;
+  min-height: 90px;
+  width: 100%;
+  flex: 1;
+  resize: none;
+  overflow: auto;
+  padding: 0 8px 16px 0;
+  outline: none;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  font-size: clamp(20px, 1.72vw, 25px);
+  line-height: 1.54;
+  letter-spacing: -0.023em;
+  caret-color: var(--ink);
+}
+.reel-menu {
+  position: relative;
+}
+.reel-menu summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 8px;
+}
+.reel-menu summary::-webkit-details-marker {
+  display: none;
+}
+.reel-popover {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 48px #0002;
+  border-radius: 12px;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  max-width: calc(100vw - 44px);
+  width: 340px;
+  z-index: 4;
+  padding: 16px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.reel-page .flow-primary,
+.reel-page .flow-primary:hover:not(:disabled) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+  gap: 14px;
+  padding: 12px 20px;
+  border-radius: 9px;
+  font-size: 15px;
+}
+.reel-page .flow-primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+.reel-status {
+  text-align: center;
+  margin: 22vh auto;
+}
+.reel-status p {
+  margin-top: 10px;
+}
+
+@media (max-width: 850px) {
+  .reel-bar {
+    grid-template-columns: 1fr auto;
+    row-gap: 12px;
+    padding: 12px 22px;
+  }
+  .reel-steps {
+    grid-column: 1/-1;
+    grid-row: 2;
+    justify-content: center;
+    gap: 4px;
+  }
+  .reel-steps span,
+  .reel-steps button {
+    font-size: 13px;
+    padding: 3px;
+  }
+}
+.footage-desk {
+  width: min(calc(100% - 2 * var(--pad)), 780px);
+  margin: clamp(32px, 9vh, 100px) auto 48px;
+}
+.footage-heading,
+.take-fields,
+.local-head,
+.local-clips button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.footage-heading {
+  flex-wrap: wrap;
+}
+.footage-heading .seg {
+  background: none;
+}
+.footage-heading button {
+  padding: 7px 15px;
+}
+.footage-heading button.on {
+  background: var(--raise);
+}
+.footage-desk p,
+.footage-heading > span {
+  color: var(--muted);
+  font-size: 15px;
+  margin-top: 12px;
+}
+.footage-desk p.error {
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+.footage-drop,
+.footage-busy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  min-height: 260px;
+  height: clamp(260px, 39vh, 450px);
+  width: 100%;
+  margin-top: 32px;
+  border: 1px dashed var(--line-2);
+  border-radius: 12px;
+}
+.footage-drop > * {
+  pointer-events: none;
+}
+.footage-drop.over {
+  background: var(--raise);
+  border-color: var(--muted);
+}
+.footage-drop svg {
+  width: 32px;
+  height: 32px;
+  stroke-width: 1.25;
+}
+.footage-drop strong {
+  font-size: 21px;
+  color: var(--ink);
+  letter-spacing: -0.035em;
+}
+.local-head {
+  margin: 24px -10px 0;
+}
+.local-head button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.local-clips {
+  margin-top: 10px;
+}
+.local-clips button {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 14px 4px;
+  width: 100%;
+  text-align: left;
+}
+.local-clips span,
+.take-fields strong {
+  color: var(--ink);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.local-clips small {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.take {
+  margin-top: 26px;
+}
+.take video,
+.take audio {
+  width: 100%;
+  max-height: 48vh;
+  border-radius: 10px;
+  display: block;
+  background: var(--sheet);
+}
+.take-fields {
+  margin-top: 22px;
+}
+.take-fields input {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .reel-bar {
+    grid-template-columns: 1fr auto;
+    min-height: 56px;
+    padding: 8px 18px;
+  }
+  .footage-desk {
+    margin-top: 26px;
+  }
+  .footage-heading .seg {
+    margin-top: 6px;
+  }
+  .footage-drop {
+    height: 30vh;
+    min-height: 190px;
+  }
+  .take-fields {
+    flex-wrap: wrap;
+  }
+  .take-fields input,
+  .take-fields strong {
+    flex-basis: 100%;
+  }
+  .footage-drop strong {
+    font-size: 18px;
+  }
+}

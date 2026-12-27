@@ -8,7 +8,10 @@ export type Shot = Beat & {
   support: string;
   subjects: { name: string }[];
   source?: string;
+  example?: { view: string };
+  insert?: { kind: string };
   clip?: string;
+  wide?: boolean;
   screen?: { size: number[] };
 };
 export type Finding = { at: number; code: string; message: string };
@@ -18,11 +21,11 @@ export type Review = { first?: string; original?: Audit; selected: Audit; reject
 // Sample both pictures, excluding the caption band and the outgoing fade.
 // Test a sustained hold against its starting frame, so slow pushes count as motion.
 export const fps = 4;
-// One eighth scale keeps the seam exact. 108 rows per panel and 24 for captions.
+// One eighth scale keeps the 24-row caption band exact for both split layouts.
 export const width = 135,
   height = 240;
 export const pixels = width * height;
-export function inspectFrames(frames: Uint8Array, duration: number, portrait = false): Finding[] {
+export function inspectFrames(frames: Uint8Array, duration: number, layout: boolean | Pick<Shot, "at" | "wide" | "graphic" | "support" | "clip">[] = false): Finding[] {
   if (!frames.length || frames.length % pixels || Math.abs(frames.length / pixels / fps - duration) > 0.3)
     throw new Error("Incomplete video in the review pass.");
   const issues: Finding[] = [];
@@ -30,11 +33,23 @@ export function inspectFrames(frames: Uint8Array, duration: number, portrait = f
     blankTop = 0,
     blankBottom = 0,
     mirrored = 0;
-  // The portrait caption starts at row 182. Compare only the image above it.
-  const panel = width * (portrait ? 182 : 108);
+  let index = 0, previousRows = 0;
   for (let i = 0; i < frames.length / pixels; i++) {
     const at = i / fps;
     if (at >= duration - 0.2) break;
+    const shots = typeof layout === "boolean" ? undefined : layout;
+    while (shots?.[index + 1] && shots[index + 1].at <= at) index++;
+    const shot = shots?.[index];
+    const portrait = layout === true || shot?.graphic === "cutaway" || (shot?.support === "canvas" && !shot.clip);
+    // Compare equal areas of each panel, entirely outside the caption band.
+    const rows = portrait ? 182 : shot?.wide ? 87 : 108;
+    const panel = width * rows;
+    const offset = !portrait && shot?.wide ? 21 * width : 0;
+    if (rows !== previousRows) {
+      still = i;
+      blankTop = blankBottom = mirrored = 0;
+      previousRows = rows;
+    }
     const base = i * pixels,
       ref = still * pixels;
     let movement = 0,
@@ -43,16 +58,16 @@ export function inspectFrames(frames: Uint8Array, duration: number, portrait = f
       lower = 0;
     for (let j = width; j < panel - width; j++) {
       const k = portrait ? j : pixels - panel + j;
-      const a = frames[base + j],
+      const a = frames[base + offset + j],
         b = frames[base + k];
-      movement += Math.abs(a - frames[ref + j]) + Math.abs(b - frames[ref + k]);
+      movement += Math.abs(a - frames[ref + offset + j]) + Math.abs(b - frames[ref + k]);
       difference += Math.abs(a - b);
-      upper += Math.abs(a - frames[base + j - 1]);
+      upper += Math.abs(a - frames[base + offset + j - 1]);
       lower += Math.abs(b - frames[base + k - 1]);
     }
     if (movement > panel * 3) still = i;
-    if (i - still === fps * 3)
-      issues.push({ at: still / fps, code: "hold", message: "The picture holds for three seconds. Check the reveal." });
+    if (i - still === fps * 2)
+      issues.push({ at: still / fps, code: "hold", message: "The picture holds for two seconds. Check the reveal." });
     blankTop = upper < panel * 0.35 ? blankTop + 1 : 0;
     blankBottom = lower < panel * 0.35 ? blankBottom + 1 : 0;
     mirrored = !portrait && difference < panel * 1.5 && !blankTop && !blankBottom ? mirrored + 1 : 0;
@@ -74,6 +89,13 @@ export function audit(shots: Shot[], frames: Finding[], lufs: number, peak: numb
   if (peak > -1) issues.push({ at: 0, code: "peak", message: "True peak above −1 dBTP. Check the mix." });
   if (lufs < -18 || lufs > -11) issues.push({ at: 0, code: "level", message: "Check the voice and music balance." });
   const textOnly = (s?: Shot) => s?.support === "canvas" && (s.graphic === "title" || s.graphic === "passage");
+  // Cut speed alone can hide a run of stock images and restated narration.
+  // Suggest one concrete pickup at the action, with the existing jump control.
+  const placeholder = (s: Shot) => s.support === "canvas" &&
+    !s.change && !s.screen && !s.population && s.insert?.kind !== "proof" &&
+    ["title", "passage", "quote", "tools", "action", "location", "illustration", "cover", "cutaway"].includes(s.graphic) &&
+    (!s.example || s.example.view === "cover" || s.example.view === "bridge");
+  const action = /\b(?:click|tap|open|type|select|paste|choose|upload|install|drag|press|run|enter)\b/i;
   for (const [i, s] of shots.entries()) {
     const add = (code: string, message: string) => issues.push({ at: s.at, code, message });
     if (
@@ -88,6 +110,11 @@ export function audit(shots: Shot[], frames: Finding[], lufs: number, peak: numb
       )
     )
       add("reaction", "Is this your reaction? Otherwise cut to the result.");
+    if (placeholder(s) && action.test(s.text) && s.kind !== "cta" &&
+        !issues.some(f => f.code === "pickup") &&
+        (i === 0 || placeholder(shots[i-1])) && i + 1 < shots.length && placeholder(shots[i+1])) {
+      add("pickup", "Show this action and its result. Add a screen recording with [show: clip.mp4] on this line.");
+    }
     if (s.source && shots[i - 1]?.source && shots[i - 2]?.source && !shots[i - 3]?.source)
       add("stock", "Three B-roll shots in a row. Show the actual step or result.");
     if (s.graphic === "stat" && s.focus.endsWith("%") && s.lines.join(" ").includes(s.focus))

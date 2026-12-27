@@ -36,10 +36,22 @@ fi
 cargo build --manifest-path fframes/reel/Cargo.toml --release --locked
 cp "${CARGO_TARGET_DIR:-fframes/reel/target}/release/studio-reel" "$cache/studio-reel.next"
 mv "$cache/studio-reel.next" "$cache/studio-reel"
+# The optional grammar helper uses only the system English tagger.
+if command -v swiftc >/dev/null; then
+  if swiftc fframes/reel/Parse.swift -o "$cache/parse.next" 2>"$cache/parse.log" ||
+    ( [[ -d /Applications/Xcode.app/Contents/Developer ]] &&
+      DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swiftc fframes/reel/Parse.swift -o "$cache/parse.next" 2>>"$cache/parse.log" ); then
+    mv "$cache/parse.next" "$cache/parse"
+  else
+    echo "Local grammar unavailable. Check .cache/reel/parse.log and SDKROOT."
+  fi
+fi
 # Optional on-device focus selection. The planner also runs without Apple Intelligence.
 if command -v swiftc >/dev/null && swiftc -parse-as-library fframes/reel/Highlights.swift -o "$cache/highlights.next" 2>"$cache/highlights.log"; then
   mv "$cache/highlights.next" "$cache/highlights"
 else
   echo "Local phrase selection unavailable. Using the built-in script planner."
 fi
-touch "$cache/editorial-v3"
+touch "$cache/detail-v6"
+touch "$cache/editorial-v5"
+touch "$cache/detail-v1" "$cache/detail-v2" "$cache/detail-v3" "$cache/detail-v4" "$cache/detail-v5"

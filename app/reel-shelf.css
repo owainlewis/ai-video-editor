@@ -1,0 +1,223 @@
+.references .page {
+  gap: 20px;
+  max-width: 1320px;
+}
+.references .page-head h1 {
+  font-size: 34px;
+  letter-spacing: -0.055em;
+}
+.shelf-tabs,
+.shelf-sub,
+.shelf-votes,
+.shelf-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.shelf-tabs {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.shelf-tabs button {
+  font-weight: 500;
+  color: var(--muted);
+  padding: 7px 13px;
+  border-radius: 7px;
+}
+.shelf-tabs button[aria-pressed="true"],
+.shelf-votes button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.shelf-sub strong {
+  font-size: 17px;
+  letter-spacing: -0.035em;
+}
+.shelf-sub strong span {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 14px;
+  margin-left: 4px;
+}
+.shelf-sub select {
+  padding: 5px 9px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 27px 18px;
+}
+.shelf-grid.footage {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.shelf-grid .shelf-tile {
+  display: block;
+  text-align: left;
+  padding: 0;
+  overflow: hidden;
+}
+.shelf-grid .shelf-tile:hover {
+  background: transparent;
+}
+.shelf-tile b,
+.shelf-tile span {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.shelf-tile b {
+  color: var(--ink);
+  font-size: 16px;
+  letter-spacing: -0.027em;
+  margin: 10px 0 2px;
+}
+.shelf-tile span,
+.shelf-dialog small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.shelf-preview {
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 9/16;
+  background: #131415;
+  isolation: isolate;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.footage .shelf-preview,
+.wide .shelf-preview {
+  aspect-ratio: 16/10;
+}
+.shelf-preview video,
+.shelf-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.shelf-dialog {
+  padding: 0;
+  max-height: 94svh;
+  border: none;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  width: min(92vw, 780px);
+}
+.shelf-dialog.wide {
+  width: min(92vw, 980px);
+}
+.shelf-dialog::backdrop {
+  background: #08090bc7;
+}
+.shelf-inside {
+  display: grid;
+  grid-template-columns: min(45%, 45vh) 1fr;
+  align-items: center;
+}
+.wide .shelf-inside {
+  grid-template-columns: minmax(0, 1fr) min(42%, 400px);
+}
+.shelf-inside section {
+  padding: 40px 30px;
+  overflow-wrap: anywhere;
+}
+.shelf-inside .shelf-preview {
+  border-radius: 0;
+}
+.shelf-inside h2 {
+  font-size: clamp(25px, 3vw, 38px);
+  letter-spacing: -0.053em;
+  line-height: 1.02;
+  margin: 10px 0 20px;
+}
+.shelf-inside p {
+  font-size: 17px;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+.shelf-inside p[role="status"] {
+  font-size: 13px;
+  min-height: 38px;
+  color: var(--muted);
+}
+.shelf-inside footer {
+  margin-top: 22px;
+}
+.shelf-votes {
+  margin: 26px 0 10px;
+}
+.shelf-votes button {
+  border: 1px solid var(--line-2);
+  padding: 7px 12px;
+}
+.shelf-close {
+  position: absolute;
+  right: 12px;
+  top: 8px;
+  font-size: 22px;
+  z-index: 2;
+}
+.shelf-pause {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  background: #000a;
+  color: white;
+  font-size: 12px;
+}
+@media (max-width: 1080px) {
+  .shelf-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .shelf-grid.footage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 810px) {
+  .shelf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .shelf-tabs {
+    gap: 1px;
+  }
+  .shelf-tabs button {
+    padding: 7px;
+    font-size: 13px;
+  }
+  .references .page {
+    padding: 18px;
+  }
+  .shelf-inside,
+  .wide .shelf-inside {
+    display: block;
+  }
+  .shelf-inside .shelf-preview {
+    height: 43svh;
+    width: 100%;
+  }
+  .shelf-close {
+    color: white;
+    background: #0009;
+  }
+  .shelf-inside section {
+    padding: 18px;
+  }
+  .shelf-votes {
+    margin-top: 12px;
+  }
+  .shelf-inside h2 {
+    margin: 4px 0 10px;
+  }
+}

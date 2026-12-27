@@ -69,13 +69,14 @@ export function captionCues(text: string, spoken: { text: string; start: number 
 }
 
 const brands =
-  /\b(Claude Code|Claude|GitHub|Chrome|Anthropic|OpenAI|Google|Codex|ChatGPT|Cursor|Gemini|Antigravity|DeepSeek|OpenCode|Grok|xAI)\b/gi;
+  /\b(Claude Code|Claude|GitHub|Chrome|NVIDIA|Anthropic|OpenAI|Google|Codex|ChatGPT|Cursor|Gemini|Antigravity|DeepSeek|OpenCode|Grok|xAI)\b/gi;
 const marks: Record<string, string> = {
   "claude code": "claude-code",
   claude: "claude",
   github: "github",
   chrome: "chrome",
   anthropic: "anthropic",
+  nvidia: "nvidia",
   openai: "openai",
   google: "google",
   codex: "openai",
@@ -105,7 +106,7 @@ export function pictures(beat: Beat, cues: Cue[], index: number) {
   const subjects = items.map((name, i) => ({ name, mark: logo(name), at: i === 0 ? 0 : onWords(name, cues) }));
   const repo = beat.text.match(/\b(?:github\.com\/)?([\w.-]{1,25}\/[-\w.]{1,32})\b/i)?.[1];
   const action = beat.text.match(
-    /\b(?:click|press|hit|tap|select|open|choose|turn on) (?:the )?([\w-]+(?: [\w-]+){0,2}?)(?= (?:in|to|and|on|for|from)\b|[.,!?]|$)/i,
+    /\b(?:click|press|hit|tap|select|open(?! source\b)|choose|turn on) (?:the )?([\w-]+(?: [\w-]+){0,2}?)(?= (?:in|to|and|on|for|from)\b|[.,!?]|$)/i,
   )?.[1];
   const command = beat.text.match(/\bslash inspect in devtools\b/i)
     ? "/inspect-in-devtools"
@@ -161,15 +162,21 @@ export function transitions(shots: { at: number; graphic: string }[]) {
   });
 }
 
-export function fitCapture(width: number, height: number) {
+export function fitCapture(width: number, height: number, portrait = false) {
   if (!Number.isFinite(width + height) || Math.min(width, height) < 2) throw new Error("Unreadable screen capture.");
-  const ratio = Math.min(1, 1080 / width, 864 / height);
+  // A portrait recording can occupy the full canvas for one cut. A tall
+  // sliver, low-resolution source or landscape screen still fits the panel.
+  const tall = portrait && width >= 900 && height >= 1440 && width / height >= 5 / 9 && width / height <= 0.75;
+  const ratio = Math.min(1, 1080 / width, (tall ? 1920 : 864) / height);
   return [width, height].map((v) => Math.floor((v * ratio) / 2) * 2) as [number, number];
 }
 
 // Retain the interval used in V1, including its last visible action on faster takes.
-export function screenTiming(length: number, source: number, previous?: number) {
+export function screenTiming(length: number, source: number, previous?: number, playThrough = false) {
   if (!(source > 0 && Number.isFinite(source))) throw new Error("This screen recording has no duration.");
+  // An authored recording can end with the only visible result. Use its
+  // entire interval on every take, even when the first voice reads faster.
+  if (playThrough) return { visible: source, ratio: length / source };
   const visible = Math.min(source, previous ?? length);
   const ratio = previous ? length / visible : 1;
   return { visible, ratio };

@@ -3,7 +3,7 @@ use super::*;
 
 // Keep the two halves of a phrase comparable in width. A single long
 // identifier stays intact and fits to the available measure.
-fn phrase<'a>(text: &'a str, y: f32, max: f32, ink: &'static str, t: f32) -> Svgr<'a> {
+pub(crate) fn phrase<'a>(text: &'a str, y: f32, max: f32, ink: &'static str, t: f32) -> Svgr<'a> {
     let width = |s: &str| {
         s.chars()
             .map(|c| match c {
@@ -28,7 +28,7 @@ fn phrase<'a>(text: &'a str, y: f32, max: f32, ink: &'static str, t: f32) -> Svg
     let lines=parts.iter().enumerate().map(|(i,v)|{
         let p=ease(t,-0.11+0.075*i as f32,0.36);
         let cy=y+size*(0.35+1.055*(i as f32-(parts.len()-1) as f32/2.))+28.*(1.-p);
-        svgr!(<text x="540" y={cy} text-anchor="middle" font-family="Inter" font-weight="700" font-size={size} letter-spacing={-0.045*size} fill={ink} opacity={p}>{*v}</text>)
+        svgr!(<text x="540" y={cy} text-anchor="middle" font-family={style::SANS} font-weight="700" font-size={size} letter-spacing={-0.045*size} fill={ink} opacity={p}>{*v}</text>)
     }).collect::<Vec<_>>();
     svgr!(<g>{lines}</g>)
 }
@@ -115,7 +115,7 @@ impl Scene {
         let active=if q<0.5{i==src}else{i==dst};
         let alpha=if i==src||i==dst{1.}else{0.49};
         svgr!(<g opacity={alpha}><rect x={cx-w/2.} y="540" width={w} height="163" rx="20" fill={if active{MINT}else{"#fff"}} stroke={if active{FOREST}else{"#a3afa8"}} stroke-width="3"/>
-        <text x={cx} y={621.+0.34*sz} text-anchor="middle" font-family="Inter" font-weight="700" font-size={sz} letter-spacing={-sz*0.04} fill={INK}>{v.as_str()}</text></g>)
+        <text x={cx} y={621.+0.34*sz} text-anchor="middle" font-family={style::SANS} font-weight="700" font-size={sz} letter-spacing={-sz*0.04} fill={INK}>{v.as_str()}</text></g>)
     }).collect::<Vec<_>>();
         let sign = (b - a).signum();
         let arc = format!(
@@ -149,8 +149,8 @@ impl Scene {
             .collect::<String>();
         let done = ease(t, len * 0.72, 0.25);
         let size = (1000. / n as f32).min(76.);
-        let prompt = serif("Comment", 318., 106., INK);
-        svgr!(<g>{prompt}<rect x="95" y="421" width="890" height="186" rx="93" fill="#fff" stroke="#b0bcb5" stroke-width="3"/><text x="167" y={512.+0.35*size} font-family="JetBrains Mono" font-size={size} fill={INK}>{word}</text><circle cx="889" cy="514" r="67" fill={FOREST}/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="8"><path opacity={1.-done} d="M889 544V484 M861 512L889 484L917 512"/><path opacity={done} d="M860 511L882 533L918 495"/></g></g>)
+        let prompt = serif("Comment", 318., 106., PAPER);
+        svgr!(<g>{prompt}<rect x="95" y="421" width="890" height="186" rx="35" fill={style::line::SURFACE} stroke={style::line::BORDER} stroke-width="3"/><text x="167" y={512.+0.35*size} font-family={style::SANS} font-size={size} letter-spacing={-0.04*size} font-weight="700" fill={PAPER}>{word}</text><circle cx="889" cy="514" r="67" fill={style::line::ACCENT}/><g fill="none" stroke={INK} stroke-linecap="round" stroke-width="8"><path opacity={1.-done} d="M889 544V484 M861 512L889 484L917 512"/><path opacity={done} d="M860 511L882 533L918 495"/></g></g>)
     }
     pub(super) fn ink<'a>(&'a self, t: f32, len: f32) -> Svgr<'a> {
         let cue = self.reveal;
@@ -174,8 +174,8 @@ impl Scene {
       let p=if a>=1.{1.}else{ease(t,0.022*j as f32,0.21)};
       svgr!(<circle cx={349.+j as f32*63.} cy={y+57.} r={p*18.} fill={if i==0{"#75897e"}else{FOREST}}/>)
     }).collect::<Vec<_>>();
-    svgr!(<g opacity={a}><text x="190" y={y+67.} font-family="Inter" font-weight="700" font-size="204" fill={FOREST} text-anchor="middle">{number}</text>
-    <text x="325" y={y-15.} font-family="Inter" font-weight="700" font-size={size} letter-spacing={-0.04*size} fill={INK}>{label.as_str()}</text>{dots}</g>)
+    svgr!(<g opacity={a}><text x="190" y={y+67.} font-family={style::SANS} font-weight="700" font-size="204" fill={FOREST} text-anchor="middle">{number}</text>
+    <text x="325" y={y-15.} font-family={style::SANS} font-weight="700" font-size={size} letter-spacing={-0.04*size} fill={INK}>{label.as_str()}</text>{dots}</g>)
  }).collect::<Vec<_>>();
                 svgr!(<g>{entries}</g>)
             }
@@ -189,7 +189,7 @@ impl Scene {
                 let q=values[i]/largest;
                 let sz=(1160./v.chars().count().max(1) as f32).min(103.);
                 svgr!(<g>
-                 <text x="108" y={y} font-family="Inter" font-weight="700" letter-spacing={-sz*0.045} font-size={sz} fill={INK} opacity={a}>{v.as_str()}</text>
+                 <text x="108" y={y} font-family={style::SANS} font-weight="700" letter-spacing={-sz*0.045} font-size={sz} fill={INK} opacity={a}>{v.as_str()}</text>
                  <rect x="108" y={y+35.} width="864" height="52" rx="8" fill="#e1e6e0"/>
                  <rect x="108" y={y+35.} width={864.*a*q} height="52" rx="8" fill={if i==0{"#92a49c"}else{FOREST}}/>
                 </g>)
@@ -204,17 +204,17 @@ impl Scene {
       let n=v.chars().count().max(1) as f32;
       let size=(1440./n).min(if i==0{94.}else{112.});
       let p=if i==0{1.}else{ease(t,cue,reveal_duration(cue,len,0.32_f32.min(len*0.2)))};
-      svgr!(<text x="540" y={y+23.*(1.-p)} font-family="JetBrains Mono" font-size={size} fill={if i==0{PAPER}else{"#bce3cd"}} text-anchor="middle" opacity={p}>{v.as_str()}</text>)
+      svgr!(<text x="540" y={y+23.*(1.-p)} font-family={style::SANS} font-size={size} fill={if i==0{PAPER}else{"#bce3cd"}} text-anchor="middle" opacity={p}>{v.as_str()}</text>)
    }).collect::<Vec<_>>();
                 svgr!(<g>{heading}{labels}</g>)
             }
             "tree" => {
                 let size = (856. / name.chars().count().max(1) as f32).min(72.);
                 svgr!(<g><path d="M165 218V153H203L217 166H254V218Z M165 180H254 M209 268V567Q209 608 250 608H302" fill="none" stroke={FOREST} stroke-width="6" stroke-linejoin="round"/>
-              <text x="294" y="211" font-size="68" font-family="Inter" fill={INK} font-weight="700" letter-spacing="-3">"Repository"</text>
+              <text x="294" y="211" font-size="68" font-family={style::SANS} fill={INK} font-weight="700" letter-spacing="-3">"Repository"</text>
               <rect x="311" y="536" width={665.*p} height="144" rx="16" fill={MINT}/>
               <path d="M341 572H381L399 590V644H341Z M381 572V590H399M352 608H386M352 623H376" fill="none" stroke={FOREST} stroke-width="5"/>
-              <text x="428" y={608.+size*0.34} font-family="JetBrains Mono" font-size={size} fill={FOREST}>{name}</text></g>)
+              <text x="428" y={608.+size*0.34} font-family={style::SANS} font-size={size} fill={FOREST}>{name}</text></g>)
             }
             _ => phrase(name, 429., 144., PAPER, t),
         }

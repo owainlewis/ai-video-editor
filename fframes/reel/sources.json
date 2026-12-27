@@ -1,0 +1,607 @@
+[
+  {
+    "url": "https://claude.com/changelog/claude-code-projects-redesigned-beta",
+    "file": "official-claude-code-projects.png",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "Claude Code Projects",
+    "credit": "claude.com",
+    "tags": [
+      "projects",
+      "team",
+      "coding agents",
+      "parallel threads"
+    ],
+    "kind": "figure",
+    "image": "Claude Code Projects beta",
+    "point": [
+      0.68,
+      0.5
+    ]
+  },
+  {
+    "url": "https://github.com/anthropics/rattle",
+    "file": "rattle-rattle.mp4",
+    "topic": [
+      "Rattle"
+    ],
+    "title": "Rattle",
+    "credit": "github.com/anthropics",
+    "tags": [
+      "Rattle",
+      "Rust-like",
+      "programming language"
+    ],
+    "kind": "page",
+    "top": 0.18,
+    "text": "Rust-like"
+  },
+  {
+    "url": "https://research.nvidia.com/ai-security/five-controls-help-keep-computer-use-agents-within-scope",
+    "file": "controls-computer-agents.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "Who controls the agent?",
+    "credit": "NVIDIA Research",
+    "tags": [
+      "computer",
+      "hijacked",
+      "web page",
+      "computer use"
+    ],
+    "kind": "page",
+    "top": 0.32,
+    "text": "Five Controls"
+  },
+  {
+    "url": "https://theindependentai.com/hype-or-fact/decagon-claude-code-self-review-loop",
+    "file": "decagon-fix-until-clean.mp4",
+    "topic": [
+      "fix until clean",
+      "Decagon"
+    ],
+    "title": "Fix until clean",
+    "credit": "The Independent AI",
+    "tags": [
+      "Decagon",
+      "fix until clean"
+    ],
+    "kind": "page",
+    "top": 0.48,
+    "text": "fix until clean"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/skills",
+    "file": "skills-claude-code-skills.mp4",
+    "topic": [
+      "Claude Code skill",
+      "Claude skills",
+      "SKILL.md"
+    ],
+    "title": "Claude Code skills",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "SKILL.md",
+      "skill file",
+      "instructions"
+    ],
+    "kind": "page",
+    "text": "Create a",
+    "top": 0.5
+  },
+  {
+    "url": "https://github.com/NVIDIA/noca",
+    "file": "noca-eight-desktops.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "Eight desktops",
+    "credit": "github.com/NVIDIA",
+    "tags": [
+      "computer-use agent",
+      "eight desktops",
+      "virtual machines"
+    ],
+    "kind": "demo",
+    "video": 55
+  },
+  {
+    "url": "https://code.claude.com/docs/en/claude-projects",
+    "file": "projects-cloud-threads.mp4",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "Cloud threads",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "cloud",
+      "parallel",
+      "cloud session"
+    ],
+    "kind": "page",
+    "text": "Threads run in parallel"
+  },
+  {
+    "url": "https://github.com/anthropics/rattle",
+    "file": "rattle-function-contracts.mp4",
+    "topic": [
+      "Rattle"
+    ],
+    "title": "Inputs and promises",
+    "credit": "github.com/anthropics",
+    "tags": [
+      "function",
+      "needs",
+      "promises",
+      "contracts"
+    ],
+    "kind": "page",
+    "top": 0.5,
+    "dark": true,
+    "text": "requires { index",
+    "width": 485
+  },
+  {
+    "url": "https://github.com/anthropics/claude-code",
+    "file": "claude-claude-code.mp4",
+    "topic": [
+      "Boris Cherny",
+      "Claude Code repo"
+    ],
+    "title": "Claude Code",
+    "credit": "github.com/anthropics",
+    "tags": [
+      "repository",
+      "repo",
+      "terminal",
+      "command line",
+      "Claude Code repo"
+    ],
+    "kind": "page",
+    "top": 0.42,
+    "text": "Claude Code is an agentic coding tool"
+  },
+  {
+    "url": "https://claude.com/changelog/claude-code-projects-redesigned-beta",
+    "file": "official-on-your-phone.mp4",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "On your phone",
+    "credit": "claude.com",
+    "tags": [
+      "from your phone",
+      "phone",
+      "steer"
+    ],
+    "kind": "page",
+    "text": "steer from your phone"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/claude-projects",
+    "file": "projects-pull-requests.mp4",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "From branch to PR",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "pull request",
+      "new branch",
+      "pull requests"
+    ],
+    "kind": "page",
+    "text": "works on a new branch"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/claude-projects",
+    "file": "projects-project-instructions.mp4",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "Project instructions",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "rule",
+      "instructions",
+      "set context"
+    ],
+    "kind": "page",
+    "text": "Set context once"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/claude-projects",
+    "file": "projects-overview.mp4",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "What needs you?",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "ready",
+      "finished",
+      "needs you",
+      "thread",
+      "overview"
+    ],
+    "kind": "page",
+    "top": 0.55,
+    "text": "Ready for review"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/claude-projects",
+    "file": "projects-public-beta.mp4",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "Public beta",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "beta",
+      "Pro",
+      "Max",
+      "Enterprise",
+      "Ultra",
+      "waitlist"
+    ],
+    "kind": "page",
+    "text": "public beta"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/claude-projects",
+    "file": "projects-one-conversation.mp4",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "One conversation",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "bug",
+      "task list",
+      "error",
+      "conversation"
+    ],
+    "kind": "page",
+    "text": "paste a bug report"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/skills",
+    "file": "skills-create-a-skill.mp4",
+    "topic": [
+      "Claude Code skill",
+      "Claude skills",
+      "SKILL.md"
+    ],
+    "title": "Create a skill",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "write",
+      "own",
+      "skills folder",
+      "SKILL.md"
+    ],
+    "kind": "page",
+    "top": 0.23,
+    "text": "Create your first skill"
+  },
+  {
+    "url": "https://github.com/anthropics/rattle/blob/main/rattle/examples/zlib/README.md",
+    "file": "zlib-decompression.mp4",
+    "topic": [
+      "Rattle"
+    ],
+    "title": "Decompression",
+    "credit": "github.com/anthropics/rattle",
+    "tags": [
+      "verified zlib",
+      "zlib",
+      "unzips files"
+    ],
+    "kind": "page",
+    "top": 0.3,
+    "dark": true,
+    "text": "A Verified zlib in Rattle"
+  },
+  {
+    "url": "https://github.com/anthropics/rattle",
+    "file": "rattle-the-benchmark.mp4",
+    "topic": [
+      "Rattle"
+    ],
+    "title": "The benchmark",
+    "credit": "github.com/anthropics",
+    "tags": [
+      "times faster",
+      "libdeflate",
+      "benchmark",
+      "1.5 times"
+    ],
+    "kind": "page",
+    "top": 0.4,
+    "text": "1.5x"
+  },
+  {
+    "url": "https://github.com/anthropics/rattle",
+    "file": "rattle-research-preview.mp4",
+    "topic": [
+      "Rattle"
+    ],
+    "title": "Research preview",
+    "credit": "github.com/anthropics",
+    "tags": [
+      "not maintained",
+      "not ready",
+      "preview"
+    ],
+    "kind": "page",
+    "top": 0.32,
+    "dark": true,
+    "text": "Not maintained"
+  },
+  {
+    "url": "https://github.com/anthropics/rattle",
+    "file": "rattle-machine-code.mp4",
+    "topic": [
+      "Rattle"
+    ],
+    "title": "Machine code",
+    "credit": "github.com/anthropics",
+    "tags": [
+      "machine code",
+      "program",
+      "correctness"
+    ],
+    "kind": "page",
+    "text": "end-to-end verification"
+  },
+  {
+    "url": "https://research.nvidia.com/ai-security/five-controls-help-keep-computer-use-agents-within-scope",
+    "file": "controls-exact-approvals.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "Exact approvals",
+    "credit": "NVIDIA Research",
+    "tags": [
+      "approve",
+      "key actions",
+      "approval",
+      "exact step"
+    ],
+    "kind": "page",
+    "top": 0.55,
+    "text": "Exact-call approvals"
+  },
+  {
+    "url": "https://github.com/NVIDIA/noca",
+    "file": "noca-activity-log.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "Activity log",
+    "credit": "github.com/NVIDIA",
+    "tags": [
+      "logged",
+      "logs",
+      "inspect",
+      "proof"
+    ],
+    "kind": "page",
+    "text": "read logs"
+  },
+  {
+    "url": "https://research.nvidia.com/ai-security/five-controls-help-keep-computer-use-agents-within-scope",
+    "file": "controls-sandbox-limits.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "Sandbox limits",
+    "credit": "NVIDIA Research",
+    "tags": [
+      "isolated",
+      "file",
+      "network",
+      "limits",
+      "sandbox"
+    ],
+    "kind": "page",
+    "text": "OpenShell provides isolation"
+  },
+  {
+    "url": "https://github.com/NVIDIA/noca",
+    "file": "noca-model-selection.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "Model selection",
+    "credit": "github.com/NVIDIA",
+    "tags": [
+      "models",
+      "planning",
+      "execution"
+    ],
+    "kind": "page",
+    "text": "planning and execution roles"
+  },
+  {
+    "url": "https://github.com/NVIDIA/noca",
+    "file": "noca-task-execution.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "Inside a task",
+    "credit": "github.com/NVIDIA",
+    "tags": [
+      "desktop",
+      "computer",
+      "logins",
+      "tasks",
+      "agent runs"
+    ],
+    "kind": "demo",
+    "video": 103,
+    "point": [
+      0.29,
+      0.42
+    ]
+  },
+  {
+    "url": "https://github.com/NVIDIA/noca",
+    "file": "noca-the-repository.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "NOCA on GitHub",
+    "credit": "github.com/NVIDIA",
+    "tags": [
+      "open source",
+      "GitHub",
+      "repository"
+    ],
+    "kind": "page",
+    "top": 0.62,
+    "dark": true,
+    "text": "About"
+  },
+  {
+    "url": "https://github.com/anthropics/rattle",
+    "file": "rattle-the-repository.mp4",
+    "topic": [
+      "Rattle"
+    ],
+    "title": "Rattle on GitHub",
+    "credit": "github.com/anthropics",
+    "tags": [
+      "stars",
+      "GitHub",
+      "open source"
+    ],
+    "kind": "page",
+    "top": 0.47,
+    "text": "About"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/claude-projects",
+    "file": "threads.png",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "How threads work",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "threads",
+      "splits",
+      "parallel"
+    ],
+    "kind": "figure",
+    "top": 0.55,
+    "point": [
+      0.7,
+      0.47
+    ],
+    "image": "Diagram of a project"
+  },
+  {
+    "url": "https://code.claude.com/docs/en/claude-projects",
+    "file": "memory.mp4",
+    "topic": [
+      "Claude Code Projects",
+      "Claude Projects",
+      "project threads"
+    ],
+    "title": "Project memory",
+    "credit": "Claude Code Docs",
+    "tags": [
+      "memory",
+      "remember",
+      "instructions"
+    ],
+    "kind": "page",
+    "top": 0.55,
+    "text": "Notes Claude keeps"
+  },
+  {
+    "url": "https://research.nvidia.com/ai-security/five-controls-help-keep-computer-use-agents-within-scope",
+    "file": "authority.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "Outside the model",
+    "credit": "NVIDIA Research",
+    "tags": [
+      "outside the model",
+      "rules",
+      "policy"
+    ],
+    "kind": "page",
+    "top": 0.24,
+    "text": "authority outside the model"
+  },
+  {
+    "url": "https://research.nvidia.com/ai-security/five-controls-help-keep-computer-use-agents-within-scope",
+    "file": "isolation.mp4",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "What gets access?",
+    "credit": "NVIDIA Research",
+    "tags": [
+      "logins",
+      "access",
+      "credentials"
+    ],
+    "kind": "page",
+    "top": 0.38,
+    "text": "hold the credentials"
+  },
+  {
+    "url": "https://research.nvidia.com/ai-security/five-controls-help-keep-computer-use-agents-within-scope",
+    "file": "controls-outside-the-model.png",
+    "topic": [
+      "NOCA",
+      "NVIDIA Open Computer Agent"
+    ],
+    "title": "The agent boundary",
+    "credit": "NVIDIA Research",
+    "tags": [
+      "outside the model",
+      "architecture"
+    ],
+    "kind": "figure",
+    "image": "NOCA divides",
+    "point": [
+      0.5,
+      0.5
+    ]
+  }
+]

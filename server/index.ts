@@ -1,3 +1,6 @@
+import { channelFolder, editFootage, footageRoot, footageList, footagePath, saveFootage, openFootage } from "./footage.ts";
+import { shelf, reviewClip, validSource } from "./reel-library.ts";
+import { reelFolders } from "../media/reel.ts";
 import { referenceFile, referenceRequest, referenceRoot } from "./references.ts";
 import { reelRequest } from "./reels.ts";
 import type { Draft } from "../engine/reel.ts";
@@ -43,7 +46,7 @@ import type { Resolved } from "../engine/schema.ts";
 import { lastKept } from "../engine/resolve.ts";
 
 const TYPES: Record<string, string> = {
-  ".mov": "video/quicktime", ".webm": "video/webm",
+  ".mov": "video/quicktime", ".webm": "video/webm", ".ogg": "audio/ogg", ".m4v": "video/mp4",
   ".mp4": "video/mp4", ".m4a": "audio/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".png": "image/png",
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json",
   ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
@@ -174,7 +177,7 @@ export function serveFile(root: string, req: IncomingMessage, res: ServerRespons
   return true;
 }
 
-export async function startServer(port = 4747, opts: { projects?: string } = {}) {
+export async function startServer(port = 4747, opts: { projects?: string; videoDir?: string } = {}) {
   const projects = opts.projects ?? join(ROOT, "projects");
   mkdirSync(projects, { recursive: true });
   let bound = port;
@@ -307,6 +310,29 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       return send(res, 400, { error: "malformed URL" });
     }
 
+    if (parts[0] === "footage") {
+      const [, channel, action] = parts;
+      const dir = channelFolder(opts.videoDir ?? footageRoot(), channel);
+      if (!action && req.method === "GET") return send(res, 200, { folder: dir, files: footageList(dir) });
+      if (!action && req.method === "POST") return send(res, 200, await saveFootage(dir, url.searchParams.get("name") ?? "", req));
+      if (action === "open" && req.method === "POST") return send(res, 200, await openFootage(dir));
+      if (action === "edit" && req.method === "POST") return send(res, 200, editFootage(projects, dir, channel, await body(req), job));
+      if (action === "media" && !mutating) {
+        const prefix = "/api/footage/" + channel + "/media";
+        const path = parts.slice(3).join("/");
+        if (decodeURIComponent(url.pathname) === prefix + "/" + path && footagePath(dir, path) && serveFile(dir, req, res, prefix)) return;
+      }
+      return send(res, 404, { error: "Unknown footage." });
+    }
+    if (parts[0] === "reel-library") {
+      const { broll } = reelFolders();
+      if (parts.length === 1 && req.method === "GET") return send(res, 200, shelf(projects, broll));
+      if (parts.length === 1 && req.method === "POST") return send(res, 200, reviewClip(projects, broll, await body(req)));
+      const prefix = "/api/reel-library/media";
+      if (!mutating && parts[1] === "media" && parts.length === 3 && url.pathname === prefix + "/" + parts[2] &&
+          validSource(broll, parts[2]) && serveFile(join(broll, "captures", "sources"), req, res, prefix)) return;
+      return send(res, 404, { error: "Missing Library media." });
+    }
     if (parts[0] === "references") {
       const root = referenceRoot();
       if (parts[1] === "media" && parts.length === 3 && !mutating) {
@@ -522,7 +548,10 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
             return [{
               slug: d.name,
               title: draft?.title ?? plan?.title ?? d.name,
-              ...(draft ? { scriptReel: true, reelVersion: draft.camera ? "A-roll" : draft.faceless ? "Faceless" : undefined } : {}),
+              ...(draft ? { scriptReel: true, reelVersion:
+                draft.stagedTake ? "Ready to edit" : draft.camera ? "A-roll" :
+                draft.faceless ? (draft.voiceFile ? "Voice" : "Faceless") :
+                "Upload footage" } : {}),
               canvas: plan?.canvas ?? "reel",
               duration: draft?.duration ?? meta?.duration,
               status: effectiveStatus,

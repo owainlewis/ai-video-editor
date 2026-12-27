@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, mkdirSync, writeFileSync, rmSync } from "node
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
 import type { IncomingMessage } from "node:http";
-import { alignTake, phrases, ReelInput, scriptBeats, spokenScript, reelCaption } from "../engine/reel.ts";
+import { narrationText, alignTake, phrases, ReelInput, scriptBeats, spokenScript, reelCaption } from "../engine/reel.ts";
 import { captionCues, pictures, screenTiming, fitCapture, splitScripts, transitions } from "../engine/reel-art.ts";
 import { capturePath, reelAssets, reelMusic } from "../media/reel.ts";
 import { reelRequest } from "../server/reels.ts";
@@ -135,16 +135,32 @@ describe("script reels", () => {
         .join(" "),
     ).toContain("/inspect in devtools");
   });
+  it("reads web domains aloud while retaining the original cue for the screen", () => {
+    const [beat] = scriptBeats("[show: page.png] Go to example.com");
+    expect(narrationText(beat.text)).toBe("Go to example dot com");
+    expect(beat.text).toBe("Go to example.com");
+    expect(narrationText("Open REVIEW.md at 1.25x")).toBe("Open review dot em dee at 1.25x");
+  });
   it("never enlarges a capture or narrates its source", () => {
     const [a, b] = scriptBeats("[show: captures/form.mp4] See this. Next line.");
     expect(a).toMatchObject({ text: "See this.", capture: "captures/form.mp4" });
     expect(b.capture).toBeUndefined();
+    expect(screenTiming(2, 5, undefined, true)).toEqual({ visible: 5, ratio: 0.4 });
+    expect(screenTiming(3, 5, 2, true)).toEqual({ visible: 5, ratio: 0.6 });
+    expect(screenTiming(6, 5, 2, true)).toEqual({ visible: 5, ratio: 1.2 });
     expect(screenTiming(2, 5, 3)).toEqual({ visible: 3, ratio: 2 / 3 });
     expect(screenTiming(5, 3)).toEqual({ visible: 3, ratio: 1 });
     expect(fitCapture(418, 240)).toEqual([418, 240]);
     expect(fitCapture(2160, 1728)).toEqual([1080, 864]);
     expect(fitCapture(1920, 1080)).toEqual([1080, 606]);
     expect(() => scriptBeats("[show: sample.mp4]")).toThrow();
+  });
+  it("gives a sharp vertical demo the full canvas without enlarging or losing the edges", () => {
+    expect(fitCapture(2160, 3840, true)).toEqual([1080, 1920]);
+    expect(fitCapture(962, 1710, true)).toEqual([962, 1710]);
+    expect(fitCapture(1080, 1920)).toEqual([486, 864]);
+    for (const [w, h] of [[1920, 1080], [720, 1280], [900, 2500], [1200, 1500]])
+      expect(fitCapture(w, h, true)).toEqual(fitCapture(w, h));
   });
   it("validates an entire batch before creating any projects", async () => {
     const dir = mkdtempSync(join(tmpdir(), "reels-"));
@@ -177,6 +193,9 @@ describe("script reels", () => {
       const jazz = join(dir, "alt/ES_You Took My Breath Away - Magnus Ludvigsson.mp3");
       writeFileSync(jazz, "");
       expect(reelMusic(dir)).toBe(jazz);
+      const bed = join(dir, "ES_Salt Lamp - Jobii.mp3");
+      writeFileSync(bed, "");
+      expect(reelMusic(dir)).toBe(bed);
       expect(reelMusic(dir, "top.wav")).toBe(join(dir, "top.wav"));
       expect(reelMusic(dir, "alt/second.mp3")).toBe(join(dir, "alt/second.mp3"));
       expect(() => reelMusic(dir, "../top.wav")).toThrow("existing file");

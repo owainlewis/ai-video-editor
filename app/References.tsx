@@ -1,9 +1,9 @@
+import {ReelShelf,tabs,type Tab} from "./ReelShelf";
 import React, { useState, useEffect, useRef } from "react";
 import type { Reference, ReferenceInput } from "../engine/references";
 import { Preview } from "./ReferencePreview";
 import { json } from "./api";
 
-import { NewProject } from "./NewProject";
 import { Side } from "./ui";
 import "./references.css";
 
@@ -463,10 +463,11 @@ function Edit({
 export function References() {
   const [items, setItems] = useState<Reference[]>();
   const [error, setError] = useState("");
-  const [creating, create] = useState(false);
   const [search, filter] = useState("");
   const initial = () => new URLSearchParams(location.hash.split("?")[1]).get("id");
   const [selected, select] = useState<string | null>(initial);
+  const [tab,setTab]=useState<Tab>(selected?"Inspiration":"Scenes");
+  useEffect(()=>{if(selected)setTab("Inspiration")},[selected]);
   const close = () => {
     select(null);
     history.replaceState(null, "", "#/references");
@@ -490,7 +491,7 @@ export function References() {
   const item = items?.find((i) => i.id === selected);
   return (
     <div className="shell references">
-      <Side on="gallery" onNew={() => create(true)} />
+      <Side on="gallery" />
       <main className="main">
         <div className="page">
           <div className="page-head">
@@ -499,15 +500,17 @@ export function References() {
             <input
               className="search"
               type="search"
-              placeholder="Search references"
-              aria-label="Search references"
+              placeholder={"Search "+tab.toLowerCase()}
+              aria-label="Search library"
               value={search}
               onChange={(e) => filter(e.target.value)}
             />
-            <button className="primary" disabled={!items} onClick={() => select("new")}>
+            {tab==="Inspiration"&&<button className="btn" disabled={!items} onClick={() => select("new")}>
               + Add reference
-            </button>
+            </button>}
           </div>
+          <nav className="shelf-tabs">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);filter("")}}>{t}</button>)}</nav>
+          {tab!=="Inspiration"?<ReelShelf key={tab} tab={tab} query={search}/>:<>
           {error && <p className="error">{error}</p>}
           {matches?.length === 0 && (
             <p className="ref-empty">
@@ -534,10 +537,9 @@ export function References() {
                 </div>
               )
             );
-          })}
+          })}</>}
         </div>
       </main>
-      {creating && <NewProject onClose={() => create(false)} />}
       {items && (item || selected === "new") && (
         <Edit
           key={selected}

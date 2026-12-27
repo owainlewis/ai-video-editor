@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fitCapture } from "../engine/reel-art.ts";
 import { run, ROOT, envValue, expandHome } from "./tools.ts";
@@ -9,6 +9,8 @@ export function reelFolders() {
   const dirs = { sfx: join(root, "sfx"), broll: join(root, "b-roll"), music: join(root, "music") };
   for (const folder of Object.values(dirs)) mkdirSync(folder, { recursive: true });
   mkdirSync(join(dirs.broll, "captures"), { recursive: true });
+  const captures = join(dirs.broll, "captures");
+  if (lstatSync(captures).isDirectory()) mkdirSync(join(captures, "auto"), { recursive: true });
   return dirs;
 }
 
@@ -27,7 +29,8 @@ export function reelAssets(dir: string, video = false, depth = 0): string[] {
 
 export function reelMusic(dir: string, choice?: string) {
   const tracks = reelAssets(dir);
-  if (!choice) return tracks.find((file) => /You Took My Breath Away - Magnus Ludvigsson/i.test(file)) ?? tracks[0];
+  if (!choice) return tracks.find((file) => /Salt Lamp - Jobii/i.test(file)) ??
+    tracks.find((file) => /You Took My Breath Away - Magnus Ludvigsson/i.test(file)) ?? tracks[0];
   const track = tracks.find((file) => relative(dir, file) === choice);
   if (!track) throw new Error("Choose an existing file from the reel music folder.");
   return track;
@@ -45,7 +48,7 @@ export function capturePath(root: string, name: string) {
   }
   return dir;
 }
-export function screenSize(path: string) {
+export function screenSize(path: string, allowPortrait = false) {
   const result = run("ffprobe", [
     "-v",
     "error",
@@ -61,7 +64,9 @@ export function screenSize(path: string) {
   if (!video) throw new Error("Choose a screenshot or screen recording.");
   const portrait =
     Math.abs(video.side_data_list?.find((v: { rotation?: number }) => v.rotation)?.rotation ?? 0) % 180 === 90;
-  const size = portrait ? fitCapture(video.height, video.width) : fitCapture(video.width, video.height);
+  const size = portrait
+    ? fitCapture(video.height, video.width, allowPortrait)
+    : fitCapture(video.width, video.height, allowPortrait);
   if (size[0] < 480 || size[1] < 144)
     throw new Error(
       "Capture is too small to read. Record the detail at a larger browser zoom or use a bigger source (ideally 1080 × 864 or larger).",

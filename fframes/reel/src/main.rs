@@ -7,12 +7,20 @@ use fframes::{
 };
 use serde::Deserialize;
 use studio_motion::{Population, ease, push, ramp, split::*};
+mod style;
+mod lines;
+mod detail;
 mod editorial;
 #[path = "../../output.rs"]
 mod output;
+mod sequences;
+mod examples;
 
 #[derive(Deserialize)]
 struct Cut {
+    #[serde(default)]
+    demo: bool,
+    opener: Option<String>,
     frames: usize,
     shots: Vec<Shot>,
     music: bool,
@@ -31,6 +39,9 @@ struct Subject {
 }
 #[derive(Deserialize)]
 struct Capture {
+    #[serde(default)]
+    full: bool,
+    scan: Option<detail::Scan>,
     file: String,
     size: [usize; 2],
 }
@@ -41,7 +52,25 @@ struct Change {
     after: String,
 }
 #[derive(Deserialize)]
+struct Insert {
+    kind: String,
+    label: String,
+    file: String,
+    size: [usize; 2],
+}
+#[derive(Deserialize)]
 struct Shot {
+    #[serde(default)]
+    text: String,
+    insert: Option<Insert>,
+    sequence: Option<sequences::Sequence>,
+    intro: Option<sequences::Intro>,
+    example: Option<examples::Example>,
+    #[serde(default)]
+    interruption: bool,
+    background: Option<Insert>,
+    #[serde(default)]
+    wide: bool,
     scene: Option<editorial::Scene>,
     change: Option<Change>,
     #[serde(default)]
@@ -69,6 +98,21 @@ fn reveal_duration(cue: f32, len: f32, preferred: f32) -> f32 {
 
 impl Shot {
     fn cue(&self, len: f32) -> f32 {
+        if let Some(example) = &self.example { return example.cue; }
+        if let Some(intro) = &self.intro {
+            return intro.at;
+        }
+        if let Some(first) = self
+            .screen
+            .as_ref()
+            .and_then(|c| c.scan.as_ref())
+            .and_then(|s| s.details.first())
+        {
+            return first.at;
+        }
+        if let Some(sequence) = &self.sequence {
+            return sequence.cue;
+        }
         match self.graphic.as_str() {
             "action" => self.reveal.max(0.45).min(len * 0.8),
             "chapter" => -0.32,
@@ -96,19 +140,25 @@ impl Shot {
     ) -> Svgr<'a> {
         let focus = self.detail.as_str();
         if let Some(c) = &self.screen {
+            if let Some(scan) = &c.scan {
+                return scan.render(ctx, t);
+            }
             let [w, h] = c.size;
             let x = (1080 - w) / 2;
             let y = (864 - h) / 2;
-            let picture = if c.file.ends_with(".png") {
-                let image = ctx.get_image(&c.file).unwrap();
-                svgr!(<image href={image.href()} x={x} y={y} width={w} height={h}/>)
+            let href = if c.file.ends_with(".png") {
+                ctx.get_image(&c.file).unwrap().href()
             } else {
-                let image = frame
+                frame
                     .video_frame_at(ctx, &c.file, t.into(), None)
                     .unwrap()
-                    .into_image();
-                svgr!(<image href={image.href()} x={x} y={y} width={w} height={h}/>)
+                    .into_image()
+                    .href()
             };
+            if let Some(area) = self.scene.as_ref().and_then(|scene| scene.lift) {
+                return detail::lift(href, c.size, area, t - self.reveal, len - self.reveal);
+            }
+            let picture = svgr!(<image href={href} x={x} y={y} width={w} height={h}/>);
             // Ease into native resolution without upsampling the original capture.
             let scale = if self.support == "change" && c.file.ends_with(".png") {
                 0.93 + 0.07 * ease(t, 0., len)
@@ -223,6 +273,16 @@ impl Video for Cut {
                     .shots
                     .get(i + 1)
                     .map_or(self.frames as f32 / 30., |s| s.at);
+                if let Some(sequence) = &shot.sequence
+                    && let Some(times) = sequence.disconnects(end - shot.at)
+                {
+                    for at in times {
+                        a.push(
+                            AudioTrack::new(sound, Second(shot.at + at)..Eof).normalize_lufs(-31.),
+                        );
+                    }
+                    continue;
+                }
                 let lead = shot.cue(end - shot.at);
                 a.push(
                     AudioTrack::new(sound, Second((shot.at + lead).max(0.))..Eof)
@@ -245,8 +305,40 @@ impl Video for Cut {
             .get(i + 1)
             .map_or(self.frames as f32 / 30., |x| x.at);
         let len = end - s.at;
-        let film = if let Some(scene) = &s.scene {
-            scene.film(s, ctx, &frame, t, len, now)
+        if let Some(example) = &s.example {
+            return example.render(s, ctx, &frame, t, len, now);
+        }
+        if s.interruption {
+            let size = sequences::fit(&s.text, 82., 890.);
+            return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+                <rect width="1080" height="1920" fill="#090908"/>
+                <text x="540" y={960.+0.31*size} text-anchor="middle" font-family={style::SERIF} font-style="italic" font-size={size} fill="#ffdb8d">{s.text.as_str()}</text>
+            </svg>);
+        }
+        let feature = s
+            .screen
+            .as_ref()
+            .and_then(|c| c.scan.as_ref())
+            .zip(s.background.as_ref());
+        let full = s.screen.as_ref().filter(|c| c.full);
+        let film = if let Some(c) = full {
+            let [w, h] = c.size;
+            let still = frame
+                .video_frame_at(ctx, &c.file, t.into(), None)
+                .unwrap()
+                .into_image();
+            let picture = if let Some(area) = s.scene.as_ref().and_then(|scene| scene.lift) {
+                detail::lift(still.href(), c.size, area, t - s.reveal, len - s.reveal)
+            } else {
+                svgr!(<image href={still.href()} x={(1080-w)/2} y={(1920-h)/2} width={w} height={h}/>)
+            };
+            svgr!(<g><rect width="1080" height="1920" fill="#0e0f10"/>{picture}</g>)
+        } else if let Some((scan, plate)) = feature {
+            scan.feature(ctx, &frame, t, len, plate, s.wide)
+        } else if let Some(sequence) = &s.sequence {
+            sequence.render(s, ctx, &frame, t, len, now, self.demo)
+        } else if let Some(scene) = &s.scene {
+            scene.film(s, ctx, &frame, t, len, now, self.demo)
         } else {
             let top = s.top(ctx, &frame, t, len);
             let top = if s.sustained && s.graphic == "stat" {
@@ -329,15 +421,30 @@ impl Video for Cut {
             .rev()
             .find(|c| c.at <= t)
             .unwrap_or(&s.captions[0]);
-        let band = if let Some(scene) = s.scene.as_ref().filter(|_| s.clip.is_none()) {
+        let band = if full.is_some() || feature.is_some() || self.demo {
+            detail::subtitle(&cue.text, &s.text, if s.wide { style::caption::SEAM } else { style::caption::PORTRAIT })
+        } else if let Some(sequence) = s.sequence.as_ref().filter(|_| s.clip.is_none()) {
+            editorial::subtitles(&cue.text, sequence.light)
+        } else if s.insert.is_some() && (s.clip.is_none() || s.graphic == "cutaway") {
+            editorial::subtitles(&cue.text, false)
+        } else if s.wide {
+            svgr!(<g><rect x="0" y="1032" width="1080" height="192" fill="#fffefa"/><text x="540" y="1149" font-family={style::SANS} font-size="62" font-weight="700" letter-spacing="-2.4" text-anchor="middle" fill="#131617">{cue.text.as_str()}</text></g>)
+        } else if let Some(scene) = s.scene.as_ref().filter(|_| s.clip.is_none()) {
             editorial::subtitles(&cue.text, scene.light())
         } else if s.scene.is_some() {
-            svgr!(<g><rect x="0" y="864" width="1080" height="192" fill="#fffefa"/><text x="540" y="985" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.88" text-anchor="middle" fill="#17231f">{cue.text.as_str()}</text></g>)
+            svgr!(<g><rect x="0" y="864" width="1080" height="192" fill="#fffefa"/><text x="540" y="985" font-family={style::SANS} font-size="72" font-weight="700" letter-spacing="-2.88" text-anchor="middle" fill="#17231f">{cue.text.as_str()}</text></g>)
         } else {
             rail(&cue.text)
         };
         if s.scene.is_some() {
-            return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}{band}</svg>);
+            let opener = if i == 0
+                && let Some(title) = &self.opener
+            {
+                detail::opening(title, t, s.wide, s.reveal)
+            } else {
+                svgr!(<g/>)
+            };
+            return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}{opener}{band}</svg>);
         }
         let grain = ctx.get_image("grain.png").unwrap();
         let fade = ramp(now, self.frames as f32 / 30. - 0.18, 0.18);

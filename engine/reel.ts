@@ -1,6 +1,15 @@
 import { Visual } from "./reel-direction.ts";
 import { z } from "zod";
 
+export const Brief = z.object({
+  article: z.string().max(50000),
+  notes: z.string().max(6000),
+  url: z.union([z.literal(""), z.string().url().max(2048).regex(/^https?:\/\//i)]),
+  prompt: z.string().max(6000),
+  reading: z.enum(["prompt", "notes"]).optional(),
+}).strict();
+export type Brief = z.infer<typeof Brief>;
+
 export const ReelInput = z
   .object({
     script: z
@@ -20,7 +29,14 @@ export type Draft = z.infer<typeof ReelInput> & {
   style?: "editorial" | "split";
   slug: string;
   title: string;
+  original?: string;
   recordingFirst?: boolean;
+  voiceFirst?: boolean;
+  step?: "script" | "record" | "upload";
+  stagedTake?: { kind: "voice" | "camera"; file: string; name: string };
+  brief?: Brief;
+  voiceFile?: string;
+  edit?: import("./reel-director.ts").History;
   covers?: Record<string, string>;
   caption?: string;
   faceless?: string;
@@ -29,7 +45,16 @@ export type Draft = z.infer<typeof ReelInput> & {
   takeReview?: import("./reel-qa.ts").Review;
   duration?: number;
 };
+// Free takes follow speech. Explicit shot cues need the original words to align.
+export function recordingScript(draft: Draft) {
+  if(draft.script || !draft.stagedTake || draft.brief?.reading === "notes") return draft.script;
+  const prompt = draft.brief?.prompt ?? "";
+  return draft.visuals?.length || /\[(?:show|change):|\*\*|`/i.test(prompt) ? prompt : "";
+}
+
 export type Beat = {
+  emphasized?: boolean;
+  continuation?: boolean;
   text: string;
   kind: "title" | "chapter" | "stat" | "terminal" | "flow" | "quote" | "cta" | "caption";
   capture?: string;
@@ -38,6 +63,16 @@ export type Beat = {
   focus: string;
   lines: string[];
 };
+
+// Spoken-only substitutions must leave captions and screenshot anchors intact.
+export function narrationText(text: string) {
+  return text
+    .replaceAll("\x60", "")
+    .replace(/\b([\w-]+)\.md\b/gi, (_, file: string) => file.toLowerCase() + " dot em dee")
+    .replace(/\b([a-z0-9-]+)\.(com|org|net|dev|io|ai)\b/gi, "$1 dot $2")
+    .replace(/→|->/g, " to ")
+    .replace(/\/([a-z]+(?:-[a-z]+)+)\b/gi, (_, cmd: string) => " slash " + cmd.replaceAll("-", " "));
+}
 
 export function spokenScript(words: { text: string }[]) {
   const text = words.map((w) => w.text.trim()).filter((w) => !/^\[.*\]$/.test(w)).join(" ")
@@ -80,12 +115,16 @@ function wrap(text: string, width = 18) {
   return rows;
 }
 
+// Test the whole interval before either endpoint is eligible for a chart.
+export const percentageRange = /(?<![.\d,+-])([0-9]{1,3}(?:\.\d+)?)\s*(?:%|percent\b)?\s*(?:to|–|-)\s*([0-9]{1,3}(?:\.\d+)?)\s*(?:%|percent\b)/i;
+
 export function scriptBeats(script: string): Beat[] {
   const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
   const lines: string[] = [];
   const changes = new Map<number, NonNullable<Beat["change"]>>();
   const captures = new Map<number, string>();
   const emphasis = new Map<number, string>();
+  const continuations = new Set<number>();
   for (let para of script.split(/\n+/)) {
     // A silent editor cue for a before/after diff, attached to the first sentence.
     if (/\[change:/i.test(para)) {
@@ -132,6 +171,7 @@ export function scriptBeats(script: string): Beat[] {
         const end = pause >= 36 ? pause + (part[pause] === "," ? 1 : 0) : space;
         if (marked && part.slice(0, end).includes(marked)) emphasis.set(lines.length, marked);
         lines.push(part.slice(0, end));
+        continuations.add(lines.length);
         part = part.slice(end).trim();
       }
       if (marked && part.includes(marked)) emphasis.set(lines.length, marked);
@@ -165,6 +205,8 @@ export function scriptBeats(script: string): Beat[] {
       const file = text.match(/\b[\w-]{1,18}\.(?:md|json|toml|yaml|txt)\b/i);
       if (file) return { text, kind: "quote", focus: file[0], lines: wrap(text, 21) };
       const percent = text.match(/(?<![\d.,+-])\b(\d{1,3}(?:\.\d+)?)\s*(?:percent\b|%)/i);
+      if (!chapter && (percentageRange.test(text) || /\bbetween\s+\d+(?:\.\d+)?\s*(?:%|percent)?\s+and\s+\d+(?:\.\d+)?\s*(?:%|percent)/i.test(text)))
+        return { text, kind: "caption", focus: "", lines: wrap(text) };
       if (!chapter && percent && +percent[1] <= 100) {
         const before = text.slice(0, percent.index).trim();
         const after = text.slice(percent.index! + percent[0].length).trim();
@@ -251,6 +293,8 @@ export function scriptBeats(script: string): Beat[] {
     })
     .map((beat, i) => ({
       ...beat,
+      ...(emphasis.has(i) && { emphasized: true }),
+      ...(continuations.has(i) && { continuation: true }),
       ...(captures.has(i) && { capture: captures.get(i) }),
       ...(changes.has(i) && { change: changes.get(i) }),
     }));

@@ -2,7 +2,7 @@
 //! Stage coordinates are shared, so swapping in footage never squeezes the art.
 use super::*;
 #[path = "panels.rs"]
-mod panels;
+pub(super) mod panels;
 
 #[derive(Deserialize)]
 pub(super) struct Scene {
@@ -16,6 +16,7 @@ pub(super) struct Scene {
     nodes: Vec<String>,
     link: Option<[usize; 2]>,
     target: Option<[f32; 2]>,
+    pub(super) lift: Option<[f32; 4]>,
 }
 
 const FOREST: &str = "#16493b";
@@ -24,7 +25,7 @@ const INK: &str = "#17231f";
 
 fn serif<'a>(v: &'a str, y: f32, max: f32, color: &'static str) -> Svgr<'a> {
     let size = max.min(1180. / v.chars().count().max(1) as f32);
-    svgr!(<text x="540" y={y} font-size={size} font-family="Georgia" font-style="italic" text-anchor="middle" letter-spacing={-size*0.042} fill={color}>{v}</text>)
+    svgr!(<text x="540" y={y} font-size={size} font-family={style::SERIF} font-style="italic" text-anchor="middle" letter-spacing={-size*0.042} fill={color}>{v}</text>)
 }
 
 impl Scene {
@@ -41,7 +42,6 @@ impl Scene {
                 | "tools"
                 | "quote"
                 | "repo"
-                | "comment"
                 | "file"
                 | "branches"
                 | "sequence"
@@ -58,12 +58,12 @@ impl Scene {
             let p=ease(t,beat+0.11*i as f32,0.33);
             let w=(line.chars().count() as f32*font*0.61+34.).min(796.);
             svgr!(<g><rect x="160" y={y-font} width={w*p} height={font+20.} rx="5" fill={MINT}/>
-              <text x="176" y={y} fill={INK} font-size={font} font-family="JetBrains Mono">{line.as_str()}</text></g>)
+              <text x="176" y={y} fill={INK} font-size={font} font-family={style::SANS}>{line.as_str()}</text></g>)
         }).collect::<Vec<_>>();
         svgr!(<g transform={tr}>
           <rect x="92" y="0" width="896" height={200.+116.*n} rx="20" fill="#fff" stroke="#b0bcb5" stroke-width="3"/>
           <path d="M165 61 H206 L228 83 V140 H165 Z M206 61 V83 H228 M180 102 H212 M180 120 H204" fill="none" stroke={FOREST} stroke-width="5" stroke-linejoin="round"/>
-          <text x="274" y={100.+size*0.35} font-family="Inter" font-size={size} letter-spacing={-size*0.045} font-weight="700" fill={INK}>{self.title.as_str()}</text>
+          <text x="274" y={100.+size*0.35} font-family={style::SANS} font-size={size} letter-spacing={-size*0.045} font-weight="700" fill={INK}>{self.title.as_str()}</text>
           {lines}</g>)
     }
 
@@ -76,7 +76,7 @@ impl Scene {
             let size=(560./line.chars().count().max(1) as f32).min(66.);
             svgr!(<g opacity={if i==0{1.}else{1.-0.5*a}}>
                <rect x={x-206.} y="559" width="412" height="166" rx="17" fill={if selected{MINT}else{"#ffffff"}} stroke={if selected{FOREST}else{"#909e97"}} stroke-width={if selected{4.}else{2.}}/>
-               <text x={x} y={642.+size*0.33} font-family="JetBrains Mono" font-size={size} text-anchor="middle" fill={if selected{FOREST}else{INK}}>{line.as_str()}</text></g>)
+               <text x={x} y={642.+size*0.33} font-family={style::SANS} font-size={size} text-anchor="middle" fill={if selected{FOREST}else{INK}}>{line.as_str()}</text></g>)
         }).collect::<Vec<_>>();
         let x = 298. + 242. * a * a * (3. - 2. * a);
         let y = 559. - 247. * (1.5 * a - 1.5 * a * a + a * a * a);
@@ -103,7 +103,7 @@ impl Scene {
             svgr!(<g transform={tr} opacity={a}>
                <path d="M540 -153 V-76 M529 -90 L540 -76 L551 -90" stroke="#788980" stroke-width="4" fill="none" opacity={if i>0{1.}else{0.}}/>
                <rect x="135" y="-65" width="810" height="130" rx="16" fill={if last{MINT}else{"#fff"}} stroke="#81948a" stroke-width="3"/>
-               <text x="540" y={size*0.35} text-anchor="middle" font-family="Inter" font-weight="700" font-size={size} letter-spacing={-size*0.035} fill={if last{FOREST}else{INK}}>{line.as_str()}</text></g>)
+               <text x="540" y={size*0.35} text-anchor="middle" font-family={style::SANS} font-weight="700" font-size={size} letter-spacing={-size*0.035} fill={if last{FOREST}else{INK}}>{line.as_str()}</text></g>)
         }).collect::<Vec<_>>();
         svgr!(<g>{title}{items}</g>)
     }
@@ -169,7 +169,7 @@ impl Scene {
                         svgr!(<g opacity={a}><path d={format!("M{x} {y} L{x} {cy}")} stroke={MINT} stroke-width="6"/>
                         <g transform={tr}><rect x="74" y="-83" width="932" height="182" rx="23" fill="#090909" opacity="0.22"/>
                         <rect x="74" y="-91" width="932" height="182" rx="23" fill={MINT}/>
-                        <text x="540" y={font*0.33} font-family="JetBrains Mono" font-size={font} fill={INK} text-anchor="middle">{value.as_str()}</text></g></g>)
+                        <text x="540" y={font*0.33} font-family={style::SANS} font-size={font} fill={INK} text-anchor="middle">{value.as_str()}</text></g></g>)
                     } else {
                         svgr!(<g/>)
                     };
@@ -191,7 +191,8 @@ impl Scene {
                     }
                     return svgr!(<g><g transform="translate(0 -349)">{screen}</g><g transform="translate(0 352)">{diff}</g></g>);
                 }
-                if portrait && !title.is_empty() && s.population.is_none() {
+                let repeated = self.target.is_some() && self.lines.first().is_some_and(|line| line.eq_ignore_ascii_case(title));
+                if portrait && self.lift.is_none() && !repeated && !title.is_empty() && s.population.is_none() && s.screen.as_ref().is_none_or(|c| c.scan.is_none()) {
                     let head = label(title, -128., 148., PAPER);
                     let icon = if let Some(x) = s.subjects.first().filter(|x| {
                         matches!(
@@ -272,6 +273,74 @@ impl Scene {
         ease(t, self.reveal, reveal_duration(self.reveal, len, 0.69))
     }
 
+    fn insert<'a>(
+        insert: &'a Insert,
+        ctx: &FFramesContext<'a, '_>,
+        frame: &Frame,
+        t: f32,
+        len: f32,
+        full: bool,
+        sustained: bool,
+        seam: bool,
+    ) -> Svgr<'a> {
+        let [w, h] = insert.size;
+        let x = (1080 - w) / 2;
+        let y = if full { (1920 - h) / 2 } else { (1032 - h) / 2 };
+        let image = if insert.file.ends_with(".png") {
+            let still = ctx.get_image(&insert.file).unwrap();
+            svgr!(<image href={still.href()} x={x} y={y} width={w} height={h}/>)
+        } else {
+            let video = frame
+                .video_frame_at(ctx, &insert.file, t.into(), None)
+                .unwrap()
+                .into_image();
+            svgr!(<image href={video.href()} x={x} y={y} width={w} height={h}/>)
+        };
+        if insert.kind == "proof" {
+            let image = if sustained || insert.file.ends_with(".png") {
+                push(
+                    image,
+                    0.946 + 0.054 * ramp(t, 0., len),
+                    (540., if full { 960. } else { 516. }),
+                )
+            } else {
+                image
+            };
+            let head = if full {
+                panels::phrase(&insert.label, 345., 98., PAPER, t)
+            } else {
+                svgr!(<g/>)
+            };
+            return svgr!(<g><rect width="1080" height="1920" fill="#121416"/>{head}{image}</g>);
+        }
+        // A slow push on a long photographic take keeps the subject in view.
+        // Screens are handled above and never pushed past native resolution.
+        let image = if sustained || len > 2.6 {
+            push(
+                image,
+                1. + 0.086 * ramp(t, 0., len),
+                (540., if full { 960. } else { 516. }),
+            )
+        } else {
+            image
+        };
+        // Extend only the photographic plate to the presenter. Keep the
+        // overlaid label at its original size and proof captures at 1:1.
+        let image = if seam && !full {
+            push(image, 1128. / 1032., (540., 0.))
+        } else {
+            image
+        };
+        let y = if full { 880. } else { 500. };
+        let head = if insert.kind == "cutaway" && insert.label.chars().count() <= 17 {
+            serif(&insert.label, y + 38., 136., PAPER)
+        } else {
+            panels::phrase(&insert.label, y, 110., PAPER, t)
+        };
+        let shade = if insert.label.is_empty() { 0.12 } else { 0.35 };
+        svgr!(<g>{image}<rect width="1080" height="1920" fill="#000" opacity={shade}/>{head}</g>)
+    }
+
     pub(super) fn film<'a>(
         &'a self,
         s: &'a Shot,
@@ -280,6 +349,7 @@ impl Scene {
         t: f32,
         len: f32,
         now: f32,
+        demo: bool,
     ) -> Svgr<'a> {
         let portrait = s.clip.is_none();
         // Keep the stage still. Only the part under discussion should move.
@@ -290,24 +360,47 @@ impl Scene {
         } else {
             svgr!(<g/>)
         };
-        let bg = svgr!(<g><rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#111715"}}/>{grid}</g>);
-        let panel = self.panel(s, ctx, frame, t, len, portrait);
-        let scale = if s.sustained {
-            0.95 + 0.05 * ramp(t, 0., len)
+        let bg = svgr!(<g><rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{style::line::SURFACE}}/>{grid}</g>);
+        let art = if let Some(insert) = &s.insert {
+            let full = portrait || insert.kind == "cutaway";
+            let body = Self::insert(insert, ctx, frame, t, len, full, s.sustained, demo && s.wide);
+            if full {
+                return body;
+            }
+            body
         } else {
-            1.
+            let panel = self.panel(s, ctx, frame, t, len, portrait);
+            let scale = if s.sustained {
+                0.95 + 0.05 * ramp(t, 0., len)
+            } else {
+                1.
+            };
+            let art = push(panel, scale, (540., 432.));
+            if s.wide {
+                svgr!(<g transform="translate(0 84)">{art}</g>)
+            } else {
+                art
+            }
         };
-        let art = push(panel, scale, (540., 432.));
         if let Some(file) = &s.clip {
             let image = frame
                 .video_frame_at(ctx, file, now.into(), None)
                 .unwrap()
                 .into_image();
+            if s.wide {
+                let (x,y,w,h) = detail::presenter(demo);
+                return svgr!(<g>{bg}{art}<image href={image.href()} x={x} y={y} width={w} height={h}/></g>);
+            }
             return svgr!(<g>{bg}{art}<image href={image.href()} x="0" y="1056" width="1080" height="864"/></g>);
+        }
+        if s.screen.as_ref().is_some_and(|c| c.scan.is_some()) {
+            // A zoomed page can extend below the picture into the subtitles.
+            return svgr!(<g>{bg}<g transform="translate(0 431)">{art}</g>
+                <rect y="1360" width="1080" height="560" fill="#111715"/></g>);
         }
         let offset = if s.population.is_some() && s.change.is_none() {
             137
-        } else if self.kind == "capture" && !self.title.is_empty() && s.change.is_none() {
+        } else if self.kind == "capture" && self.lift.is_none() && !self.title.is_empty() && s.change.is_none() {
             516
         } else {
             431
@@ -329,7 +422,7 @@ impl Scene {
 }
 
 pub(super) fn subtitles(text: &str, light: bool) -> Svgr<'_> {
-    svgr!(<text x="540" y="1558" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.8" fill={if light{FOREST}else{PAPER}} text-anchor="middle">{text}</text>)
+    svgr!(<text x="540" y="1558" font-family={style::SANS} font-size="72" font-weight="700" letter-spacing="-2.8" fill={if light{FOREST}else{PAPER}} text-anchor="middle">{text}</text>)
 }
 
 #[cfg(test)]
