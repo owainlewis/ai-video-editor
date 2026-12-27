@@ -10,7 +10,20 @@ import numpy as np
 
 from PIL import Image
 
-from media.film import FPS, HZ, caption_at, follow_view, lift_scan, mark_image, mix, timeline
+from media.film import (
+    FPS,
+    HZ,
+    caption_at,
+    follow_view,
+    lift_scan,
+    mark_image,
+    mix,
+    timeline,
+    triptych_view,
+    ledger_centres,
+    queue_position,
+    pictures,
+)
 
 
 class Film(unittest.TestCase):
@@ -23,6 +36,135 @@ class Film(unittest.TestCase):
             ],
             "shots": [{"on": "Costs", "layout": "window"}, {"on": "Why?", "layout": "black", "offset": -2}],
         }
+
+    def test_panels_start_together_and_reveal_in_order(self):
+        self.plan["style"] = "seam"
+        panels = [{"on": "Costs", "file": "clip", "offset": n} for n in (0, 8, 16)]
+        self.plan["shots"][0].update(layout="triptych", panels=panels)
+        timeline(self.plan)
+        for index, changes in [
+            (0, {"offset": 1}),
+            (1, {"offset": 16}),
+            (2, {"offset": 28}),
+            (2, {"offset": 27}),
+            (2, {"offset": 10}),
+            (1, {"file": ""}),
+            (1, {"start": -1}),
+            (2, {"x": 2}),
+        ]:
+            with self.subTest(index=index, changes=changes):
+                original = panels[index]
+                panels[index] = dict(original, **changes)
+                with self.assertRaises(ValueError):
+                    timeline(self.plan)
+                panels[index] = original
+        panels.pop()
+        with self.assertRaisesRegex(ValueError, "number"):
+            timeline(self.plan)
+
+    def test_triptych_decodes_only_live_frames_above_speaker(self):
+        def clip(channel):
+            for i in range(24):
+                rgb = [0, 0, 0]
+                rgb[channel] = 100 + i
+                yield Image.new("RGB", (180, 160), tuple(rgb)), 0.5
+
+        pic = Image.new("RGB", (180, 320), "white")
+        feeds = [(i * 8, clip(i)) for i in range(3)]
+        for frame in range(24):
+            triptych_view(pic, feeds, frame)
+            if frame == 7:
+                self.assertEqual(pic.getpixel((179, 60)), (107, 0, 0))
+            if frame == 15:
+                self.assertEqual(pic.getpixel((100, 60)), (0, 107, 0))
+        self.assertEqual(
+            [pic.getpixel((x, 60)) for x in (30, 90, 150)], [(123, 0, 0), (0, 115, 0), (0, 0, 107)]
+        )
+        self.assertEqual(pic.getpixel((60, 60)), (17, 17, 16))
+        self.assertEqual(pic.getpixel((20, 160)), (255, 255, 255))
+
+    def test_ledger_requires_sourced_values_and_keeps_columns_apart(self):
+        panels = [dict(on="Costs", label="Time", value="2h"), dict(on="rise", label="Spend", value="$5")]
+        shot = self.plan["shots"][0]
+        shot.update(layout="ledger", title="Change", panels=panels)
+        with self.assertRaisesRegex(ValueError, "source"):
+            timeline(self.plan)
+        shot.update(source="Log", file="desk")
+        timeline(self.plan)
+        shot.update(cutaway={"on": "rise"})
+        timeline(self.plan)
+        shot["cutaway"]["on"] = "Why?"
+        with self.assertRaisesRegex(ValueError, "cutaway"):
+            timeline(self.plan)
+        del shot["cutaway"]
+        panels[1]["offset"] = 15
+        with self.assertRaisesRegex(ValueError, "settle"):
+            timeline(self.plan)
+        del panels[1]["offset"]
+        for phase in np.linspace(0, 1, 10):
+            left, right = ledger_centres(phase)
+            self.assertGreater(right - left, 0.42)
+        panels[1]["label"] = " "
+        with self.assertRaisesRegex(ValueError, "label"):
+            timeline(self.plan)
+
+    def test_ledger_keeps_speaker_until_cutaway_and_starts_at_first_clip_frame(self):
+        self.plan.update(fonts={}, style="seam")
+        self.plan["shots"][0].update(
+            layout="ledger",
+            title="Cost",
+            source="Log",
+            file="desk",
+            cutaway={"on": "rise"},
+            panels=[dict(on="Costs", label="Time", value="2h"), dict(on="rise", label="Spend", value="$5")],
+        )
+
+        def frames(file, start, count, size, *args, **kw):
+            for n in range(count):
+                yield Image.new("RGB", size, (255 if file == "speaker" else 0, n, 0))
+
+        count, clips, cues, shots, position = timeline(self.plan)
+        with (
+            patch("media.film.footage", side_effect=frames),
+            patch("media.film.ledger_view"),
+            patch("media.film.draw", side_effect=lambda pic, *args: pic),
+        ):
+            result = list(pictures(self.plan, str, count, clips, cues, shots, 90, position))
+        self.assertEqual(result[11].getpixel((45, 120)), (255, 11, 0))
+        self.assertEqual(result[12].getpixel((45, 120)), (0, 0, 0))
+        self.assertEqual(result[27].getpixel((45, 120)), (0, 15, 0))
+
+    def test_seam_bridges_only_short_internal_pauses(self):
+        cues = [(0, "one"), (10, ""), (12, "two"), (25, ""), (33, "three"), (40, "")]
+        self.assertEqual(caption_at(cues, 1, {}, "seam"), "one")
+        self.assertEqual(caption_at(cues, 3, {}, "seam"), "")
+        self.assertEqual(caption_at(cues, 5, {}, "seam"), "")
+
+    def test_only_one_ticket_ships_and_the_others_advance(self):
+        shot = self.plan["shots"][0]
+        shot.update(
+            layout="queue",
+            cards=["A", "B", "C"],
+            stages=["Built", "Review", "Shipped"],
+            release={"on": "rise"},
+        )
+        timeline(self.plan)
+        shot["cards"].extend(["D", "E"])
+        with self.assertRaisesRegex(ValueError, "tickets"):
+            timeline(self.plan)
+        del shot["cards"][3:]
+        for offset in (-1, 7):
+            shot["release"]["offset"] = offset
+            with self.assertRaisesRegex(ValueError, "enter and exit"):
+                timeline(self.plan)
+        shot["stages"].pop()
+        with self.assertRaisesRegex(ValueError, "stage"):
+            timeline(self.plan)
+        before = [queue_position(i, 39, 40) for i in range(5)]
+        after = [queue_position(i, 49, 40) for i in range(5)]
+        self.assertGreater(after[0][0], before[0][0])
+        self.assertEqual(after[1:], before[:-1])
+        self.assertEqual(len(set(after)), 5)
 
     def test_reorder_and_lead(self):
         frames, clips, cues, shots, locate = timeline(self.plan)

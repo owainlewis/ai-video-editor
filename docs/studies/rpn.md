@@ -119,3 +119,48 @@ On another pass I compared these openings in Instagram playback. The times below
 * At the same point [Starship](https://www.instagram.com/rpn/reel/DfvkPbNp_eb/) gives the rocket more space than the face. [Roadster](https://www.instagram.com/rpn/reel/Deia4C-NPwx/) pairs a wordmark with an italic question above the split. [The model announcement](https://www.instagram.com/p/DgdO5w-poMH/) matches two faces across the split. [Life with Claude](https://www.instagram.com/rpn/reel/DdmBks7tKga/) stacks serif words over the car. [Microsoft](https://www.instagram.com/rpn/reel/DgA2Dk5N0R6/) lets archival footage fill the frame. Pick the frame for the thing doing the work in that sentence.
 
 For the Chrome comparison, use the same spoken lines in two orders. One starts with the tab closing. The other starts with the request. Keep the last submission visible, including on the faster read. In the first test the thread was still scrolling when the title was spoken. Trim the lead on the source, then lift the title and navigation together from the actual response. Narrow the excerpt to the single value being copied. The next frame is an explicitly illustrative spreadsheet. The short photographic cut on the domain uses the creator's portfolio images. It does not show the site loading.
+
+## Fit the evidence to the shot
+
+Another pass through the grid covered 21 opening samples, including repeat visits. These are playback observations at the stated times. I have not watched every grid item through to the end.
+
+* In the [three inserts](https://www.instagram.com/p/DbQehwzOQiB/) at 2.1s, three portrait clips share the space above the seated presenter. A small gold italic sits much lower. For the code review cut, open on one phone, add code and then a notebook. Two adjacent crops of the same screen failed this test.
+* At about 2s a CRT sits [beside a boxing glove](https://www.instagram.com/p/DP9Pr6BAKqM/) or [outside a barn](https://www.instagram.com/p/DJohgTqNm7O/). Another [screen](https://www.instagram.com/p/DeKeXZqp8KL/) goes from a pedestal at 2s to a monitor over the shoulder at 5.6s. The object belongs to the story. A full frame of hands typing does little to explain a queue.
+* In the [portrait](https://www.instagram.com/p/C1UZL9dsWqa/), the small italic at 2.1s gives way to a room with an enormous red year above the computer by 7.3s. The [rollercoaster](https://www.instagram.com/p/DecWaVFJC4v/) shifts from an animated example and a serif word at 3s to a speaker and small capitals at 8.9s. Reserve changes of type scale for changes of thought.
+* Other openings at about 2s used the setting itself. Compare the [mountain laptop](https://www.instagram.com/p/DePHVBJti8Y/), [held laptop](https://www.instagram.com/p/DNqBt0JNyRA/), [red TV](https://www.instagram.com/p/C97h0zrsPe-/), [gas pump](https://www.instagram.com/p/DY069uQtMrp/) and [cabin](https://www.instagram.com/p/DZOEUKaJ_PB/). A [ball](https://www.instagram.com/p/Dd4WsE-Pd43/) and [bird](https://www.instagram.com/p/DcwrmGAp9Mb/) take the centre. The [drone](https://www.instagram.com/p/DeKA0-lNACW/) and [desktop](https://www.instagram.com/p/DeWXikCMDBz/) put the product there.
+* Type treatments varied from [red over monochrome](https://www.instagram.com/p/DdG9xwqNqxY/) to [dense white](https://www.instagram.com/p/DYsRz23J6W6/), [left stacked](https://www.instagram.com/p/C56KWH6unA8/), [yellow](https://www.instagram.com/p/DdHWQ3CJb6i/), [staggered italics](https://www.instagram.com/p/DTrrJfXgI3d/) and [lateral blur](https://www.instagram.com/p/DUhNFwyidGj/). Keep the reading position predictable within a sequence.
+
+### Code review screening
+
+Try two openings on the same lesson. One asks whether AI saves time. The other cuts from the speaker's own expectation to a silent black frame on the unchanged output. The [Faros study](https://www.faros.ai/blog/ai-software-engineering) compares groups. Label tasks per developer and pull request review time separately. In the diagram one ticket ships and the next takes its place. The tickets illustrate the mechanism. Close with an actual example and distinguish time to the first bot response from total elapsed time to merge. Neither timestamp identifies why work waited.
+
+For a film plan, `"style": "seam"` uses small mono capitals at the split. Use `mono`, `italic`, `narrow`, `bold` and optionally `body` in the font map. The following shot fragments illustrate three independent choices. Supply the spoken phrases in the takes. The first panel starts with its shot. Each later panel needs a distinct, later frame inside the shot. Offsets are in frames at 24 fps. Video start positions are in seconds.
+
+```json
+[
+  {
+    "on": "Teams with", "layout": "triptych", "title": "Does AI save time?",
+    "panels": [
+      {"on": "Teams with", "file": "phone.mp4", "x": 0.33},
+      {"on": "high AI usage", "file": "editor.mp4", "start": 1, "offset": -4},
+      {"on": "completed", "file": "notebook.mp4", "offset": -7}
+    ]
+  },
+  {
+    "on": "21% more tasks.", "layout": "ledger",
+    "title": "Teams with high AI use", "source": "FAROS AI  /  JUL 2025",
+    "panels": [
+      {"on": "21% more tasks.", "value": "+21%", "label": "Tasks per developer"},
+      {"on": "91%.", "value": "+91%", "label": "PR review time"}
+    ]
+  },
+  {
+    "on": "Faster individuals", "layout": "queue",
+    "cards": ["01", "02", "03", "04", "05"],
+    "stages": ["Built", "Review", "Shipped"],
+    "release": {"on": "make a team faster."}
+  }
+]
+```
+
+A ledger can take a video `file` below the numbers instead of the speaker. An optional `"cutaway": {"on": "But"}` starts that clip on the chosen phrase. Use this across stitched takes or a long final pause. Leave eight frames for each new triptych angle and the first figure, and nine for the second figure. Check the moving figures for overlap. For the staged queue, leave at least 12 frames before release and 10 from release through the end. Allow 12 frames for the first ticket and six more per additional ticket. Watch once muted and ask which ticket moved and where the others went.

@@ -23,8 +23,8 @@ GOLD, WHITE = "#ffdc83", "#fffdf5"
 
 def timeline(plan):
     """Keep adjacent phrases sample-continuous. Round only at actual edits."""
-    if not plan["takes"] or plan.get("style", "essay") not in ("essay", "demo"):
-        raise ValueError("Provide takes and use essay or demo")
+    if not plan["takes"] or plan.get("style", "essay") not in ("essay", "demo", "seam"):
+        raise ValueError("Provide takes and use essay, demo or seam")
     clips, anchors, cues = [], {}, []
     cursor = 0
     for clip in plan["takes"]:
@@ -75,6 +75,25 @@ def timeline(plan):
             raise ValueError("A queue needs at least two cards")
     if not shots or shots[0][0] != 0 or any(a >= b for (a, _), (b, _) in zip(shots, shots[1:])):
         raise ValueError("Shots must start on the first frame and advance")
+    for i, (first, shot) in enumerate(shots):
+        if "stages" not in shot:
+            continue
+        stages = shot["stages"]
+        if (
+            shot["layout"] != "queue"
+            or not isinstance(stages, list)
+            or len(stages) != 3
+            or not all(isinstance(v, str) and v.strip() for v in stages)
+        ):
+            raise ValueError("Supply three stage labels for a queue")
+        if not isinstance(shot.get("release"), dict) or "on" not in shot["release"]:
+            raise ValueError("Anchor the first release to a phrase")
+        end = shots[i + 1][0] if i + 1 < len(shots) else cursor
+        if end - first < 12 + 6 * (len(shot["cards"]) - 1):
+            raise ValueError("Leave room for all queue tickets to arrive")
+        if not first + 12 <= position(shot["release"]) <= end - 10:
+            raise ValueError("Leave room to enter and exit the queue")
+    plan_panels(shots, cursor, position)
     plan_marks(shots, cursor, position)
     return cursor, clips, cues, shots, position
 
@@ -226,13 +245,52 @@ def sheet(pic, card, x, y, angle):
     pic.paste(layer, pos, layer)
 
 
+def queue_position(index, frame, release):
+    """A single ticket clears review. The rest shift forward one place."""
+    arrive = ease((frame - index * 6 + 1) / 12)
+    advance = ease((frame - release + 1) / 10)
+    # New work collects on the left. The centre slot holds a single ticket.
+    before, after = max(0, 1 - index), max(0, 2 - index)
+    lane = before + (after - before) * advance
+    depth = max(0, index - 1 - advance)
+    return 0.5 + (lane - 1) * 0.315 - (1 - arrive) * 0.67, 0.326 + depth * 0.108
+
+
+def workflow(pic, shot, n, faces):
+    w = pic.width
+    for i, stage in enumerate(shot["stages"]):
+        x = 0.185 + i * 0.315
+        color = GOLD if i == 1 else WHITE
+        label(pic, (x, 0.12), stage, faces["italic"], 0.056, color, limit=0.26)
+        ImageDraw.Draw(pic).rounded_rectangle(
+            ((x - 0.139) * w, 0.213 * w, (x + 0.139) * w, 0.439 * w),
+            radius=0.014 * w,
+            outline=GOLD if i == 1 else "#595954",
+            width=max(1, round(w * 0.003)),
+        )
+    for i in range(len(shot["cards"])):
+        x, y = queue_position(i, n, shot["release_frame"])
+        if x < -0.16:
+            break
+        ticket = Image.new("RGB", (round(w * 0.25), round(w * 0.19)), "#f4f2e9")
+        label(ticket, (0.5, 0.205), f"#{i + 1:02}", faces["mono"], 0.242, "#1a1915")
+        for j, color in enumerate(("#7e9481", "#b37565", "#7e9481")):
+            top = round(w * (0.106 + 0.02 * j))
+            ImageDraw.Draw(ticket).rectangle(
+                (0.034 * w, top, (0.205 - 0.033 * j) * w, top + 0.008 * w), fill=color
+            )
+        sheet(pic, ticket, x, y, 0)
+
+
 def objects(pic, s, n, faces):
     """A stack accumulates, search narrows, the paper list becomes a file."""
     w = pic.width
     kind = s["layout"]
     serif, bold, mono = faces["italic"], faces["bold"], faces["mono"]
     lines = s["cards"]
-    if kind == "queue":
+    if kind == "queue" and "stages" in s:
+        workflow(pic, s, n, faces)
+    elif kind == "queue":
         # Follow the same numbered sheets as they reach a single review slot.
         d = ImageDraw.Draw(pic)
         d.rounded_rectangle(
@@ -338,6 +396,126 @@ def objects(pic, s, n, faces):
             label(c, (0.08, 0.944), "_" if n % 20 < 13 else "", mono, 0.06, GOLD, align="lm")
         q = ease((n + 1) / 9)
         sheet(pic, c, 0.50, 0.83 + (1 - q) * 0.36, 3 - n * 0.057 if paper else 0)
+
+
+def validate_panel_clip(item):
+    x, start = item.get("x", 0.5), item.get("start", 0)
+    if (
+        not isinstance(item.get("file"), str)
+        or not item["file"].strip()
+        or not isinstance(x, (int, float))
+        or not 0 <= x <= 1
+        or not isinstance(start, (int, float))
+        or not math.isfinite(start)
+        or start < 0
+    ):
+        raise ValueError("Supply a clip, nonnegative start and horizontal focal point")
+
+
+def plan_panels(shots, frames, position):
+    for i, (first, shot) in enumerate(shots):
+        layout = shot["layout"]
+        panels = shot.get("panels")
+        if "cutaway" in shot and (
+            layout != "ledger"
+            or not shot.get("file")
+            or not isinstance(shot["cutaway"], dict)
+            or "on" not in shot["cutaway"]
+        ):
+            raise ValueError("Anchor the ledger cutaway and provide video")
+        if layout not in ("triptych", "ledger"):
+            if panels is not None:
+                raise ValueError("Only triptych and ledger shots use panels")
+            continue
+        if (
+            shot.get("mode")
+            or shot.get("marks")
+            or shot.get("still")
+            or (layout == "triptych" and "file" in shot)
+        ):
+            raise ValueError("Panel shots provide their own picture and type")
+        if not isinstance(panels, list) or len(panels) != (3 if layout == "triptych" else 2):
+            raise ValueError(f"Wrong number of panels for {layout}")
+        end = shots[i + 1][0] if i + 1 < len(shots) else frames
+        if "cutaway" in shot and not first <= position(shot["cutaway"]) < end:
+            raise ValueError("Keep the cutaway within the ledger")
+        previous = first - 1
+        if "file" in shot:
+            validate_panel_clip(shot)
+        for j, item in enumerate(panels):
+            if not isinstance(item, dict) or not isinstance(item.get("on"), str):
+                raise ValueError("Anchor each panel to a spoken phrase")
+            start = position(item)
+            if not previous < start < end or (not j and start != first):
+                raise ValueError("Start panels at the shot and advance within it")
+            if (j and start + (8 if layout == "triptych" else 9) > end) or (
+                (j == 2 or (j == 1 and layout == "ledger")) and start - previous < 8
+            ):
+                raise ValueError("Leave room for each panel to settle")
+            previous = start
+            if layout == "triptych":
+                validate_panel_clip(item)
+            elif not all(isinstance(item.get(k), str) and item[k].strip() for k in ("value", "label")):
+                raise ValueError("Each ledger entry needs a value and label")
+        if layout == "ledger" and not all(
+            isinstance(shot.get(k), str) and shot[k].strip() for k in ("title", "source")
+        ):
+            raise ValueError("Identify the comparison and its source")
+
+
+def triptych_view(pic, feeds, frame):
+    """Bring in each live angle from the right, compressing the others without stretching."""
+    w, h = pic.width, pic.height // 2
+    active = [(start, clip) for start, clip in feeds if frame >= start]
+    count = len(active)
+    phase = ease((frame - active[-1][0] + 1) / 8)
+    last = w if count == 1 else round(w * phase / count)
+    gap = max(2, round(w * 0.007))
+    left = 0
+    for i, (_, clip) in enumerate(active):
+        right = w if i == count - 1 else round((w - last) * (i + 1) / (count - 1))
+        image, focus = next(clip)
+        width = right - left
+        x = round((w - width) * focus)
+        pic.paste(image.crop((x, 0, x + width, h)), (left, 0))
+        if left:
+            pic.paste("#111110", (left - gap // 2, 0, left + gap // 2, h))
+        left = right
+
+
+def panel_feed(panel, asset, count, size):
+    x = panel.get("x", 0.5)
+    for image in footage(asset(panel["file"]), panel.get("start", 0), count, size, panel.get("crop"), x):
+        yield image, x
+
+
+def ledger_centres(phase):
+    # Give the second figure room throughout the move, even on its first frame.
+    return 0.5 - 0.25 * phase, 1.25 - 0.5 * phase
+
+
+def ledger_view(pic, shot, frame, position, faces):
+    """Show only the two supplied values. Never invent a trend between observations."""
+    w = pic.width
+    paper, ink, red = "#f1efe7", "#151512", "#a33725"
+    pic.paste(paper, (0, 0, w, pic.height // 2))
+    label(pic, (0.5, 0.134), shot["title"], faces["italic"], 0.066, ink)
+    panels = shot["panels"]
+    phase = ease((frame - position(panels[1]) + 1) / 9)
+    centres = ledger_centres(phase)
+    face = font(faces["narrow"], round(0.254 * w))
+    longest = max(face.getlength(item["value"]) for item in panels)
+    size = max(1, int(face.size * min(1, w * 0.38 / max(1, longest)))) / w
+    for i, item in enumerate(panels):
+        age = frame - position(item)
+        if age < 0:
+            break
+        x = centres[i]
+        y = 0.414 + 0.055 * (1 - ease((age + 1) / 8))
+        color = red if i else ink
+        label(pic, (x, y), item["value"], faces["narrow"], size, color, limit=0.40)
+        label(pic, (x, 0.590), item["label"], faces.get("body", faces["mono"]), 0.046, ink, limit=0.42)
+    label(pic, (0.5, 0.758), shot["source"], faces["mono"], 0.032, "#4b4b45")
 
 
 def plan_marks(shots, frames, position):
@@ -525,6 +703,14 @@ def draw(pic, s, n, caption, faces, style):
         label(pic, (0.5, 0.89), caption, faces["italic"], 0.076, GOLD)
     elif mode == "shout":
         label(pic, (0.5, 0.89), caption.upper(), faces["bold"], 0.127, shadow=True)
+    elif style == "seam" and caption:
+        words = caption.upper()
+        face = font(faces["mono"], round(pic.width * 0.042))
+        width = min(0.89, face.getlength(words) / pic.width + 0.046)
+        y = 0.889 if s["layout"] in ("triptych", "ledger", "split", "queue", "full") else 1.41
+        box = tuple(round(v * pic.width) for v in (0.5 - width / 2, y - 0.038, 0.5 + width / 2, y + 0.038))
+        ImageDraw.Draw(pic).rounded_rectangle(box, radius=round(pic.width * 0.01), fill="#111110")
+        label(pic, (0.5, y), words, faces["mono"], 0.042, WHITE, limit=0.845)
     elif style == "demo":
         y = {"window": 1.402, "split": 0.884, "full": 0.884}.get(s["layout"], 1.46)
         label(pic, (0.5, y), caption.upper(), faces["narrow"], 0.083, shadow=True)
@@ -536,10 +722,11 @@ def draw(pic, s, n, caption, faces, style):
     return pic
 
 
-def caption_at(cues, index, shot):
+def caption_at(cues, index, shot, style="essay"):
     # The opening headline stays up across a breath. Never replay an earlier word.
     text = cues[index][1]
-    if not text and index and shot.get("mode") == "shout":
+    breath = style == "seam" and index + 1 < len(cues) and cues[index + 1][0] - cues[index][0] <= 4
+    if not text and index and (shot.get("mode") == "shout" or breath):
         return cues[index - 1][1]
     return text
 
@@ -552,6 +739,7 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
     next_frame, person = next(camera)
     previous = None
     cue = 0
+    style = plan.get("style", "essay")
     for i, (first, s) in enumerate(shots):
         end = shots[i + 1][0] if i + 1 < len(shots) else frames
         span = end - first
@@ -567,6 +755,8 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
             "document",
             "queue",
             "page",
+            "ledger",
+            "triptych",
         ):
             raise ValueError(f"Unknown layout {kind}")
         marks = [(position(m), m["boxes"], m.get("lift")) for m in s.get("marks", [])]
@@ -581,7 +771,12 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
                     )
             else:
                 page = page_image(asset(s["note"]), round(0.87 * w), faces, s["heading"])
-        inset = (w, h // 2) if kind == "split" else size
+        if kind == "queue" and "stages" in s:
+            s = dict(s, release_frame=position(s["release"]) - first)
+        if kind == "triptych":
+            feeds = [(position(p), panel_feed(p, asset, end - position(p), (w, h // 2))) for p in s["panels"]]
+        video_start = position(s["cutaway"]) if "cutaway" in s else first
+        inset = (w, h // 2) if kind in ("split", "ledger") else size
         if kind in ("split", "full") or s.get("file"):
             if s.get("still"):
                 source = Image.open(asset(s["file"])).convert("RGB")
@@ -589,7 +784,7 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
                 video = footage(
                     asset(s["file"]),
                     s.get("start", 0),
-                    span,
+                    end - video_start,
                     inset,
                     crop=s.get("crop"),
                     x=s.get("x", 0.5),
@@ -603,7 +798,7 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
                 cue += 1
             n = f - first
             pic = Image.new("RGB", size, "#090908" if kind in ("black", "window") else "#121315")
-            if kind in ("split", "full") or s.get("file"):
+            if kind in ("split", "full") or (s.get("file") and f >= video_start):
                 if s.get("follow"):
                     pic.paste(follow_view(source, inset, marks, f))
                 elif s.get("still"):
@@ -616,9 +811,9 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
                     pic.paste(ImageOps.fit(crop, inset))
                 else:
                     layer = next(video)
-                    if kind not in ("split", "full"):
+                    if kind not in ("split", "full", "ledger"):
                         layer = layer.filter(ImageFilter.GaussianBlur(w * 0.017)).point(lambda v: v * 0.56)
-                    pic.paste(layer)
+                    pic.paste(layer, (0, h // 2) if kind == "ledger" else (0, 0))
             event = next(
                 ((f - start, boxes, lift) for start, boxes, lift in reversed(marks) if f >= start), None
             )
@@ -635,7 +830,15 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
                     lift_scan(pic, original, event[1][0], event[0])
             elif event and not s.get("follow"):
                 pic.paste(mark_image(pic.crop((0, 0, *inset)), event[1], event[0]))
-            if kind in ("split", "queue"):
+            if kind == "triptych":
+                triptych_view(pic, feeds, f)
+                if s.get("title"):
+                    label(pic, (0.5, 0.66), s["title"], faces["italic"], 0.134, WHITE, shadow=True)
+            elif kind == "ledger":
+                ledger_view(pic, s, f, position, faces)
+            if kind in ("split", "queue", "triptych") or (
+                kind == "ledger" and (not s.get("file") or f < video_start)
+            ):
                 pic.paste(previous, (0, h // 2))
             elif kind == "window":
                 height = round(w * 0.83)
@@ -643,7 +846,12 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
                 mask = Image.new("L", band.size)
                 ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, height - 1), radius=w * 0.035, fill=255)
                 pic.paste(band, (0, (h - height) // 2), mask)
-            yield draw(pic, s, n, caption_at(cues, cue, s), faces, plan.get("style", "essay"))
+            yield draw(pic, s, n, caption_at(cues, cue, s, style), faces, style)
+        if kind == "triptych":
+            for _, clip in feeds:
+                next(clip, None)
+        if s.get("file") and not s.get("still"):
+            next(video, None)
 
 
 def preview(path, output, width):
