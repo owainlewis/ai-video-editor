@@ -193,6 +193,9 @@ describe("script reels", () => {
       const jazz = join(dir, "alt/ES_You Took My Breath Away - Magnus Ludvigsson.mp3");
       writeFileSync(jazz, "");
       expect(reelMusic(dir)).toBe(jazz);
+      const bed = join(dir, "ES_Salt Lamp - Jobii.mp3");
+      writeFileSync(bed, "");
+      expect(reelMusic(dir)).toBe(bed);
       expect(reelMusic(dir, "top.wav")).toBe(join(dir, "top.wav"));
       expect(reelMusic(dir, "alt/second.mp3")).toBe(join(dir, "alt/second.mp3"));
       expect(() => reelMusic(dir, "../top.wav")).toThrow("existing file");

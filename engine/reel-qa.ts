@@ -8,6 +8,8 @@ export type Shot = Beat & {
   support: string;
   subjects: { name: string }[];
   source?: string;
+  example?: { view: string };
+  insert?: { kind: string };
   clip?: string;
   wide?: boolean;
   screen?: { size: number[] };
@@ -87,6 +89,13 @@ export function audit(shots: Shot[], frames: Finding[], lufs: number, peak: numb
   if (peak > -1) issues.push({ at: 0, code: "peak", message: "True peak above −1 dBTP. Check the mix." });
   if (lufs < -18 || lufs > -11) issues.push({ at: 0, code: "level", message: "Check the voice and music balance." });
   const textOnly = (s?: Shot) => s?.support === "canvas" && (s.graphic === "title" || s.graphic === "passage");
+  // Cut speed alone can hide a run of stock images and restated narration.
+  // Suggest one concrete pickup at the action, with the existing jump control.
+  const placeholder = (s: Shot) => s.support === "canvas" &&
+    !s.change && !s.screen && !s.population && s.insert?.kind !== "proof" &&
+    ["title", "passage", "quote", "tools", "action", "location", "illustration", "cover", "cutaway"].includes(s.graphic) &&
+    (!s.example || s.example.view === "cover" || s.example.view === "bridge");
+  const action = /\b(?:click|tap|open|type|select|paste|choose|upload|install|drag|press|run|enter)\b/i;
   for (const [i, s] of shots.entries()) {
     const add = (code: string, message: string) => issues.push({ at: s.at, code, message });
     if (
@@ -101,6 +110,11 @@ export function audit(shots: Shot[], frames: Finding[], lufs: number, peak: numb
       )
     )
       add("reaction", "Is this your reaction? Otherwise cut to the result.");
+    if (placeholder(s) && action.test(s.text) && s.kind !== "cta" &&
+        !issues.some(f => f.code === "pickup") &&
+        (i === 0 || placeholder(shots[i-1])) && i + 1 < shots.length && placeholder(shots[i+1])) {
+      add("pickup", "Show this action and its result. Add a screen recording with [show: clip.mp4] on this line.");
+    }
     if (s.source && shots[i - 1]?.source && shots[i - 2]?.source && !shots[i - 3]?.source)
       add("stock", "Three B-roll shots in a row. Show the actual step or result.");
     if (s.graphic === "stat" && s.focus.endsWith("%") && s.lines.join(" ").includes(s.focus))

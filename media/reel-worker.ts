@@ -10,6 +10,7 @@ import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from
 import { improves, repairs, restoreRegressions, regressions, type Review } from "../engine/reel-qa.ts";
 import { inspectReel } from "./reel-qa.ts";
 import { storyboard, highlights } from "../engine/reel-storyboard.ts";
+import { examples, timeExample, type Example, type Choice } from "../engine/reel-examples.ts";
 import { direct, type Insert } from "../engine/reel-director.ts";
 import { timeSequence, isReversal, openingTitle, mountScreens, sequencePlan, type Sequence } from "../engine/reel-sequences.ts";
 import { matchTake, timedWords, type Segment } from "../engine/reel-timing.ts";
@@ -214,7 +215,7 @@ function produce() {
           music?: boolean;
           picks?: Record<number, string>;
           frames: number;
-          shots: { at: number; sequence?: Sequence; background?: Insert; insert?: Insert & { visible?: number } }[];
+          shots: { at: number; example?: Example; sequence?: Sequence; background?: Insert; insert?: Insert & { visible?: number } }[];
         }>(join(dir, "renders", draft.faceless.replace(/\.mp4$/, ".json")))
       : undefined;
   const clips = reelAssets(paths.broll, true).filter((f) => !relative(paths.broll, f).startsWith("captures/"));
@@ -262,6 +263,7 @@ function produce() {
   const picks = editorial ? (prior?.picks ?? selectPhrases(beats)) : undefined;
   const visuals = attachDirections(beats, draft.visuals?.map(v => Visual.parse(v)));
   const panels = editorial ? storyboard(beats, cues, visuals, picks) : undefined;
+  const stories = editorial && existsSync(join(reelRuntime, "detail-v5"));
   function decisions() {
     if (!panels) return [];
     if (prior) return prior.shots;
@@ -283,12 +285,15 @@ function produce() {
       assets.footage.filter((f) => !backdrops.has(f)),
       history(dir),
     );
-    return mountScreens(
+    const mounted = mountScreens(
       plan.map((p, i) => ({ sequence: p.sequence, insert: p.insert ?? fallback[i] })),
       beats,
     );
+    return stories ? examples(beats, panels, mounted, visuals, assets.footage) : mounted;
   }
-  const choices = decisions();
+  if (prior?.shots.some(s => s.example) && !stories)
+    throw new Error("Run npm run reel:setup to match this draft’s examples to your recording.");
+  const choices: Choice[] = decisions();
   const reserved = new Set(choices.flatMap(c => [c.insert?.asset, c.sequence?.backdrop]));
   const plates = clips.map(path => relative(paths.broll, path))
     .filter(name => name.startsWith("atmosphere/") && !reserved.has(name));
@@ -310,6 +315,8 @@ function produce() {
       ? prepareScreen(paths.broll, beat.capture, i, length, previous, follow ? captions : undefined, control)
       : undefined;
     const pick = choices[i]?.insert;
+    const illustration = choices[i]?.example;
+    const example = illustration && timeExample(illustration, captions);
     const motif = choices[i]?.sequence;
     let sequence = motif && timeSequence(motif, captions);
     let insert;
@@ -376,7 +383,12 @@ function produce() {
       direction?.kind === "passage" && !control && !beat.capture && !beat.change && !beat.population &&
       !sequence && (!insert || insert.kind === "location") && isReversal(beat, length);
     if (interruption) interrupted = true;
-    const pattern = interruption ? null : intro ? /click|tap/i : screen?.scan && screen.scan.details.length > 1 ? /key/i
+    const pattern = example
+      ? ["pause", "cover", "bridge"].includes(example.view) ? null
+        : ["thread", "brief"].includes(example.view) ? /key/i
+        : ["send", "sort"].includes(example.view) ? /whoosh/i
+        : /click|tap/i
+      : interruption ? null : intro ? /click|tap/i : screen?.scan && screen.scan.details.length > 1 ? /key/i
       : screen?.scan || directedCapture ? /click|tap/i : sequence
       ? sequence.layout === "terminal" || sequence.layout === "prompt"
         ? /key/i
@@ -400,7 +412,8 @@ function produce() {
         population: direction.kind === "stat" || direction.kind === "capture" ? beat.population : undefined,
         support: "canvas",
         ...(direction.kind === "stat" ? { lines: direction.lines } : {}),
-        graphic: interruption || screen?.full ? "cutaway" : sequence?.layout ?? insert?.kind ?? direction.kind,
+        example,
+        graphic: example?.view === "pause" || example?.view === "bridge" ? "cutaway" : example?.view ?? (interruption || screen?.full ? "cutaway" : sequence?.layout ?? insert?.kind ?? direction.kind),
         sequence,
         intro,
         ...(interruption && { interruption }),
@@ -429,8 +442,9 @@ function produce() {
         const resume = shots[i + 1].at - 0.08;
         return [",volume='clip(max((" + s.at + "-t)/0.11,(t-" + resume + ")/0.3),0,1)':eval=frame"];
       }
-      if (!s.scene || !visuals.get(i)?.dropMusic) return [];
-      const at = s.at + s.reveal;
+      const turn = s.example && ["pause", "route", "average"].includes(s.example.view);
+      if (!turn && (!s.scene || !visuals.get(i)?.dropMusic)) return [];
+      const at = s.at + (turn ? s.example!.cue : s.reveal);
       return [",volume='clip(max((" + at + "-t)/0.11,(t-" + at + "-0.46)/0.38),0,1)':eval=frame"];
     }).join("");
     const mix =
@@ -457,7 +471,7 @@ function produce() {
   }
   const frames = Math.ceil(duration * 30);
   const changes = editorial ? shots.map(() => "cut") : transitions(shots);
-  const demo = editorial && (!!shots[0].intro || beats.filter(b => b.capture).length >= Math.max(3, beats.length / 2));
+  const demo = editorial && (shots.some(s => s.example) || !!shots[0].intro || beats.filter(b => b.capture).length >= Math.max(3, beats.length / 2));
   const hero = visuals.get(0);
   const opener = demo && hero?.kind === "capture" && !hero.target && (!hero.lift || hero.lift[3] <= 0.5) && !beats[0].change &&
     !beats[0].population && shots[0].screen && shots[0].screen.size[1] <= 600 &&

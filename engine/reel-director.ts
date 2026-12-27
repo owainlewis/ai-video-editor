@@ -25,7 +25,7 @@ function terms(text: string) {
   ];
 }
 const specific =
-  /^(?:github|notion|gmail|linear|slack|claude|codex|figma|jira|outlook|stripe|postgres|zoom|devtools|chatgpt|obsidian|browser|youtube|docker|kubernetes|dns|mcp|typescript)$/;
+  /^(?:chrome|chatgpt|grok|gemini|github|notion|gmail|linear|slack|claude|codex|figma|jira|outlook|stripe|postgres|zoom|devtools|obsidian|browser|youtube|docker|kubernetes|dns|mcp|typescript)$/;
 
 const negative = /\b(?:no|never|nothing|not|without|cannot|\w+n['’]t)\b/i;
 
@@ -45,8 +45,15 @@ function headline(text: string, panel: Panel) {
       /(?:\b(?:my|an?|the|your|that|is|are|as|for|be|this|on|to|it's|of|we|you|and|in|have|it|our|can|so|with|from|at|there|but|could|will|use|need|you|very|just|studied|when|how)\b|[,;:])/i,
     )
     .map((s) => s.trim())
-    .filter((s) => s.length <= 30 && terms(s).length);
+    .filter((s) => /^[\p{L}\p{N}]/u.test(s) && s.length <= 30 && terms(s).length);
   return phrases.sort((a, b) => b.length - a.length)[0] ?? "";
+}
+
+// A neutral photographic background must never place an unrelated
+// named product in a worked example.
+export function generalFootage(asset: string) {
+  const neutral = /^(?:atmosphere\/)|(?:^|[-_ /])(?:desk|laptop|office|keyboard|typing|b[-_ ]?roll)(?:[-_. /]|$)|^[\d _-]+\./i;
+  return neutral.test(asset) && !describe(asset).keys.some(k => specific.test(k));
 }
 
 function describe(asset: string) {
@@ -140,10 +147,7 @@ export function direct(
         const match = keys.filter((k) => spoken[i].includes(k));
         // An unrelated product demo is worse than a plain panel. Only generic
         // coverage can stand in for a missing photographed action.
-        const general =
-          /^(?:atmosphere\/)|(?:^|[-_ /])(?:desk|laptop|office|keyboard|typing|b[-_ ]?roll)(?:[-_. /]|$)|^[\d _-]+\./i.test(
-            asset,
-          );
+        const general = generalFootage(asset);
         const products = keys.filter((k) => specific.test(k));
         const eligible = products.length ? products.every((k) => match.includes(k)) : general || match.length > 0;
         return { asset, match, eligible, weight: match.length * 4 - prior.filter((f) => f === asset).length };
@@ -169,6 +173,7 @@ export function direct(
       kind = opening === "location" ? "location" : "cutaway";
     } else if (i >= 2 && inserts[i - 2]?.kind === "location") kind = "cutaway";
     let label = headline(beats[i].text, panel);
+    if (!/[\p{L}\p{N}]/u.test(label)) label = "";
     if (!i && lead?.label) label = lead.label;
     if (!i && (!label || label.split(/\s+/).length < 2) && !negative.test(beats[0].text)) {
       // A weak introductory clause can borrow the subject of the upcoming demonstration.

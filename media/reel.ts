@@ -29,7 +29,8 @@ export function reelAssets(dir: string, video = false, depth = 0): string[] {
 
 export function reelMusic(dir: string, choice?: string) {
   const tracks = reelAssets(dir);
-  if (!choice) return tracks.find((file) => /You Took My Breath Away - Magnus Ludvigsson/i.test(file)) ?? tracks[0];
+  if (!choice) return tracks.find((file) => /Salt Lamp - Jobii/i.test(file)) ??
+    tracks.find((file) => /You Took My Breath Away - Magnus Ludvigsson/i.test(file)) ?? tracks[0];
   const track = tracks.find((file) => relative(dir, file) === choice);
   if (!track) throw new Error("Choose an existing file from the reel music folder.");
   return track;

@@ -12,6 +12,7 @@ mod editorial;
 #[path = "../../output.rs"]
 mod output;
 mod sequences;
+mod examples;
 
 #[derive(Deserialize)]
 struct Cut {
@@ -62,6 +63,7 @@ struct Shot {
     insert: Option<Insert>,
     sequence: Option<sequences::Sequence>,
     intro: Option<sequences::Intro>,
+    example: Option<examples::Example>,
     #[serde(default)]
     interruption: bool,
     background: Option<Insert>,
@@ -94,6 +96,7 @@ fn reveal_duration(cue: f32, len: f32, preferred: f32) -> f32 {
 
 impl Shot {
     fn cue(&self, len: f32) -> f32 {
+        if let Some(example) = &self.example { return example.cue; }
         if let Some(intro) = &self.intro {
             return intro.at;
         }
@@ -300,6 +303,9 @@ impl Video for Cut {
             .get(i + 1)
             .map_or(self.frames as f32 / 30., |x| x.at);
         let len = end - s.at;
+        if let Some(example) = &s.example {
+            return example.render(s, ctx, &frame, t, len, now);
+        }
         if s.interruption {
             let size = sequences::fit(&s.text, 82., 890.);
             return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
