@@ -298,6 +298,96 @@ impl Sequence {
         svgr!(<g>{head}<g transform={tr}>{shadow}{screen}{matte}</g>{lift}</g>)
     }
 
+    pub(super) fn disconnects(&self, len: f32) -> Option<[f32; 2]> {
+        if self.layout != "ports" || self.lines.len() != 2 {
+            return None;
+        }
+        Some(std::array::from_fn(|i| {
+            self.points
+                .as_ref()
+                .and_then(|v| v.get(i))
+                .copied()
+                .unwrap_or(i as f32 * len * 0.48)
+        }))
+    }
+
+    // An illustrated patch bay. Leave the physical slots in place when the
+    // connection fails. Only the tiny status lights and the plugs should move.
+    fn ports<'a>(&'a self, t: f32, len: f32) -> Svgr<'a> {
+        let title = heading(&self.title, 171., INK);
+        let times = self.disconnects(len).unwrap();
+        let sockets = self.lines.iter().enumerate().map(|(i,label)|{
+            let at=times[i];
+            let p=ease(t,at,0.31);
+            let x=315.+450.*i as f32;
+            let glow=1.-ramp(t,at+0.09,0.35);
+            let pins=(0..8).map(|j|svgr!(<rect x={-72+j*19} y="-47" width="10" height="46" rx="2" fill="#c1a777"/>)).collect::<Vec<_>>();
+            let ribs=(0..5).map(|j|svgr!(<rect x="-48" y={153+j*15} width="96" height="10" rx="5" fill="#46484a"/>)).collect::<Vec<_>>();
+            let size=fit(label,55.,333.);
+            let tr=format!("translate({x} 538)");
+            let plug=format!("translate(0 {})", 206.*p);
+            svgr!(<g transform={tr}>
+              <rect x="-181" y="-153" width="362" height="285" rx="22" fill="#deded7" stroke="#bbbbaf" stroke-width="2"/>
+              <rect x="-144" y="-120" width="288" height="218" rx="10" fill="#3a3b39"/>
+              <path d="M-111 -82H111V46H62V76H-62V46H-111Z" fill="#111212"/>
+              {pins}
+              <circle cx="-115" cy="74" r="9" fill="#82847e"/>
+              <circle cx="-115" cy="74" r="10" fill="#ff5532" opacity={p}/>
+              <circle cx="-115" cy="74" r="18" fill="#ff5532" opacity={p*glow*0.45}/>
+              <g fill={INK} transform={plug}>
+                <path d="M-25 150H25V1550H-25Z"/>
+                <rect x="-86" y="-51" width="172" height="177" rx="15" fill="#343434"/>
+                <rect x="-91" y="-26" width="182" height="157" rx="13" fill="#171918"/>
+                <rect x="-63" y="-14" width="126" height="14" rx="6" fill="#454544"/>
+                <path d="M-62 111H62L41 247H-41Z"/>
+                {ribs}
+              </g>
+              <rect x="-189" y="-257" width="378" height="90" rx="7" fill={SHEET}/>
+              <text x="0" y="-193" font-size={size} font-family="Inter" font-weight="700" fill={INK} text-anchor="middle">{label.as_str()}</text>
+            </g>)
+        }).collect::<Vec<_>>();
+        let framing = format!(
+            "translate(540 510) scale({}) translate(-540 -510)",
+            1. + 0.045 * ramp(t, 0., len)
+        );
+        svgr!(<g transform={framing}>
+           <rect x="-20" y="333" width="1120" height="391" fill="#e9e8e1"/>
+           {sockets}{title}
+        </g>)
+    }
+
+    // One illustrative paste. The values are explicitly supplied by the editor.
+    fn sheet<'a>(&'a self, t: f32, len: f32) -> Svgr<'a> {
+        let p = ease(t, self.cue, 0.20_f32.min((len - self.cue).max(0.01) * 0.7));
+        let labels=self.lines.iter().enumerate().map(|(i,value)|{
+            let x=if i%2==0 {111} else {396};
+            let size=fit(value,52.,if i%2==0 {227.} else {629.});
+            let head=i<2;
+            svgr!(<text x={x} y={if head{453.}else{581.+12.*(1.-p)}} font-family="Inter" font-size={size} font-weight={if head{"700"}else{"400"}} fill={INK} opacity={if head{1.}else{p}}>{value.as_str()}</text>)
+        }).collect::<Vec<_>>();
+        let cursor = format!(
+            "translate({} {})",
+            316. + 128. * (1. - p),
+            612. + 120. * (1. - p)
+        );
+        let title = fit(&self.title, 48., 880.);
+        svgr!(<g>
+          <rect y="188" width="1080" height="620" fill="#fefefe"/>
+          <rect y="188" width="1080" height="108" fill="#175d42"/>
+          <text x="56" y="258" font-size={title} font-family="Inter" font-weight="700" fill="#fff">{self.title.as_str()}</text>
+          <rect y="296" width="1080" height="72" fill="#e3eae4"/>
+          <rect y="368" width="80" height="440" fill="#e3eae4"/>
+          <path d="M80 296V808 M370 296V808 M0 368H1080 M0 496H1080 M0 624H1080 M0 752H1080" stroke="#c6cfc8" stroke-width="2"/>
+          <g font-family="JetBrains Mono" font-size="36" text-anchor="middle" fill="#42574b">
+            <text x="224" y="345">{"A"}</text><text x="726" y="345">{"B"}</text>
+            <text x="40" y="445">{"1"}</text><text x="40" y="573">{"2"}</text><text x="40" y="701">{"3"}</text>
+          </g>
+          <rect x="81" y="496" width={289.+700.*p} height="128" fill="#cae9d8" fill-opacity="0.52" stroke="#187553" stroke-width="5"/>
+          {labels}
+          <g transform={cursor}><path d="M0 0L13 72L29 49L52 81L65 71L42 39L68 36Z" fill="#151716" stroke="#fff" stroke-width="4"/></g>
+        </g>)
+    }
+
     pub(super) fn render<'a>(
         &'a self,
         s: &'a Shot,
@@ -306,6 +396,7 @@ impl Sequence {
         t: f32,
         len: f32,
         now: f32,
+        demo: bool,
     ) -> Svgr<'a> {
         let (ink, accent, paper) = if self.light {
             (INK, JADE, SHEET)
@@ -315,6 +406,8 @@ impl Sequence {
         let art = match self.layout.as_str() {
             "flow" | "queue" => self.flow(t, len, ink, accent, paper),
             "prompt" => self.prompt(t, len, ink),
+            "ports" if self.lines.len() == 2 => self.ports(t, len),
+            "sheet" if self.lines.len() == 4 => self.sheet(t, len),
             "folder" => self.folder(t, len, ink),
             "terminal" => self.terminal(t, len, ink),
             "print" if s.insert.is_some() => {
@@ -346,7 +439,8 @@ impl Sequence {
                 .video_frame_at(ctx, file, now.into(), None)
                 .unwrap()
                 .into_image();
-            return svgr!(<g>{bg}<image href={video.href()} x="0" y="1224" width="1080" height="696"/></g>);
+            let (x, y, w, h) = detail::presenter(demo);
+            return svgr!(<g>{bg}<image href={video.href()} x={x} y={y} width={w} height={h}/></g>);
         }
         bg
     }
@@ -355,6 +449,16 @@ impl Sequence {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn plug_sound_and_picture_share_two_onsets() {
+        let mut s: Sequence = serde_json::from_str(r#"{"layout":"ports","title":"Legacy","lines":["API","MCP"],"cue":0,"points":[0.3,1.7],"light":true}"#).unwrap();
+        assert_eq!(s.disconnects(3.), Some([0.3, 1.7]));
+        s.points = None;
+        assert_eq!(s.disconnects(2.), Some([0., 0.96]));
+        s.layout = "index".to_owned();
+        assert_eq!(s.disconnects(2.), None);
+    }
+
     #[test]
     fn typing_waits_for_late_audio_and_finishes_before_cut() {
         assert_eq!(typed(3.9, 4., 5., 0, 2), 0.);

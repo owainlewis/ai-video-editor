@@ -7,6 +7,15 @@ import { audit, inspectFrames, pixels, width } from "../engine/reel-qa.ts";
 const plan = (script: string) => scriptBeats(script).map((b, i) => scene(b, pictures(b, [], i), []));
 
 describe("editorial direction", () => {
+  it("retimes an optional music break on a directed reveal", () => {
+    const [beat] = scriptBeats("[show: demo.mp4] That tab just closed.");
+    const v = Visual.parse({ on: "closed", title: "Chrome", kind: "capture", dropMusic: true });
+    const art = pictures(beat, [], 0);
+    for (const at of [0.53, 1.2]) {
+      const shot = scene(beat, art, [{ at: 0, text: "That tab just" }, { at, text: "closed." }], v);
+      expect(shot).toMatchObject({ reveal: at, dropMusic: true });
+    }
+  });
   it("chooses concrete pictures without inventing values for the file", () => {
     const shots = plan("Open REVIEW.md.\nRun `git status`.\n4 tests failed.\nDraft becomes review.\nComment GUIDE.");
     expect(shots.map((x) => x.kind)).toEqual(["file", "terminal", "stat", "sequence", "comment"]);

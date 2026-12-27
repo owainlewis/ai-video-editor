@@ -94,3 +94,16 @@ The visual question is why the tab disappeared. Open on it closing, then show th
 The first Studio pass showed a canned prompt and then the actual one. The next pass removed the duplicate but arrived at the plugin at 6.84s, after the speaker had started that sentence at about 4.66s. A frame review alone missed the lag. Check the recording against the start of each clause before judging motion. On the next pass the pointer obscured the answer for too long. Let the pointer leave and pull back from the field label to its value.
 
 The reference uses the presenter's hand to guide the viewer. Our desk shots bridge cuts in the original lecture. A better source take would keep the presenter in view through the result and record a close angle of the actual click. The faceless draft is useful for testing comprehension before that shoot.
+
+## Where the split moves
+
+I checked four more examples in the Instagram player. These times describe frames seen during playback. I sampled sections of each.
+
+* The [design demo](https://www.instagram.com/rpn/reel/DfhuN7yAX8P/) shows a wireframe at 2.9s, a terminal around 6s and a gallery around 10s. A black tab of mono type sits on the centre seam. Around 19.5s a close view of the product fills the frame. The split returns by 24s and a comparison slider moves across the design around 27s.
+* The [computer demo](https://www.instagram.com/rpn/reel/Dg8kAR9JhfH/) puts the presenter in the bottom quarter at 7.7s. The image narrows around 12s. At 15.5s and 19s the halves are equal. At 29s the monitor leans above a smaller presenter. The captions stay near the centre throughout.
+* In [ChatGPT](https://www.instagram.com/rpn/reel/Dd4WsE-Pd43/), serif and wide sans type meet on the split at 3s. The speaker holds a ball. The next two samples at 8s and 11.5s are full-frame talking head with small centred type.
+* [Studio automation](https://www.instagram.com/rpn/reel/DfP82wHpjx5/) uses landscape footage. Between 3s and 9s we move through the room and the caption switches from white sans to gold serif as the reply arrives. The continuous move lets the room supply the changes.
+
+In the revised Chrome cut the presenter occupies 792px of 1920. The original camera is an inset from a 4K lesson. A half-height crop took away too much of the room. The short version opens with a mixed-type title. The longer version starts with the problem, follows two disconnects, then brings back the speaker when the tab closes. Give the whole frame to the real thread and finish with an example spreadsheet row. The title came from the recorded response. No spreadsheet tool ran during that recording.
+
+For review, check that the first frame identifies the problem, the browser tab can be seen closing, the music break lands there and the last value is readable. A correct transcript alone missed the beginning of the following word in an early version. Listen through the end and check both audio and video stream lengths after a trim.

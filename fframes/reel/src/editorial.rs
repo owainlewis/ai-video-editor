@@ -191,7 +191,8 @@ impl Scene {
                     }
                     return svgr!(<g><g transform="translate(0 -349)">{screen}</g><g transform="translate(0 352)">{diff}</g></g>);
                 }
-                if portrait && !title.is_empty() && s.population.is_none() && s.screen.as_ref().is_none_or(|c| c.scan.is_none()) {
+                let repeated = self.target.is_some() && self.lines.first().is_some_and(|line| line.eq_ignore_ascii_case(title));
+                if portrait && !repeated && !title.is_empty() && s.population.is_none() && s.screen.as_ref().is_none_or(|c| c.scan.is_none()) {
                     let head = label(title, -128., 148., PAPER);
                     let icon = if let Some(x) = s.subjects.first().filter(|x| {
                         matches!(
@@ -340,6 +341,7 @@ impl Scene {
         t: f32,
         len: f32,
         now: f32,
+        demo: bool,
     ) -> Svgr<'a> {
         let portrait = s.clip.is_none();
         // Keep the stage still. Only the part under discussion should move.
@@ -378,7 +380,8 @@ impl Scene {
                 .unwrap()
                 .into_image();
             if s.wide {
-                return svgr!(<g>{bg}{art}<image href={image.href()} x="0" y="1224" width="1080" height="696"/></g>);
+                let (x,y,w,h) = detail::presenter(demo);
+                return svgr!(<g>{bg}{art}<image href={image.href()} x={x} y={y} width={w} height={h}/></g>);
             }
             return svgr!(<g>{bg}{art}<image href={image.href()} x="0" y="1056" width="1080" height="864"/></g>);
         }

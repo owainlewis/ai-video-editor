@@ -47,7 +47,7 @@ export function capturePath(root: string, name: string) {
   }
   return dir;
 }
-export function screenSize(path: string) {
+export function screenSize(path: string, allowPortrait = false) {
   const result = run("ffprobe", [
     "-v",
     "error",
@@ -63,7 +63,9 @@ export function screenSize(path: string) {
   if (!video) throw new Error("Choose a screenshot or screen recording.");
   const portrait =
     Math.abs(video.side_data_list?.find((v: { rotation?: number }) => v.rotation)?.rotation ?? 0) % 180 === 90;
-  const size = portrait ? fitCapture(video.height, video.width) : fitCapture(video.width, video.height);
+  const size = portrait
+    ? fitCapture(video.height, video.width, allowPortrait)
+    : fitCapture(video.width, video.height, allowPortrait);
   if (size[0] < 480 || size[1] < 144)
     throw new Error(
       "Capture is too small to read. Record the detail at a larger browser zoom or use a bigger source (ideally 1080 × 864 or larger).",

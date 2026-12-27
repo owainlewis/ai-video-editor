@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, mkdirSync, writeFileSync, rmSync } from "node
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
 import type { IncomingMessage } from "node:http";
-import { alignTake, phrases, ReelInput, scriptBeats, spokenScript, reelCaption } from "../engine/reel.ts";
+import { narrationText, alignTake, phrases, ReelInput, scriptBeats, spokenScript, reelCaption } from "../engine/reel.ts";
 import { captionCues, pictures, screenTiming, fitCapture, splitScripts, transitions } from "../engine/reel-art.ts";
 import { capturePath, reelAssets, reelMusic } from "../media/reel.ts";
 import { reelRequest } from "../server/reels.ts";
@@ -135,6 +135,12 @@ describe("script reels", () => {
         .join(" "),
     ).toContain("/inspect in devtools");
   });
+  it("reads web domains aloud while retaining the original cue for the screen", () => {
+    const [beat] = scriptBeats("[show: page.png] Go to example.com");
+    expect(narrationText(beat.text)).toBe("Go to example dot com");
+    expect(beat.text).toBe("Go to example.com");
+    expect(narrationText("Open REVIEW.md at 1.25x")).toBe("Open review dot em dee at 1.25x");
+  });
   it("never enlarges a capture or narrates its source", () => {
     const [a, b] = scriptBeats("[show: captures/form.mp4] See this. Next line.");
     expect(a).toMatchObject({ text: "See this.", capture: "captures/form.mp4" });
@@ -145,6 +151,13 @@ describe("script reels", () => {
     expect(fitCapture(2160, 1728)).toEqual([1080, 864]);
     expect(fitCapture(1920, 1080)).toEqual([1080, 606]);
     expect(() => scriptBeats("[show: sample.mp4]")).toThrow();
+  });
+  it("gives a sharp vertical demo the full canvas without enlarging or losing the edges", () => {
+    expect(fitCapture(2160, 3840, true)).toEqual([1080, 1920]);
+    expect(fitCapture(962, 1710, true)).toEqual([962, 1710]);
+    expect(fitCapture(1080, 1920)).toEqual([486, 864]);
+    for (const [w, h] of [[1920, 1080], [720, 1280], [900, 2500], [1200, 1500]])
+      expect(fitCapture(w, h, true)).toEqual(fitCapture(w, h));
   });
   it("validates an entire batch before creating any projects", async () => {
     const dir = mkdtempSync(join(tmpdir(), "reels-"));

@@ -13,6 +13,7 @@ export const Visual = z
     on: z.string().trim().min(1).max(84),
     kind: z.enum(["example", "title", "file", "branches", "terminal", "sequence", "quote", "compare", "capture"]),
     title: line,
+    dropMusic: z.boolean().optional(),
     target: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
     lines: z.array(line).max(3).default([]),
   })

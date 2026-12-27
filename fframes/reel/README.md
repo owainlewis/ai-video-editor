@@ -11,7 +11,7 @@ On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `
 
 ## Default reel style
 
-New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a muted green selection. Changes land on the spoken cue. Recordings stay at their fitted size. A still can follow the words you say. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. Split shots place the illustration above the speaker with a fixed 192px off-white caption band. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
+New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a muted green selection. Changes land on the spoken cue. Recordings stay at their fitted size. A still can follow the words you say. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. Most split shots use a 192px off-white caption band. Screen-heavy demos put compact captions directly on the seam. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
 
 Separate up to ten scripts with `---` alone on a line. Generate once to queue them serially. Open individual drafts from Projects while the rest finish. The same API returns `{slugs: [...]}` for a batch. Each script can have up to 6,000 characters.
 
@@ -55,7 +55,11 @@ Record a close view of the action at source, ideally 2160 × 1728 or larger. Inc
 
 Run `npm run reel:setup` to update the renderer. With local Tesseract and its English data installed, editorial drafts can reframe a still named by `[show: …]`. Studio looks for unique words or short phrases from the narration on a single line of the image. It saves the coordinates and cue times, then moves over the original pixels, up to 1.75×. The pointer fades and the frame opens back out to show the answer. Ambiguous matches, missing OCR and clips under one second keep the fitted view. An explicit visual direction takes priority. Check the results on a phone, especially where short labels have long values.
 
-Use at least three named captures across half or more of the beats for the dark monospace caption band. A short first screen (up to 600px high after fitting) can carry a short italic title from a `capture` direction with no pointer. Put a portrait clip in `b-roll/atmosphere/` to let an interior screen with several targets take over the frame. Leave that folder empty to keep the split. An A-roll take can reuse the saved clip and realign the picture to the new voice. On the default English small model, Studio tries Whisper token timing and falls back to segment times if unavailable.
+With at least three named captures across half or more of the beats, Studio puts a short dark caption on the split. This crops about 6% from each side of the presenter. Keep hands and faces clear of the edges. A short first screen (up to 600px high after fitting) can carry an italic lead and bold final word from a `capture` direction with no pointer.
+
+For one full-height cutaway use a portrait recording at least 900 × 1440 with width divided by height between 5/9 and 3/4. Allow at least a second of speech. With no explicit direction, population or diff, the editorial renderer fits the recording to the portrait canvas, keeping the edges. Check text under the subtitle and cut back to the presenter on the next line.
+
+ Put a portrait clip in `b-roll/atmosphere/` to let an interior screen with several targets take over the frame. Leave that folder empty to keep the split. An A-roll take can reuse the saved clip and realign the picture to the new voice. On the default English small model, Studio tries Whisper token timing and falls back to segment times if unavailable.
 
 ## Editing
 
@@ -115,11 +119,12 @@ Pass optional `visuals` to the same POST. Pick an exact phrase within one senten
 }
 ```
 
-Supply your own layout.png in the captures folder. A target is the fraction across and down the uncropped image. The capture headline appears only in portrait. Add one `lines` entry alongside `target` to call out an exact value at readable size. Verify this text against the source. Studio draws it from your instruction. One direction per beat. Use a unique phrase, including its case. A capture requires a `[show]` line. A `[change]` cue already directs its own shot.
+Supply your own layout.png in the captures folder. A target is the fraction across and down the uncropped image. The capture headline appears in portrait and on eligible demo openers. Add one `lines` entry alongside `target` to call out an exact value at readable size. Verify this text against the source. Studio draws it from your instruction. One direction per beat. Use a unique phrase, including its case. A capture requires a `[show]` line. A `[change]` cue already directs its own shot.
 
 - **branches** highlights the first of two labels and rules out the second. Check that choice yourself.
 - **example** shows two supplied lines in order. For example, `{"on":"whole cents","kind":"example","title":"Checkout","lines":["10¢ + 20¢","30¢"]}` reveals the second line at the cue. Studio displays the supplied values literally and never executes them.
 - **compare** replaces the first line with the second in a diff. **sequence** shows two or three steps.
+- Add `"dropMusic": true` to a directed visual for an interruption. The score fades down over 110ms, stays out for 460ms from the selected phrase and returns over 380ms. This leaves the voice and effects in place. Use sparingly.
 - **file**, **quote** and **title** take optional supporting lines. **terminal** types its title. A title or supporting line can have up to 32 characters.
 - Edit as new preserves the directions when changing speed. Rewriting the script in the text box clears the directions to avoid attaching a cue to the wrong sentence. Use separate requests for individually directed scripts.
 
@@ -156,8 +161,28 @@ Keep titles and individual lines within 28 characters. The default background is
 | Layout | Content |
 | --- | --- |
 | print | A screen relative to captures/auto. Optionally use a vertical focus interval from 0 to 1 or one to two verified excerpt lines. |
+| ports | Two labels on an illustrated patch panel. Match one complete phrase that rules out both labels in order. Use `light: true`. The plugs release on the spoken labels when both are recognised in sequence. |
+| sheet | Two column labels followed by two supplied cell values. Use `light: true`. This is an illustration. Check both values against the source and name it as an example. |
 | queue, flow | Three labels in order. Dots show a conceptual bottleneck or movement. |
 | folder, index | Two to four files or two to five numbered items. |
 | prompt, terminal | One to three lines of example input or up to five lines in a terminal. Studio only displays these. |
 
 The matcher uses words and phrases. Check meaning and verify excerpts against your own footage. A missing screen or invalid cue leaves the ordinary planner available. Keep the most relevant material in the approved folder. See the [screening checklist](../../docs/studies/visual-interest.md).
+
+
+To try the two illustration cues, include these entries in the local array. The first cue uses the negative phrase so a positive statement about the API cannot trigger it. Keep the field and value specific to your example.
+
+```json
+[
+  {
+    "on": ["don't have an API, they don't have an MCP server"], "opening": true,
+    "layout": "ports", "light": true, "title": "Legacy software",
+    "lines": ["API", "MCP server"]
+  },
+  {
+    "on": ["spreadsheet"], "topic": ["page audit"],
+    "layout": "sheet", "light": true, "title": "Example page audit",
+    "lines": ["Field", "Value", "Page title", "Engineering team"]
+  }
+]
+```

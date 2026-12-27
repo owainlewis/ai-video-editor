@@ -24,7 +24,7 @@ export const Motif = z
     on: z.array(phrase).min(1).max(20),
     topic: z.array(phrase).max(12).default([]),
     title: item,
-    layout: z.enum(["print", "index", "flow", "queue", "terminal", "prompt", "folder"]),
+    layout: z.enum(["print", "sheet", "ports", "index", "flow", "queue", "terminal", "prompt", "folder"]),
     lines: z.array(item).max(5).default([]),
     backdrop: path.optional(),
     screen: path.optional(),
@@ -43,6 +43,8 @@ export const Motif = z
         (!m.focus || m.focus[1] - m.focus[0] >= 0.05)
       );
     if (m.screen || m.focus) return false;
+    if (m.layout === "ports" || m.layout === "sheet")
+      return !m.backdrop && m.light && m.lines.length === (m.layout === "ports" ? 2 : 4);
     if (m.layout === "folder") return m.lines.length >= 2 && m.lines.length <= 4;
     if (m.layout === "index") return m.lines.length >= 2;
     if (m.layout === "prompt") return m.lines.length > 0 && m.lines.length <= 3;
@@ -137,7 +139,15 @@ export function sequencePlan(
       return [];
     return spoken.flatMap((text, i) => {
       if (!eligible[i] || (m.opening && i !== 0)) return [];
-      const anchor = m.on.filter((a) => find(text, a) >= 0).sort((a, b) => words(b).length - words(a).length)[0];
+      const anchor = m.on.filter((a) => {
+        if (find(text, a) < 0) return false;
+        // Both disconnects must be explicitly authorised by the same phrase.
+        // A shared first clause can precede a different (or positive) second one.
+        if (m.layout !== "ports") return true;
+        const clause = words(a);
+        const first = find(clause, m.lines[0]);
+        return first >= 0 && find(clause.slice(first + words(m.lines[0]).length), m.lines[1]) >= 0;
+      }).sort((a, b) => words(b).length - words(a).length)[0];
       if (!anchor) return [];
       // Skip an illustrative request when the following captures demonstrate
       // the same subject. One shared product name alone is insufficient.

@@ -119,26 +119,99 @@ impl Scan {
     }
 }
 
-pub(super) fn subtitle(text: &str, y: f32) -> Svgr<'_> {
-    let size = (1500. / text.chars().count().max(1) as f32).min(59.);
+// Fill the space previously used by the solid caption strip without stretching.
+pub(super) fn presenter(demo: bool) -> (f32, f32, f32, f32) {
+    let h = if demo { 792. } else { 696. };
+    let w = 1080. * h / 696.;
+    ((1080. - w) / 2., 1920. - h, w, h)
+}
+
+fn display_words(text: &str, source: &str) -> String {
+    if source.contains('`')
+        || source
+            .split_whitespace()
+            .any(|w| w.starts_with('-') && w.len() > 1)
+    {
+        return text.to_owned();
+    }
+    text.split_whitespace()
+        .map(|word| {
+            if word
+                .trim_end_matches('.')
+                .contains(['/', '.', '_', '@', '='])
+            {
+                word.to_owned()
+            } else {
+                word.to_ascii_uppercase()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+// Keep the caption on the same baseline through a takeover. Leave both
+// pictures visible either side of a short piece of type.
+pub(super) fn subtitle<'a>(text: &'a str, source: &str, y: f32) -> Svgr<'a> {
+    let words = display_words(text, source);
+    let n = words.chars().count().max(1) as f32;
+    let size = (1420. / n).min(46.);
+    let w = size * n * 0.6 + 36.;
     svgr!(<g>
-        <rect y={y-96.} width="1080" height="192" fill="#0e0f10"/>
-        <text x="540" y={y+size*0.33} font-size={size} font-family="JetBrains Mono" fill="#f9f8ef" text-anchor="middle" letter-spacing={-0.04*size}>{text}</text>
+        <rect x={(1080.-w)/2.} y={y-37.} width={w} height="74" rx="11" fill="#111112" opacity="0.94"/>
+        <text x="540" y={y+size*0.35} font-size={size} font-family="JetBrains Mono" fill="#fcfbf6" text-anchor="middle">{words}</text>
     </g>)
 }
 
-pub(super) fn opening(text: &str, t: f32, wide: bool) -> Svgr<'_> {
-    let size = (1430. / text.chars().count().max(1) as f32).min(136.);
-    let y = if wide { 166. } else { 415. };
-    let a = ease(t, -0.1, 0.43);
-    svgr!(<g transform={format!("translate(540 {})",y+60.*(1.-a))} opacity={a}>
-        <text font-family="Georgia" font-style="italic" text-anchor="middle" font-size={size} letter-spacing={-size*0.043} fill="#ffdc89">{text}</text>
+pub(super) fn opening(text: &str, t: f32, wide: bool, reveal: f32) -> Svgr<'_> {
+    let y = if wide { 915. } else { 1347. };
+    let a = ease(t, -0.12, 0.38);
+    let Some((lead, last)) = text
+        .trim()
+        .rsplit_once(' ')
+        .filter(|(l, r)| l.len() <= 18 && r.len() <= 11 && r.chars().all(char::is_alphabetic))
+    else {
+        let size = (1190. / text.chars().count().max(1) as f32).min(124.);
+        return svgr!(<g transform={format!("translate(540 {})",y+64.+30.*(1.-a))} opacity={a}>
+            <text font-family="Georgia" font-style="italic" text-anchor="middle" font-size={size} letter-spacing={-size*0.043} fill="#fff7df">{text}</text>
+        </g>);
+    };
+    let label = last.to_uppercase();
+    let size = (980. / label.chars().count().max(1) as f32).min(139.);
+    let intro = (1060. / lead.chars().count().max(1) as f32).min(80.);
+    let hit = ease(t, (reveal - 0.16).clamp(0., 0.18), 0.29);
+    let tr = format!("translate(540 {})", y + 20. * (1. - a));
+    let tr2 = format!("translate(0 {}) scale(1.19 0.92)", 106. + 30. * (1. - hit));
+    svgr!(<g transform={tr} opacity={a}>
+        <text font-family="Georgia" font-style="italic" text-anchor="middle" font-size={intro} letter-spacing={-intro*0.045} fill="#fff7df">{lead}</text>
+        <g transform={tr2} opacity={hit}>
+            <text font-family="Inter" font-weight="700" text-anchor="middle" font-size={size} letter-spacing={-size*0.052} fill="#fffdf5" stroke="#fffdf5" stroke-width="3">{label}</text>
+        </g>
     </g>)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserve_literal_commands_and_urls() {
+        assert_eq!(
+            display_words("git status", "Run `git status`"),
+            "git status"
+        );
+        assert_eq!(display_words("--dry-run", "Use --dry-run"), "--dry-run");
+        assert_eq!(display_words("open MySite.dev", ""), "OPEN MySite.dev");
+    }
+
+    #[test]
+    fn caption_seam_preserves_presenter_aspect() {
+        assert_eq!(presenter(false), (0., 1224., 1080., 696.));
+        let (x, y, w, h) = presenter(true);
+        assert_eq!(y, 1128.);
+        assert_eq!(y + h, 1920.);
+        assert_eq!(x + w / 2., 540.);
+        assert!((w / h - 1080. / 696.).abs() < 0.00001);
+    }
 
     #[test]
     fn camera_keeps_corner_targets_visible_and_limits_zoom() {

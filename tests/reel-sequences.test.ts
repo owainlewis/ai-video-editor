@@ -26,6 +26,34 @@ function plan(text: string, motifs: Motif[] = [card], assets = [file], locked = 
   return sequencePlan(beats, panels, locked, assets, motifs);
 }
 describe("automatic visual cues", () => {
+  it("disconnects each input when the speaker names it, and respects the negative cue", () => {
+    const cue = Motif.parse({
+      layout: "ports", title: "Legacy software", on: ["don't have an API, they don't have an MCP server"], lines: ["API", "MCP server"], light: true,
+    });
+    const phrase = "They don't have an API, they don't have an MCP server.";
+    const sequence = plan(phrase, [cue])[0].sequence!;
+    const points = (at: number) => timeSequence(sequence, [
+      { text: "They don't have an", at: 0 }, { text: "API, they", at: 0.43 },
+      { text: "don't have an MCP", at }, { text: "server", at: at + 0.33 },
+    ]).points;
+    expect(points(1.4)).toEqual([0.43, 1.4]);
+    expect(points(2)).toEqual([0.43, 2]);
+    expect(plan("They have an API.", [cue])[0].sequence).toBeUndefined();
+    expect(plan("They don't have an API, but they have an MCP server.", [cue])[0].sequence).toBeUndefined();
+    expect(plan(phrase, [{ ...cue, on: ["don't have an API"] }])[0].sequence).toBeUndefined();
+    expect(plan(phrase, [cue], [], new Map([[0, true]]))[0].sequence).toBeUndefined();
+    expect(Motif.safeParse({ ...cue, lines: ["API"] }).success).toBe(false);
+  });
+  it("only illustrates a supplied spreadsheet row in the matching context", () => {
+    const row = Motif.parse({
+      layout: "sheet", title: "Example", on: ["spreadsheet"], topic: ["audit"], light: true,
+      lines: ["Field", "Value", "Owner", "Sam"],
+    });
+    expect(plan("Copy this audit to a spreadsheet.", [row])[0].sequence?.lines).toEqual(row.lines);
+    expect(plan("Copy these orders to a spreadsheet.", [row])[0].sequence).toBeUndefined();
+    expect(Motif.safeParse({ ...row, lines: row.lines.slice(0,3) }).success).toBe(false);
+    expect(Motif.safeParse({ ...row, light: false }).success).toBe(false);
+  });
   it("reserves one screen for the most specific phrase", () => {
     const result = plan("Open a pull request on GitHub.\nReview this pull request.");
     expect(result[0]).toEqual({});

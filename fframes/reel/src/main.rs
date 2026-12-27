@@ -36,6 +36,8 @@ struct Subject {
 }
 #[derive(Deserialize)]
 struct Capture {
+    #[serde(default)]
+    full: bool,
     scan: Option<detail::Scan>,
     file: String,
     size: [usize; 2],
@@ -55,6 +57,8 @@ struct Insert {
 }
 #[derive(Deserialize)]
 struct Shot {
+    #[serde(default)]
+    text: String,
     insert: Option<Insert>,
     sequence: Option<sequences::Sequence>,
     background: Option<Insert>,
@@ -255,6 +259,16 @@ impl Video for Cut {
                     .shots
                     .get(i + 1)
                     .map_or(self.frames as f32 / 30., |s| s.at);
+                if let Some(sequence) = &shot.sequence
+                    && let Some(times) = sequence.disconnects(end - shot.at)
+                {
+                    for at in times {
+                        a.push(
+                            AudioTrack::new(sound, Second(shot.at + at)..Eof).normalize_lufs(-31.),
+                        );
+                    }
+                    continue;
+                }
                 let lead = shot.cue(end - shot.at);
                 a.push(
                     AudioTrack::new(sound, Second((shot.at + lead).max(0.))..Eof)
@@ -282,12 +296,23 @@ impl Video for Cut {
             .as_ref()
             .and_then(|c| c.scan.as_ref())
             .zip(s.background.as_ref());
-        let film = if let Some((scan, plate)) = feature {
+        let full = s.screen.as_ref().filter(|c| c.full);
+        let film = if let Some(c) = full {
+            let [w, h] = c.size;
+            let still = frame
+                .video_frame_at(ctx, &c.file, t.into(), None)
+                .unwrap()
+                .into_image();
+            svgr!(<g>
+                <rect width="1080" height="1920" fill="#0e0f10"/>
+                <image href={still.href()} x={(1080-w)/2} y={(1920-h)/2} width={w} height={h}/>
+            </g>)
+        } else if let Some((scan, plate)) = feature {
             scan.feature(ctx, &frame, t, len, plate, s.wide)
         } else if let Some(sequence) = &s.sequence {
-            sequence.render(s, ctx, &frame, t, len, now)
+            sequence.render(s, ctx, &frame, t, len, now, self.demo)
         } else if let Some(scene) = &s.scene {
-            scene.film(s, ctx, &frame, t, len, now)
+            scene.film(s, ctx, &frame, t, len, now, self.demo)
         } else {
             let top = s.top(ctx, &frame, t, len);
             let top = if s.sustained && s.graphic == "stat" {
@@ -370,8 +395,8 @@ impl Video for Cut {
             .rev()
             .find(|c| c.at <= t)
             .unwrap_or(&s.captions[0]);
-        let band = if feature.is_some() || (self.demo && s.graphic != "cutaway") {
-            detail::subtitle(&cue.text, if s.wide { 1128. } else { 1520. })
+        let band = if full.is_some() || feature.is_some() || (self.demo && s.graphic != "cutaway") {
+            detail::subtitle(&cue.text, &s.text, if s.wide { 1128. } else { 1520. })
         } else if let Some(sequence) = s.sequence.as_ref().filter(|_| s.clip.is_none()) {
             editorial::subtitles(&cue.text, sequence.light)
         } else if s.insert.is_some() && (s.clip.is_none() || s.graphic == "cutaway") {
@@ -389,7 +414,7 @@ impl Video for Cut {
             let opener = if i == 0
                 && let Some(title) = &self.opener
             {
-                detail::opening(title, t, s.wide)
+                detail::opening(title, t, s.wide, s.reveal)
             } else {
                 svgr!(<g/>)
             };

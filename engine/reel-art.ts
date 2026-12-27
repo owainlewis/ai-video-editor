@@ -161,9 +161,12 @@ export function transitions(shots: { at: number; graphic: string }[]) {
   });
 }
 
-export function fitCapture(width: number, height: number) {
+export function fitCapture(width: number, height: number, portrait = false) {
   if (!Number.isFinite(width + height) || Math.min(width, height) < 2) throw new Error("Unreadable screen capture.");
-  const ratio = Math.min(1, 1080 / width, 864 / height);
+  // A portrait recording can occupy the full canvas for one cut. A tall
+  // sliver, low-resolution source or landscape screen still fits the panel.
+  const tall = portrait && width >= 900 && height >= 1440 && width / height >= 5 / 9 && width / height <= 0.75;
+  const ratio = Math.min(1, 1080 / width, (tall ? 1920 : 864) / height);
   return [width, height].map((v) => Math.floor((v * ratio) / 2) * 2) as [number, number];
 }
 

@@ -40,6 +40,16 @@ export type Beat = {
   lines: string[];
 };
 
+// Spoken-only substitutions must leave captions and screenshot anchors intact.
+export function narrationText(text: string) {
+  return text
+    .replaceAll("\x60", "")
+    .replace(/\b([\w-]+)\.md\b/gi, (_, file: string) => file.toLowerCase() + " dot em dee")
+    .replace(/\b([a-z0-9-]+)\.(com|org|net|dev|io|ai)\b/gi, "$1 dot $2")
+    .replace(/→|->/g, " to ")
+    .replace(/\/([a-z]+(?:-[a-z]+)+)\b/gi, (_, cmd: string) => " slash " + cmd.replaceAll("-", " "));
+}
+
 export function spokenScript(words: { text: string }[]) {
   const text = words.map((w) => w.text.trim()).filter((w) => !/^\[.*\]$/.test(w)).join(" ")
     .replace(/\s+([,.!?;:])/g, "$1").trim().replace(/^-\s+/, "");

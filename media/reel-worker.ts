@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, realpathSync, cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { extname, basename, join, relative } from "node:path";
 import { homedir } from "node:os";
-import { scriptBeats, spokenScript, reelCaption, type Draft } from "../engine/reel.ts";
+import { narrationText, scriptBeats, spokenScript, reelCaption, type Draft } from "../engine/reel.ts";
 import { pictures, captionCues, screenTiming, transitions } from "../engine/reel-art.ts";
 import { screenSize, capturePath, reelMusic, reelAssets, reelFolders, reelRuntime } from "./reel.ts";
 import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from "./tools.ts";
@@ -83,7 +83,8 @@ function prepareScreen(root: string, name: string, i: number, length: number, pr
   }
   const still = /^\.(?:png|jpe?g|webp)$/.test(ext);
   const file = "screen" + i + (still ? ".png" : ".mp4");
-  const size = screenSize(original);
+  const allowPortrait = !still && !!follow && existsSync(join(reelRuntime, "detail-v2"));
+  const size = screenSize(original, allowPortrait);
   const [w, h] = size;
   // Downsample once. Retain the full frame, including the page edges and attribution.
   const scale = "scale=" + w + ":" + h + ":flags=lanczos,setsar=1";
@@ -108,7 +109,7 @@ function prepareScreen(root: string, name: string, i: number, length: number, pr
   const scan = still && follow && existsSync(join(reelRuntime, "detail-v1"))
     ? scanScreen(original, media, i, follow, length)
     : undefined;
-  return { file, size, timing, scan };
+  return { file, size, timing, scan, full: h > 864 };
 }
 
 function soundPattern(graphic: string, focus: string) {
@@ -184,13 +185,7 @@ function produce() {
     ]);
   } else {
     progress("Recording the voiceover");
-    const lines = beats.map((b) =>
-      b.text
-        .replaceAll("\x60", "")
-        .replace(/\b([\w-]+)\.md\b/gi, (_, file: string) => file.toLowerCase() + " dot em dee")
-        .replace(/→|->/g, " to ")
-        .replace(/\/([a-z]+(?:-[a-z]+)+)\b/gi, (_, cmd: string) => " slash " + cmd.replaceAll("-", " ")),
-    );
+    const lines = beats.map(b => narrationText(b.text));
     const result = spawnSync(join(reelRuntime, "voice/bin/python"), [join(ROOT, "fframes/reel/voice.py")], {
       cwd: scratch,
       input: JSON.stringify([lines, draft.speed]),
@@ -268,7 +263,9 @@ function produce() {
     if (!panels) return [];
     if (prior) return prior.shots;
     const assets = library(paths.broll);
-    const plan = sequencePlan(beats, panels, visuals, assets.evidence, readMotifs(paths.broll));
+    const detailV2 = existsSync(join(reelRuntime, "detail-v2"));
+    const motifs = readMotifs(paths.broll).filter(m => detailV2 || !["sheet", "ports"].includes(m.layout));
+    const plan = sequencePlan(beats, panels, visuals, assets.evidence, motifs);
     const locks = new Map<number, unknown>(visuals);
     const used = new Set(plan.map((p) => p.insert?.asset));
     plan.forEach((p, i) => {
@@ -362,7 +359,7 @@ function produce() {
     const legacy = ["chapter", "stat", "flow", "cta"].includes(kind) ? kind : art.graphic;
     // Sound follows the visible change, never a displaced storyboard panel.
     const directedCapture = direction?.kind === "capture" && visuals.has(i) &&
-      (direction.target || (i === 0 && direction.reveal > 0));
+      (direction.target || (i === 0 && direction.reveal > 0) || (screen?.timing && visuals.get(i)?.dropMusic));
     const pattern = screen?.scan && screen.scan.details.length > 1 ? /key/i
       : screen?.scan || directedCapture ? /click|tap/i : sequence
       ? sequence.layout === "terminal" || sequence.layout === "prompt"
@@ -373,7 +370,7 @@ function produce() {
       : insert
         ? null
         : soundPattern(direction?.kind ?? legacy, beat.focus);
-    const effect = (i || directedCapture) && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
+    const effect = (i || directedCapture || sequence?.layout === "ports") && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
     if (effect && !effects.has(effect)) {
       const name = "effect" + effects.size + ".wav";
       ffmpeg(["-i", effect, "-t", "2", "-ar", "48000", join(media, name)]);
@@ -387,7 +384,7 @@ function produce() {
         population: direction.kind === "stat" || direction.kind === "capture" ? beat.population : undefined,
         support: "canvas",
         ...(direction.kind === "stat" ? { lines: direction.lines } : {}),
-        graphic: sequence?.layout ?? insert?.kind ?? direction.kind,
+        graphic: screen?.full ? "cutaway" : sequence?.layout ?? insert?.kind ?? direction.kind,
         sequence,
         background,
         insert,
@@ -407,8 +404,16 @@ function produce() {
   if (track) {
     const cue = draft.musicStart ?? 0;
     if (cue >= probeDuration(track)) throw new Error("Music cue starts after the end of the track.");
+    // Keep voice and foley continuous. Ease the score down just before the
+    // selected phrase and bring the same recording back in time underneath.
+    const breaks = shots.flatMap((s, i) => {
+      if (!s.scene || !visuals.get(i)?.dropMusic) return [];
+      const at = s.at + s.reveal;
+      return [",volume='clip(max((" + at + "-t)/0.11,(t-" + at + "-0.46)/0.38),0,1)':eval=frame"];
+    }).join("");
     const mix =
-      "highpass=f=39,equalizer=f=2200:t=q:w=0.8:g=-2.5,acompressor=threshold=0.16:ratio=2.8:attack=16:release=240,afade=t=out:st=" +
+      "highpass=f=39,equalizer=f=2200:t=q:w=0.8:g=-2.5,acompressor=threshold=0.16:ratio=2.8:attack=16:release=240" +
+      breaks + ",afade=t=out:st=" +
       Math.max(0, duration - 3.7) +
       ":d=" +
       Math.min(duration, 3.7);
