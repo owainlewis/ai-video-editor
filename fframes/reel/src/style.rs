@@ -38,7 +38,6 @@ pub mod diagram {
 }
 
 pub mod line {
-    pub const STRANDS: usize = 23;
     pub const WEIGHT: f32 = 1.65;
     pub const ACCENT: &str = "#ecc38d";
     pub const SURFACE: &str = "#121315";

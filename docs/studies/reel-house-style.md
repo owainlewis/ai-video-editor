@@ -12,12 +12,12 @@ A viewer should be able to point to the product, follow one change and explain w
 | Editorial emphasis | Signifier Regular Italic | Reserve it for the short connective phrase between two objects, or one moment of reflection. Keep a headline in one face. |
 | Captions | White Helvetica Bold on charcoal, 46 px maximum, 74 px high | Keep the baseline fixed at 1520 px in portrait or 1128 px on the split. A full spoken excerpt carries its own text. |
 | Identity | Official mark with its original proportions and a contrasting mount | Establish it once. Keep a smaller mark near the action when it identifies the tool. A second logo close-up needs a new reason. |
-| Technical drawing | Ink surface, fine ivory strands, one warm line | Use paths for a real relation. Branches need distinct named alternatives. Use one moving point to show where to look. |
+| Technical drawing | Ink surface, single warm connectors | Use paths for a real relation. Branches need distinct named alternatives. Use one moving point to show where to look. |
 | Numbers | A labelled field of 100 units for whole percentage ranges | Keep the two endpoints visible. Never turn a target into measured performance. Keep a change over time separate from an interval. |
 | Selection frame | #3156ff, 3 px stroke, 16 px white square handles, 180 ms settle | Follow the edges of a selected capture or the active row. Keep the border off subtitles and full-bleed footage. |
 | Moving selection | Fixed ivory window, 145 px between rows | Pass the spoken phrases through the window. Keep the neighbouring words faintly visible. This carries the caption itself. |
 | Cards | 910 px wide, 67 px internal margin, 13 px corner radius | Lift one exact sentence. Reveal a warm highlight at its spoken phrase. For an actual source keep the publisher and context visible before isolating the detail. |
-| Close | Return to the opening line motif and leave room for the final syllable | Keep one action. Never invent a comment keyword or result. |
+| Close | Hold the result or the final instruction through the last syllable | Keep one action. Never invent a comment keyword or result. |
 
 ## Decide what moves
 
@@ -25,6 +25,12 @@ A viewer should be able to point to the product, follow one change and explain w
 2. Keep the geometry stable across a sequence. Bring the new part in on the words that introduce it. Dim the previous step and hold the result for reading. Preserve this order and attach the cues again when the user records a take.
 3. Let the footage carry easy stretches. A silent cut can be enough. Use a click on a selection, a short movement sound on travel and a music dip on a genuine turn. Avoid counting every new noun as a beat.
 4. Keep white surfaces for source material and clear contrasts. Avoid decorative rules under titles, background gradients and arbitrary switches between display fonts.
+
+## Showing evidence
+
+Show the real interface before the detail. Match the subject across the script and the action in the current sentence. Start wide enough to orient the viewer, then approach the relevant control or passage as the narrator names it. Hold long enough to read the result. Credit the source and identify local examples. Break after two consecutive source shots.
+
+Keep stock footage in occasional insets. Leave at least three other shots between automatic cutaways. Prefer the code change, a useful diagram or the speaker over an unrelated desk. Avoid decorative waves and motion behind text.
 
 ## Reference observations
 

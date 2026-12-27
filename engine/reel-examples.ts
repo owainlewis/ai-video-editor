@@ -307,7 +307,9 @@ export function examples(
     const focus = topic(text, syntax[i]);
     const branches = coordinated(text, syntax[i]);
     if (branches && result[i - 1]?.example?.view !== "branches") {
-      assign(i, branches);
+      // A small pair of nouns inside a long explanation loses the point.
+      const fragment = words(branches.lines.join(" ")).length * 5 < words(text).length;
+      assign(i, fragment ? { view: "selection", anchor: text } : branches);
       continue;
     }
     const list = syntax[i] ? undefined : collection(text);
@@ -359,9 +361,11 @@ export function examples(
     // Read the entire line when there's no footage to illustrate it.
     if (
       i &&
-      !choices[i].insert &&
+      (!choices[i].insert || choices[i].insert?.kind === "location") &&
       words(text).length >= 6 &&
-      (panels[i].kind === "illustration" || (branded && /\d/.test(text))) &&
+      (panels[i].kind === "illustration" ||
+        (panels[i].kind === "passage" && !phrase && words(text).length >= 10) ||
+        (branded && /\d/.test(text))) &&
       result[i - 1]?.example?.view !== "selection"
     ) {
       assign(i, { view: "selection", anchor: text });
@@ -418,6 +422,15 @@ export function examples(
         true,
       );
     }
+  }
+  // A neutral desk is a palate cleanser. Don't use it as wallpaper on
+  // every title or passage. Explicitly assigned footage stays untouched.
+  let lastPlate = -4;
+  for (const [i, c] of result.entries()) {
+    if (!c.insert || c.insert.kind === "proof" || c.sequence || locks.has(i) || beats[i].capture) continue;
+    if (i - lastPlate < 4 || !c.example || !["cover", "focus"].includes(c.example.view)) {
+      result[i] = { ...c, insert: undefined };
+    } else lastPlate = i;
   }
   return result;
 }

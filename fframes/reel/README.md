@@ -2,6 +2,18 @@
 
 On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `npm run dev`. Choose **Instagram Reel** or visit `/#/reel`. Paste a short English script and select **Generate faceless V1**. The faster local British voice defaults to 1.12×. Use **Edit as new** to try another wording or speed without changing a finished cut.
 
+## Public sources
+
+Run `npm run reel:sources` to capture the [public catalog](sources.json) in a fresh Chrome session. This refreshes matching filenames under `b-roll/captures/sources`. You can also use `npm run reel:sources -- path/to/trusted-catalog.json` for your own reviewed HTTPS pages. Choose a visible text fragment, an image alt fragment or a starting video offset in seconds. Check the saved frames and reuse permissions before publishing.
+
+New drafts use local matches automatically. Start Studio with `STUDIO_REEL_WEB=1 npm run dev` to fetch missing matches from the bundled catalog on demand. A site sees requests for its pages. Studio never submits the script or opens links pasted into it. Offline drafts and failed captures use the available local material. Rerun setup after updating the renderer.
+
+For a local screen recording add a matching sidecar such as `build.mp4.json` next to `build.mp4` in that folder. Use `example` for an illustrative run. Other kinds are `page`, `figure` and `demo`. The optional point gives normalized x and y coordinates from the top left. One topic must be spoken in the script and a tag must occur in the shot. Explicit directions take precedence.
+
+```json
+{"file":"build.mp4","topic":["build pipeline"],"tags":["failed build","build log"],"title":"Build log","credit":"Local example","kind":"example","point":[0.35,0.6]}
+```
+
 ## Local setup
 
 - Install Node 22+, uv, current stable Rust (tested on 1.101), command line tools and FFmpeg with x264. Install whisper-cpp for A-roll and phrase alignment. Check that `whisper-cli` is on PATH.
@@ -21,7 +33,7 @@ Named captures, local visual cues and manual directions take precedence. If no e
 
 The [house guide](../../docs/studies/reel-house-style.md) explains when to use each component. The [design sheet](src/style.rs) sets the reel typefaces, title tracking and leading, safe caption positions, card padding, highlight colour and reveal timings. Edit these values before changing scene logic. Run `npm run reel:setup` to rebuild, then compare a short and long title, a list, a relationship and an excerpt across different scripts.
 
-New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a blue selection frame with square handles. The frame follows selected captures and can isolate the current spoken phrase while adjacent phrases scroll past. Changes land on the spoken cue. Recordings stay at their fitted size. A still can follow the words you say. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. New titles use tightly tracked Helvetica Bold. Captions use Helvetica Bold on a fixed baseline. Signifier Italic is reserved for short editorial emphasis and relationship labels. A full-sentence excerpt carries its own words without a second subtitle. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
+New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a blue selection frame with square handles. The frame follows selected captures and can isolate the current spoken phrase while adjacent phrases scroll past. Changes land on the spoken cue. Registered recordings can move closer to a selected detail. A still can follow the words you say. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. New titles use tightly tracked Helvetica Bold. Captions use Helvetica Bold on a fixed baseline. Signifier Italic is reserved for short editorial emphasis and relationship labels. A full-sentence excerpt carries its own words without a second subtitle. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
 
 A spoken subject can open over local footage, accompanied by a matching product mark. Supply a capture when showing a real UI. A diagram illustrates the explanation and cannot demonstrate the product working.
 

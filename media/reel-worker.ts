@@ -15,7 +15,8 @@ import { direct, type Insert } from "../engine/reel-director.ts";
 import { timeSequence, isReversal, openingTitle, mountScreens, sequencePlan, type Sequence } from "../engine/reel-sequences.ts";
 import { matchTake, timedWords, type Segment } from "../engine/reel-timing.ts";
 import { scanScreen } from "./reel-detail.ts";
-import { history, library, prepareInsert, readMotifs } from "./reel-director.ts";
+import { Source, sourcePlan } from "../engine/reel-sources.ts";
+import { history, library, prepareInsert, readMotifs, readSources } from "./reel-director.ts";
 import { attachDirections, Visual, type Direction } from "../engine/reel-direction.ts";
 import { transcribeSetting } from "./config.ts";
 import { DEFAULT_VOCAB, setStatus } from "./ingest.ts";
@@ -282,7 +283,34 @@ function produce() {
     const motifs = readMotifs(paths.broll).filter(m => director
       ? m.layout === "print" && !m.lines.length
       : detailV2 || !["sheet", "ports"].includes(m.layout));
-    const plan = sequencePlan(beats, panels, visuals, assets.evidence, motifs);
+    let local = director ? readSources(paths.broll) : [];
+    if (director && process.env.STUDIO_REEL_WEB === "1") {
+      // Only recipes shipped with Studio can be requested automatically.
+      // Neither the script nor URLs from library sidecars leave the worker.
+      try {
+        const catalog = join(ROOT, "fframes/reel/sources.json");
+        const known = new Set(local.map(s => s.file));
+        const missing = Source.array().parse(readJson(catalog)).filter(s => !known.has(s.file));
+        const files = sourcePlan(beats, [...local, ...missing], visuals).flatMap(s => {
+          const file = s.sequence?.source?.file;
+          return file && !known.has(file) ? [file] : [];
+        });
+        if (files.length) {
+          const capture = spawnSync(process.execPath,
+            ["--import", "tsx", join(ROOT, "media/reel-sources.ts"), catalog, ...files],
+            { cwd: ROOT, timeout: 100000, encoding: "utf8" });
+          if (capture.status !== 0) console.warn("Some public captures unavailable", capture.error ?? capture.stderr);
+          local = readSources(paths.broll);
+        }
+      } catch (error) {
+        console.warn("Keeping local sources", error);
+      }
+    }
+    const sources = director ? sourcePlan(beats, local, visuals) : [];
+    const reservedSources = new Map<number, unknown>(visuals);
+    sources.forEach((s, i) => { if (s.insert) reservedSources.set(i, true); });
+    const plan = sequencePlan(beats, panels, reservedSources, assets.evidence, motifs)
+      .map((p, i) => sources[i]?.insert ? sources[i] : p);
     const locks = new Map<number, unknown>(visuals);
     const used = new Set(plan.map((p) => p.insert?.asset));
     plan.forEach((p, i) => {

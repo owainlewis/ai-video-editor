@@ -290,8 +290,7 @@ impl Example {
             .min(title::MEASURE / detail::width(first, title::TRACK).max(1.))
             .min(title::MEASURE / detail::width(last, title::TRACK).max(1.));
         let y = 559. + if has_logo { 70. } else { 0. } + if last.is_empty() { z * 0.5 } else { 0. };
-        let wake = lines::field(t, 960.);
-        svgr!(<g>{wake}{logo}<g font-family={style::SANS} font-weight="700" text-anchor="middle" font-size={z} letter-spacing={title::TRACK*z} fill={PAPER}>
+        svgr!(<g>{logo}<g font-family={style::SANS} font-weight="700" text-anchor="middle" font-size={z} letter-spacing={title::TRACK*z} fill={PAPER}>
           <text x="540" y={y-z*0.2+38.*(1.-a)}>{first.as_str()}</text>
           <text x="540" y={y+z*(title::LEADING-0.2)+55.*(1.-b)} opacity={b}>{last.as_str()}</text></g></g>)
     }
@@ -350,7 +349,7 @@ impl Example {
            let y=start+stride*i as f32;
            let active=i+1==n || t<cue(i+1);
            let dim=if active{1.}else{0.61};
-           let wires=lines::bundle([119.,252.,226.,365.],[595.,595.,y,y],68.+17.*(t*2.).sin(),0.48*(t-cue(i)).max(0.),9);
+           let wires=lines::connector([119.,264.,224.,365.],[595.,595.,y,y],ease(t,cue(i),0.48));
            svgr!(<g opacity={a*dim}>
              {wires}
              <circle cx="365" cy={y} r="8" fill={if active{line::ACCENT}else{PAPER}}/>
@@ -582,18 +581,21 @@ impl Example {
                 .unwrap()
                 .into_image();
             let h = insert.size[1] as f32;
-            let opacity = if matches!(view, "cover" | "bridge") {
-                0.49
+            if !split && matches!(view, "cover" | "focus") {
+                // Put the physical shot below the type, never behind it.
+                let y = 1003.;
+                let cinema = svgr!(<image href={image.href()} width="1080" height={h} y={y+319.-h*0.5} opacity="0.88"/>);
+                let shot = push(cinema, 1. + 0.045 * ramp(t, 0., len), (540., y + 319.));
+                svgr!(<g><defs><clipPath id="plate"><rect x="62" y={y} width="956" height="637" rx="18"/></clipPath></defs><g clip-path="url(#plate)">{shot}</g></g>)
             } else {
-                0.39
-            };
-            let plate =
-                svgr!(<image href={image.href()} width="1080" height={h} opacity={opacity}/>);
-            push(
-                plate,
-                (if split { 1128. / h } else { 1. }) + 0.08 * ramp(t, 0., len),
-                (540., 0.),
-            )
+                let plate =
+                    svgr!(<image href={image.href()} width="1080" height={h} opacity="0.4"/>);
+                push(
+                    plate,
+                    (if split { 1128. / h } else { 1. }) + 0.05 * ramp(t, 0., len),
+                    (540., 0.),
+                )
+            }
         } else {
             svgr!(<g/>)
         };
@@ -631,7 +633,7 @@ impl Example {
         svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
           <rect width="1080" height="1920" fill={paper}/>{photo}
           <image href={grain.href()} width="1152" height="2016" opacity="0.35"/>
-          <g transform={if split{"translate(0 0)"}else{"translate(0 360)"}}>{art}</g>
+          <g transform={if split{"translate(0 0)"}else if s.insert.is_some() && matches!(view,"cover"|"focus"){"translate(0 100)"}else{"translate(0 360)"}}>{art}</g>
           {presenter}{sub}
         </svg>)
     }

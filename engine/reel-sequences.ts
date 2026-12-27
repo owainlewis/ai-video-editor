@@ -52,7 +52,7 @@ export const Motif = z
     return m.lines.length === 3;
   });
 export type Motif = z.infer<typeof Motif>;
-export type Sequence = Pick<Motif, "title" | "layout" | "lines" | "light" | "focus" | "backdrop"> & { anchor: string };
+export type Sequence = Pick<Motif, "title" | "layout" | "lines" | "light" | "focus" | "backdrop"> & { anchor: string; source?: import("./reel-sources.ts").Source };
 export type Decision = { sequence?: Sequence; insert?: Insert };
 
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];

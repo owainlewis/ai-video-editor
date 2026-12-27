@@ -150,8 +150,7 @@ impl Scene {
         let done = ease(t, len * 0.72, 0.25);
         let size = (1000. / n as f32).min(76.);
         let prompt = serif("Comment", 318., 106., PAPER);
-        let wake=lines::field(t,746.);
-        svgr!(<g>{wake}{prompt}<rect x="95" y="421" width="890" height="186" rx="35" fill={style::line::SURFACE} stroke={style::line::BORDER} stroke-width="3"/><text x="167" y={512.+0.35*size} font-family={style::SANS} font-size={size} letter-spacing={-0.04*size} font-weight="700" fill={PAPER}>{word}</text><circle cx="889" cy="514" r="67" fill={style::line::ACCENT}/><g fill="none" stroke={INK} stroke-linecap="round" stroke-width="8"><path opacity={1.-done} d="M889 544V484 M861 512L889 484L917 512"/><path opacity={done} d="M860 511L882 533L918 495"/></g></g>)
+        svgr!(<g>{prompt}<rect x="95" y="421" width="890" height="186" rx="35" fill={style::line::SURFACE} stroke={style::line::BORDER} stroke-width="3"/><text x="167" y={512.+0.35*size} font-family={style::SANS} font-size={size} letter-spacing={-0.04*size} font-weight="700" fill={PAPER}>{word}</text><circle cx="889" cy="514" r="67" fill={style::line::ACCENT}/><g fill="none" stroke={INK} stroke-linecap="round" stroke-width="8"><path opacity={1.-done} d="M889 544V484 M861 512L889 484L917 512"/><path opacity={done} d="M860 511L882 533L918 495"/></g></g>)
     }
     pub(super) fn ink<'a>(&'a self, t: f32, len: f32) -> Svgr<'a> {
         let cue = self.reveal;

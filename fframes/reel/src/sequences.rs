@@ -3,7 +3,15 @@
 use super::*;
 
 #[derive(Deserialize)]
+struct Source {
+    kind: String,
+    credit: String,
+    point: Option<[f32; 2]>,
+}
+
+#[derive(Deserialize)]
 pub(super) struct Sequence {
+    source: Option<Source>,
     layout: String,
     title: String,
     lines: Vec<String>,
@@ -307,6 +315,123 @@ impl Sequence {
         <circle cx="145" cy="56" r="11" fill="#e7867b"/><circle cx="183" cy="56" r="11" fill="#e5c774"/><circle cx="221" cy="56" r="11" fill="#86c492"/>{rows}</g></g>)
     }
 
+    // The opening frame already carries the source. The document and the
+    // highlight share a single transform, even on the recorded split.
+    fn evidence<'a>(
+        &'a self,
+        source: &'a Source,
+        screen: Svgr<'a>,
+        w: f32,
+        h: f32,
+        t: f32,
+        len: f32,
+        ink: &'static str,
+    ) -> Svgr<'a> {
+        let demo = source.kind == "demo";
+        let figure = source.kind == "figure";
+        let terminal = source.kind == "example";
+        let enter = ease(t, -0.12, 0.46);
+        let page = source.kind == "page";
+        let panorama = figure && w / h > 2.;
+        let scale = ((if demo || panorama { 1010. } else { 952. }) / w).min(
+            (if panorama {
+                630. / 1.72
+            } else if demo || figure {
+                630.
+            } else {
+                663.
+            }) / h,
+        );
+        let z = scale * (0.944 + 0.056 * enter + 0.034 * ramp(t, 0., len));
+        let cy = if demo || figure { 605. } else { 620. };
+        let tr = format!(
+            "translate(540 {}) scale({z}) translate(-540 -625)",
+            cy + 66. * (1. - enter)
+        );
+        let x = (1080. - w) * 0.5;
+        let y = 625. - h * 0.5;
+        // Keep text and its actual selection together. Settle on the recorded
+        // point after the viewer has seen the complete page. A wide diagram
+        // moves across the viewport in reading order, then holds on the result.
+        let target = source.point.unwrap_or([0.5, 0.5]);
+        let at = self.cue.max(1.05).min(len * 0.48);
+        let focus = ease(t, at, reveal_duration(at, len, 0.46));
+        let amount = if panorama {
+            0.72
+        } else if figure {
+            0.0
+        } else if terminal {
+            0.04
+        } else if demo {
+            0.12
+        } else {
+            0.0
+        };
+        let k = 1. + amount * focus;
+        let px = if panorama {
+            ease(t, at + 0.38, ((len - at) * 0.62).max(0.1))
+        } else {
+            target[0]
+        };
+        let height = if panorama { h * k } else { h };
+        let y0 = 625. - height * 0.5;
+        let screen = push(
+            screen,
+            k,
+            (x + w * px, if panorama { 625. } else { y + h * target[1] }),
+        );
+        // Preserve both text margins. Draw attention to the selected lines
+        // by lowering contrast above and below them after the scroll stops.
+        let shade = if page && source.point.is_some() {
+            let row = target[1].clamp(0.0, 1.0);
+            let upper = h * (row - 0.21).max(0.0);
+            let lower = h * (0.79 - row).max(0.0);
+            svgr!(<g fill="#111316" opacity={0.26*focus}>
+                <rect x={x} y={y} width={w} height={upper}/>
+                <rect x={x} y={y+h-lower} width={w} height={lower}/>
+            </g>)
+        } else {
+            svgr!(<g/>)
+        };
+        let top = cy - 0.5 * h * scale * (if panorama { 1. + amount } else { 1. });
+        let size = fit(&self.title, if figure || demo { 116. } else { 98. }, 919.);
+        let credit_size = fit(&source.credit, 37., 800.);
+        let left = if figure || demo { 540. } else { 66. };
+        let anchor = if figure || demo { "middle" } else { "start" };
+        let baseline = top - 69.;
+        let label = svgr!(<g font-family={style::SANS} text-anchor={anchor} fill={ink}>
+            <text x={left} y={baseline+24.*(1.-enter)} font-size={size} font-weight="700" letter-spacing={size*style::title::TRACK}>{self.title.as_str()}</text>
+            <text x={left} y={baseline-size*0.94-23.} font-size={credit_size} letter-spacing={-0.025*credit_size} opacity="0.79">{source.credit.as_str()}</text>
+        </g>);
+        let edge = if demo || terminal {
+            svgr!(<rect x={x} y={y} width={w} height={h} stroke={if terminal{"#505258"}else{"#282a2d"}} stroke-width="2" fill="none"/>)
+        } else {
+            let at = self.cue.min(len * 0.28);
+            lines::selection(
+                [x, y0, w, height],
+                z,
+                ease(t, at, reveal_duration(at, len, style::selection::SNAP)),
+            )
+        };
+        let shadow=(1..=5).map(|i|{
+            let gap=i as f32*5.;
+            svgr!(<rect x={x-gap} y={y0+17.-gap} width={w+2.*gap} height={height+2.*gap} rx={gap} fill="#000" opacity="0.026"/>)
+        }).collect::<Vec<_>>();
+        let grid = if self.light {
+            let lines=(-4..=4).map(|i|{
+                let pos=i as f32*112.;
+                svgr!(<path d={format!("M{} -400 v1960 M0 {} h1080",540.+pos,580.+pos)} stroke="#191d28" opacity="0.061" stroke-width="1.4"/>)
+            }).collect::<Vec<_>>();
+            svgr!(<g>{lines}</g>)
+        } else {
+            svgr!(<g/>)
+        };
+        svgr!(<g>{grid}{label}<g transform={tr}>{shadow}
+           <defs><clipPath id="source-window"><rect x={x} y={y0} width={w} height={height}/></clipPath></defs>
+           <g clip-path="url(#source-window)">{screen}{shade}</g>{edge}
+        </g></g>)
+    }
+
     fn print<'a>(
         &'a self,
         asset: &'a Insert,
@@ -330,6 +455,9 @@ impl Sequence {
                 .into_image();
             svgr!(<image href={v.href()} x={x} y={y} width={w} height={h}/>)
         };
+        if let Some(source) = &self.source {
+            return self.evidence(source, screen, w, h, t, len, ink);
+        }
         let hero = self.backdrop.is_some();
         let head = if opening {
             svgr!(<g/>)
@@ -529,7 +657,7 @@ impl Sequence {
             ),
             _ => self.index(local, span, ink, accent, start),
         };
-        let art = if s.sustained {
+        let art = if s.sustained && self.source.is_none() {
             push(art, 0.92 + 0.08 * ramp(t, 0., len), (540., 516.))
         } else {
             art

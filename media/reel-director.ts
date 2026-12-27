@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { basename, dirname, extname, join, relative } from "node:path";
+import { Source } from "../engine/reel-sources.ts";
 import { Motif } from "../engine/reel-sequences.ts";
 import type { History, Insert } from "../engine/reel-director.ts";
 import { ffmpeg, probeDuration, probeSize, readJson } from "./tools.ts";
@@ -25,6 +26,29 @@ export function readMotifs(root: string) {
     console.warn("Unable to read visual cues");
     return [];
   }
+}
+
+// Source files are never eligible for generic filename matching.
+export function readSources(root: string): Source[] {
+  const captures = join(root, "captures"),
+    dir = join(captures, "sources");
+  if (![captures, dir].every((d) => lstatSync(d, { throwIfNoEntry: false })?.isDirectory())) return [];
+  const files = readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => e.name);
+  return files
+    .filter((f) => f.endsWith(".json") && !f.startsWith("."))
+    .slice(0, 1000)
+    .flatMap((file) => {
+      const path = join(dir, file);
+      try {
+        if (lstatSync(path).size > 16384) return [];
+        const s = Source.safeParse(readJson(path));
+        return s.success && file === s.data.file + ".json" && files.includes(s.data.file) ? [s.data] : [];
+      } catch {
+        return [];
+      }
+    });
 }
 
 // Only opt-in screens are eligible. Unpublished captures remain manual.
@@ -90,11 +114,19 @@ export function prepareInsert(
   if (reuse && !existsSync(original)) throw new Error("Missing archived insert for shot " + (index + 1));
   if (!reuse) {
     const files = library(root);
-    if (!(proof ? files.evidence : files.footage).includes(pick.asset)) throw new Error("Missing insert");
+    const registered =
+      proof &&
+      pick.asset.startsWith("captures/sources/") &&
+      readSources(root).some((s) => "captures/sources/" + s.file === pick.asset);
+    if (!registered && !(proof ? files.evidence : files.footage).includes(pick.asset))
+      throw new Error("Missing insert");
     const source = join(root, pick.asset);
     if (proof) {
       const [w, h] = screenSize(source);
-      if (w < 900 || h < 540) throw new Error("Capture too small for automatic use");
+      // A wide technical figure may be legible at its source resolution
+      // even though its fitted height is smaller than a standard panel.
+      const wide = registered && still && w >= 1000 && h >= 300 && probeSize(source)[1] >= 540;
+      if (w < 900 || (h < 540 && !wide)) throw new Error("Capture too small for automatic use");
     } else if (Math.min(...probeSize(source)) < 1080) throw new Error("Footage too small");
     mkdirSync(dirname(original), { recursive: true });
     copyFileSync(source, original);
@@ -103,9 +135,14 @@ export function prepareInsert(
   const h = full ? 1920 : 1032;
   const size = proof ? screenSize(original) : [1080, h];
   const file = "insert" + index + (still ? ".png" : ".mp4");
-  const fit = proof
-    ? "scale=" + size.join(":") + ":flags=lanczos"
-    : "scale=1080:" + h + ":force_original_aspect_ratio=increase:flags=lanczos,crop=1080:" + h;
+  // Keep real pixels for the in-frame camera move. Logical dimensions
+  // still describe the fitted stage, including on subsequent takes.
+  const native = proof && pick.asset.startsWith("captures/sources/");
+  const fit = native
+    ? "scale='min(1920,iw)':-2:flags=lanczos"
+    : proof
+      ? "scale=" + size.join(":") + ":flags=lanczos"
+      : "scale=1080:" + h + ":force_original_aspect_ratio=increase:flags=lanczos,crop=1080:" + h;
   if (still) {
     ffmpeg(["-i", original, "-frames:v", "1", "-vf", fit, join(media, file)]);
     return { ...pick, size, file };
