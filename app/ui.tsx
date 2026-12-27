@@ -49,11 +49,10 @@ export const ThemeSwitch: React.FC = () => {
 };
 
 // The sidebar of the projects page and the gallery: the mark, New project, where to go, the theme.
-export const Side: React.FC<{ on: "projects" | "gallery"; count?: number; onNew: () => void }> = ({ on, count, onNew }) => (
+export const Side: React.FC<{ on: "projects" | "gallery"; count?: number }> = ({ on, count }) => (
   <aside className="sidebar">
     <a className="brand" href="#/">Studio</a>
-    <a className="nav" href="#/reel"><PlusIcon /> New reel</a>
-    <button className="nav" onClick={onNew}><PlusIcon /> YouTube</button>
+    <a className="nav" href="#/reel"><PlusIcon /> New video</a>
     <a className={`nav ${on === "projects" ? "on" : ""}`} href="#/">
       <ProjectsIcon />
       Projects

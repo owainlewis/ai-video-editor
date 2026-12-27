@@ -3,17 +3,14 @@ import { thisWeek, WEEKLY_TARGET } from "../engine/approve";
 import { api, clock, type ProjectSummary } from "./api";
 import { LABEL } from "./Approval";
 import { confirmIt } from "./dialog";
-import { NewProject } from "./NewProject";
 import { ago, Side } from "./ui";
 
 type Kind = "all" | "reel" | "youtube";
 
-// Projects, newest first: a frame of each, what it is, and where it has got to. New project takes
-// a finished cut.
+// Projects, newest first.
 export const Home: React.FC = () => {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
 
@@ -31,26 +28,9 @@ export const Home: React.FC = () => {
 
   return (
     <div className="shell">
-      <Side on="projects" count={projects?.length} onNew={() => setCreating(true)} />
+      <Side on="projects" count={projects?.length} />
       <main className="main">
         <div className="page">
-          <section className="production" aria-label="New project">
-            <a href="#/reel">
-              <svg viewBox="0 0 60 60" aria-hidden="true">
-                <rect x="15" y="4" width="30" height="52" rx="5" />
-                <path d="M15 30h30M23 39h14M23 44h9" />
-                <path d="M27 12l8 5-8 5z" fill="currentColor" />
-              </svg>
-              <span><strong>New reel</strong>Write a script, record and edit.</span>
-            </a>
-            <button onClick={() => setCreating(true)}>
-              <svg viewBox="0 0 60 60" aria-hidden="true">
-                <rect x="3" y="12" width="54" height="35" rx="4" />
-                <path d="M11 36h19m-19 5h11M35 29l6-6 5 4 5-8" />
-              </svg>
-              <span><strong>YouTube</strong>Add motion graphics to a finished video.</span>
-            </button>
-          </section>
           <div className="page-head">
             <h1>Projects</h1>
             {projects && projects.length > 0 && <span className="count">{shown.length}</span>}
@@ -68,6 +48,7 @@ export const Home: React.FC = () => {
               </>
             )}
           </div>
+          {projects?.length === 0 && <a href="#/reel" className="button primary">Upload footage</a>}
           {reels > 0 && <Week approved={approved} />}
           {error && <p className="error">{error}</p>}
           {projects && projects.length > 0 && shown.length === 0 && <p className="empty">No project matches that.</p>}
@@ -86,7 +67,6 @@ export const Home: React.FC = () => {
           </div>
         </div>
       </main>
-      {creating && <NewProject onClose={() => setCreating(false)} />}
     </div>
   );
 };

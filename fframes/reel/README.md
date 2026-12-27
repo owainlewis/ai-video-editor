@@ -1,13 +1,14 @@
-# Script to reel
+# Footage to edit
 
-On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `npm run dev`. Choose **New reel** or visit `/#/reel`.
+On an Apple Silicon Mac run `npm ci`, `npm run reel:setup` and `npm run dev`. Choose **New video** and select Instagram or YouTube.
 
-1. **Script**. Paste your script or use **Talking points**. **+ Source** opens article notes. **Pull key lines** quotes up to three sentences locally. **Add selection** copies the highlighted passage. Links open separately.
-2. **Record**. Read [the opening aloud](../../docs/HOOKS.md) once. Read to your camera or choose **Record voice**. Stopping a microphone recording saves it locally and opens the take for review. **I have footage** skips this step.
-3. **Upload footage**. Drop in one camera take with sound or a voice recording. Check the playback. Replacing a take uses the new file for both picture and sound. Studio saves the selected step and uploaded take in Projects.
-4. **Edit reel** starts the cut. Free takes use the actual transcript. Scripted reads with explicit shot directions use the original script for alignment. Review the video, download it or choose **Edit as new** to start another version.
+- Instagram uses one camera take with speech. Studio transcribes the take and produces a vertical reel. Automatic edits aim for a picture change every one to two seconds where the speech gives a natural cut. Demos with a reveal or a result can run longer.
+- YouTube uses a finished 16:9 SDR cut. The graphics editor preserves its original sound mix.
+- Drop a video into Studio or put it directly in `~/Video/instagram` or `~/Video/youtube`. Studio also lists videos one folder down. Click the folder name to open it. Select **Refresh** after adding files. Select a take to preview it, then choose **Edit**.
+- Browser uploads keep the original filename in a new subfolder named after the file. Studio adds a number on collisions. Files already in the folder can be edited in place without uploading. Keep the originals there. Project metadata, working copies and renders remain in `projects/<slug>`. Removing a project leaves the footage folder alone.
+- Set `STUDIO_VIDEO_DIR` to an absolute path before starting Studio to change the root. Existing projects and library assets stay where they are.
 
-For synthetic narration choose **Faceless draft** on the script screen. Separate up to ten scripts with `---` on its own line. **Options** holds voice speed, music and the local media folders.
+The old script endpoints remain available for agents and compatibility. New videos in the app start with footage.
 
 ## Library
 

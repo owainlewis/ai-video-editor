@@ -1,3 +1,4 @@
+import { channelFolder, editFootage, footageRoot, footageList, footagePath, saveFootage, openFootage } from "./footage.ts";
 import { shelf, reviewClip, validSource } from "./reel-library.ts";
 import { reelFolders } from "../media/reel.ts";
 import { referenceFile, referenceRequest, referenceRoot } from "./references.ts";
@@ -176,7 +177,7 @@ export function serveFile(root: string, req: IncomingMessage, res: ServerRespons
   return true;
 }
 
-export async function startServer(port = 4747, opts: { projects?: string } = {}) {
+export async function startServer(port = 4747, opts: { projects?: string; videoDir?: string } = {}) {
   const projects = opts.projects ?? join(ROOT, "projects");
   mkdirSync(projects, { recursive: true });
   let bound = port;
@@ -309,6 +310,20 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       return send(res, 400, { error: "malformed URL" });
     }
 
+    if (parts[0] === "footage") {
+      const [, channel, action] = parts;
+      const dir = channelFolder(opts.videoDir ?? footageRoot(), channel);
+      if (!action && req.method === "GET") return send(res, 200, { folder: dir, files: footageList(dir) });
+      if (!action && req.method === "POST") return send(res, 200, await saveFootage(dir, url.searchParams.get("name") ?? "", req));
+      if (action === "open" && req.method === "POST") return send(res, 200, await openFootage(dir));
+      if (action === "edit" && req.method === "POST") return send(res, 200, editFootage(projects, dir, channel, await body(req), job));
+      if (action === "media" && !mutating) {
+        const prefix = "/api/footage/" + channel + "/media";
+        const path = parts.slice(3).join("/");
+        if (decodeURIComponent(url.pathname) === prefix + "/" + path && footagePath(dir, path) && serveFile(dir, req, res, prefix)) return;
+      }
+      return send(res, 404, { error: "Unknown footage." });
+    }
     if (parts[0] === "reel-library") {
       const { broll } = reelFolders();
       if (parts.length === 1 && req.method === "GET") return send(res, 200, shelf(projects, broll));
@@ -536,9 +551,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
               ...(draft ? { scriptReel: true, reelVersion:
                 draft.stagedTake ? "Ready to edit" : draft.camera ? "A-roll" :
                 draft.faceless ? (draft.voiceFile ? "Voice" : "Faceless") :
-                draft.step === "script" ? "Script" :
-                draft.step === "upload" || draft.recordingFirst ? "Upload footage" :
-                draft.voiceFirst ? "Ready to record" : undefined } : {}),
+                "Upload footage" } : {}),
               canvas: plan?.canvas ?? "reel",
               duration: draft?.duration ?? meta?.duration,
               status: effectiveStatus,

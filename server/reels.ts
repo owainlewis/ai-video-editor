@@ -23,14 +23,20 @@ const fail = (message: string, code = 400): never => {
   throw Object.assign(new Error(message), { code });
 };
 
-function start(dir: string, input?: string, others: string[] = [], voice = false) {
+function start(dir: string, input?: string, others: string[] = [], voice = false, footage = false) {
   const dirs = [dir, ...others];
   const log = openSync(join(dir, "job.log"), "a");
   try {
     const id = (voice ? "voice-" : input ? "camera-" : "v1-") + randomUUID().slice(0, 8);
     const args = others.length
       ? ["media/reel-batch.ts", ...dirs]
-      : ["media/reel-worker.ts", dir, id, ...(input ? [input] : []), ...(voice ? ["voice"] : [])];
+      : [
+          "media/reel-worker.ts",
+          dir,
+          id,
+          ...(input ? [input] : []),
+          ...(voice ? ["voice"] : footage ? ["footage"] : []),
+        ];
     const child = spawn(process.execPath, ["--import", "tsx", ...args], {
       cwd: ROOT,
       detached: true,
@@ -43,6 +49,32 @@ function start(dir: string, input?: string, others: string[] = [], voice = false
   } finally {
     closeSync(log);
   }
+}
+
+export function startReelFootage(projects: string, slug: string, title: string, input: string, existing: boolean) {
+  const dir = join(projects, slug),
+    file = join(dir, "reel.json");
+  if (existing) {
+    if (!existsSync(file)) return fail("Reel not found.", 404);
+    if (!liveStatus(dir)?.done) return fail("This reel is still processing.", 409);
+  } else {
+    mkdirSync(dir);
+    writeJson(file, {
+      slug,
+      title,
+      speed: 1.12,
+      style: "editorial",
+      recordingFirst: true,
+      script: "",
+    } satisfies Draft);
+  }
+  try {
+    start(dir, input, [], false, true);
+  } catch (e) {
+    setStatus(dir, "Failed", { done: true, error: "Studio could not start this edit." });
+    throw e;
+  }
+  return { slug };
 }
 
 export async function reelRequest(

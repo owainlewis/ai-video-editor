@@ -1,3 +1,4 @@
+import { paceRecording } from "../engine/reel-pacing.ts";
 // A detached Studio job. Only switch the active version after a complete, playable render.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, realpathSync, cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
@@ -162,6 +163,17 @@ function syntaxFor(beats: ReturnType<typeof scriptBeats>) {
 
 function produce() {
   const draft = readJson<Draft>(join(dir, "reel.json"));
+  if (mode === "footage") {
+    draft.original = input;
+    draft.stagedTake = undefined;
+    // An existing faceless cut has word-anchored graphics to match.
+    // A fresh or replacement camera edit always follows the new audio.
+    if (!draft.faceless) {
+      draft.script = "";
+      draft.visuals = undefined;
+      draft.recordingFirst = true;
+    }
+  }
   draft.script = recordingScript(draft);
   if (!draft.script && draft.stagedTake) draft.visuals = undefined;
   let beats = draft.script ? scriptBeats(draft.script) : [];
@@ -187,9 +199,13 @@ function produce() {
     if (!draft.script) {
       draft.script = spokenScript(segments);
       beats = scriptBeats(draft.script);
-      draft.title = beats[0].text.slice(0, 90);
+      if (mode !== "footage") draft.title = beats[0].text.slice(0, 90);
     }
     ({ starts, words } = matchTake(beats, segments, probeDuration(voice)));
+    if (recording && mode === "footage" && !draft.faceless && editorial) {
+      const matches = sourcePlan(beats, readSources(paths.broll), new Map(), readFeedback(paths.broll), true);
+      ({ beats, starts } = paceRecording(beats, starts, words, time, matches));
+    }
     if (recording) {
       progress("Preparing A-roll");
       // Leave headroom on portrait recordings. Landscape takes stay centred.
@@ -690,7 +706,8 @@ function produce() {
   const file = id + ".mp4";
   const caption = reelCaption(beats);
   const captionPath = join(dir, "caption.txt");
-  if (!existsSync(captionPath) || (!recording && readFileSync(captionPath, "utf8") === draft.caption))
+  const freshEdit = !recording || (mode === "footage" && !draft.faceless);
+  if (!existsSync(captionPath) || (freshEdit && readFileSync(captionPath, "utf8") === draft.caption))
     writeFileSync(captionPath, caption);
   renameSync(output, join(folder, file));
   writeJson(join(folder, id + ".json"), selected);

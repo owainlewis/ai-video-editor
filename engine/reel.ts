@@ -29,6 +29,7 @@ export type Draft = z.infer<typeof ReelInput> & {
   style?: "editorial" | "split";
   slug: string;
   title: string;
+  original?: string;
   recordingFirst?: boolean;
   voiceFirst?: boolean;
   step?: "script" | "record" | "upload";

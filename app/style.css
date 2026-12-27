@@ -714,8 +714,20 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin-right: 3p
   .sidebar { flex-direction: row; align-items: center; padding: 10px 16px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .sidebar .brand { padding: 0 8px 0 0; }
   .sidebar .spacer, .navh { display: none; }
-  .nav.new { margin-bottom: 0; }
+  .sidebar .nav { white-space: nowrap; flex: none; }
+  .sidebar button.nav { margin-left: auto; }
   .page { padding: 20px 16px 48px; }
+}
+
+@media (max-width: 540px) {
+  .sidebar { padding-inline: 10px; }
+  .sidebar .nav { gap: 6px; padding-inline: 7px; }
+  .sidebar .count { display: none; }
+  .sidebar button.nav { font-size: 0; gap: 0; }
+}
+@media (max-width: 430px) {
+  .sidebar .brand { font-size: 0; gap: 0; padding-right: 0; }
+  .sidebar .nav.on svg, .sidebar .nav[href="#/references"] svg { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

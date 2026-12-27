@@ -6,6 +6,7 @@ import { Editor } from "./Editor";
 import { References } from "./References";
 import { Gallery } from "./Gallery";
 import { Home } from "./Home";
+import { NewProject } from "./NewProject";
 import { ScriptReel } from "./ScriptReel";
 import { Review } from "./Review";
 
@@ -22,8 +23,9 @@ const App: React.FC = () => {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  const reel = location.hash.match(/^#\/reel(?:\/([a-z0-9-]+))?$/);
-  if (reel) return <ScriptReel key={reel[1] ?? "new"} slug={reel[1]} />;
+  if (location.hash === "#/reel" || location.hash === "#/youtube") return <NewProject key={location.hash} channel={location.hash === "#/youtube" ? "youtube" : "instagram"} />;
+  const reel = location.hash.match(/^#\/reel\/([a-z0-9-]+)$/);
+  if (reel) return <ScriptReel key={reel[1]} slug={reel[1]} />;
   if (location.hash === "#/gallery" || location.hash.split("?")[0] === "#/references") return <References />;
   if (slug === "gallery" || location.hash.split("?")[0] === "#/components") return <Gallery />;
   if (slug && /^#\/p\/[^/?#]+\/review/.test(location.hash)) return <Review key={slug} slug={decodeURIComponent(slug)} />;

@@ -6,7 +6,6 @@ import { Reel } from "../effects/Reel";
 import { Wide } from "../effects/Wide";
 import type { Resolved } from "../engine/schema";
 import { api, json, type CardReview, clock, type Effect, type Verdict } from "./api";
-import { NewProject } from "./NewProject";
 import { Side } from "./ui";
 
 // The gallery: every graphic, played live in the browser with the real compositions. Library cards
@@ -42,7 +41,6 @@ export const Gallery: React.FC = () => {
   const [projects, setProjects] = useState<{ slug: string; resolved: Resolved }[]>([]);
   const [open, setOpen] = useState<Item | null>(null);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
   const [reviewing, setReviewing] = useState(q0.get("review") === "1");
   const [unmarked, setUnmarked] = useState(false);
   const [review, setReview] = useState<CardReview>({ owain: {}, claude: {} });
@@ -134,7 +132,7 @@ export const Gallery: React.FC = () => {
 
   return (
     <div className="shell gallery">
-      <Side on="gallery" onNew={() => setCreating(true)} />
+      <Side on="gallery" />
       <main className="main">
         <div className="page">
           <div className="page-head gallery-head">
@@ -212,7 +210,6 @@ export const Gallery: React.FC = () => {
         </div>
       </main>
       {open && <Big item={open} reviewId={reviewKey(open)} review={review} onMark={mark} onClose={() => setOpen(null)} onLibrary={(inLibrary) => api.setInLibrary(open.card!.id, inLibrary).then(() => setOpen(null)).catch((e) => setError(String(e.message)))} />}
-      {creating && <NewProject onClose={() => setCreating(false)} />}
     </div>
   );
 };

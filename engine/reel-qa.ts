@@ -66,8 +66,8 @@ export function inspectFrames(frames: Uint8Array, duration: number, layout: bool
       lower += Math.abs(b - frames[base + k - 1]);
     }
     if (movement > panel * 3) still = i;
-    if (i - still === fps * 3)
-      issues.push({ at: still / fps, code: "hold", message: "The picture holds for three seconds. Check the reveal." });
+    if (i - still === fps * 2)
+      issues.push({ at: still / fps, code: "hold", message: "The picture holds for two seconds. Check the reveal." });
     blankTop = upper < panel * 0.35 ? blankTop + 1 : 0;
     blankBottom = lower < panel * 0.35 ? blankBottom + 1 : 0;
     mirrored = !portrait && difference < panel * 1.5 && !blankTop && !blankBottom ? mirrored + 1 : 0;

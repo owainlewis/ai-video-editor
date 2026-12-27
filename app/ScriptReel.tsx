@@ -1,26 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
-import { VoiceTake } from "./VoiceTake";
+import { NewProject } from "./NewProject";
 import { ReelSteps, ReelMenu, Icon } from "./ReelChrome";
 import { spokenCopy } from "../engine/reel-brief";
 import type { Draft } from "../engine/reel";
 import { json, type Status } from "./api";
 import "./script-reel.css";
 
-let nextDraft: Draft | undefined;
 type Reel = Draft & { status: Status; sourceUrl?: string };
 const endpoint = "/api/reels";
-export function ScriptReel({ slug }: { slug?: string }) {
-  const [copy] = useState(() => (slug ? undefined : nextDraft));
+export function ScriptReel({ slug }: { slug: string }) {
   const [draft, setDraft] = useState<Reel>();
   const [version, setVersion] = useState<"faceless" | "camera" | "first">("faceless");
   const [replace, setReplace] = useState<boolean>();
   const [offline, setOffline] = useState(false);
   const [reload, refresh] = useState(0);
   useEffect(() => {
-    if (!slug) {
-      nextDraft = undefined;
-      return;
-    }
     let cancelled = false;
     let timer: number;
     let failures = 0;
@@ -60,12 +54,9 @@ export function ScriptReel({ slug }: { slug?: string }) {
   const src = file && "/" + slug + "/renders/" + file;
   const cover = file && draft?.covers?.[file];
   const versionLabel = draft?.voiceFile ? "Your voice" : "Faceless";
-  if (!slug || (draft && !busy && ((replace ?? !!draft.stagedTake) || (!draft.faceless && !draft.camera)))) {
-    const failedScript = draft && !draft.voiceFirst && !draft.recordingFirst && !draft.faceless && !draft.camera;
+  if (draft && !busy && ((replace ?? !!draft.stagedTake) || (!draft.faceless && !draft.camera))) {
     return (
-      <VoiceTake
-        draft={failedScript ? undefined : draft}
-        copy={failedScript ? draft : copy}
+      <NewProject channel="instagram" draft={draft}
         problem={draft?.status?.error}
         back={() => {
           setReplace(false);
@@ -151,14 +142,6 @@ export function ScriptReel({ slug }: { slug?: string }) {
               <h1>Transcript</h1>
               <textarea aria-label="Transcript" readOnly value={spokenCopy(draft.script)} />
               <div className="sr-actions">
-                <button
-                  onClick={() => {
-                    nextDraft = draft;
-                    location.hash = "#/reel";
-                  }}
-                >
-                  Edit as new
-                </button>
                 <span className="spacer" />
                 <button onClick={() => setReplace(true)}>
                   <Icon name="upload" />

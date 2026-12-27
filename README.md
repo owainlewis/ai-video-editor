@@ -1,12 +1,14 @@
 # Studio
 
-Studio has two workflows. Make an Instagram Reel from a script or a recording, or add graphics to a finished YouTube edit. The browser connects to a local server on your Mac.
+Choose **New video** in Studio. Select Instagram or YouTube, upload a video or choose local footage, then click **Edit**. The browser connects to a local server on your Mac.
+
+Keep originals in `~/Video/instagram` and `~/Video/youtube`. Studio lists videos directly in each folder and one level below. Uploads go into separate subfolders so matching camera filenames stay separate. You can set an absolute `STUDIO_VIDEO_DIR` before startup to use another root.
 
 Every graphic is anchored to a spoken word, so it lands on what you say and follows your words through any re-cut. The graphics come from a kit of real components: Claude Code and Codex windows, real web pages, diagrams, code, charts and text cards.
 
 ## Instagram Reel
 
-[Set up the local renderer](fframes/reel/README.md) once. Choose **Instagram Reel**, paste a script and select **Generate faceless V1**. Add a recording later to compare both versions. With a recording ready, choose **Add A-roll** first and skip synthetic narration entirely. A supplied script preserves technical names. Without one, Studio transcribes the take locally. Check names and wording before publishing.
+[Set up the local renderer](fframes/reel/README.md) once. Use a camera recording with sound. Studio transcribes your words and makes a vertical cut with timed visuals. Check names and wording before publishing.
 
 ## YouTube
 
