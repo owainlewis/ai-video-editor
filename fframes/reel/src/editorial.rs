@@ -16,6 +16,7 @@ pub(super) struct Scene {
     nodes: Vec<String>,
     link: Option<[usize; 2]>,
     target: Option<[f32; 2]>,
+    pub(super) lift: Option<[f32; 4]>,
 }
 
 const FOREST: &str = "#16493b";
@@ -192,7 +193,7 @@ impl Scene {
                     return svgr!(<g><g transform="translate(0 -349)">{screen}</g><g transform="translate(0 352)">{diff}</g></g>);
                 }
                 let repeated = self.target.is_some() && self.lines.first().is_some_and(|line| line.eq_ignore_ascii_case(title));
-                if portrait && !repeated && !title.is_empty() && s.population.is_none() && s.screen.as_ref().is_none_or(|c| c.scan.is_none()) {
+                if portrait && self.lift.is_none() && !repeated && !title.is_empty() && s.population.is_none() && s.screen.as_ref().is_none_or(|c| c.scan.is_none()) {
                     let head = label(title, -128., 148., PAPER);
                     let icon = if let Some(x) = s.subjects.first().filter(|x| {
                         matches!(
@@ -392,7 +393,7 @@ impl Scene {
         }
         let offset = if s.population.is_some() && s.change.is_none() {
             137
-        } else if self.kind == "capture" && !self.title.is_empty() && s.change.is_none() {
+        } else if self.kind == "capture" && self.lift.is_none() && !self.title.is_empty() && s.change.is_none() {
             516
         } else {
             431

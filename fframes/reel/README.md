@@ -121,6 +121,19 @@ Pass optional `visuals` to the same POST. Pick an exact phrase within one senten
 
 Supply your own layout.png in the captures folder. A target is the fraction across and down the uncropped image. The capture headline appears in portrait and on eligible demo openers. Add one `lines` entry alongside `target` to call out an exact value at readable size. Verify this text against the source. Studio draws it from your instruction. One direction per beat. Use a unique phrase, including its case. A capture requires a `[show]` line. A `[change]` cue already directs its own shot.
 
+For a real interaction, trim a local recording to one action, including enough time to see its result. Use `playThrough` to fit that entire clip into the line on both the draft and a later take. Without it Studio keeps the original playback speed in the draft and retimes the visible interval for a take. Use it sparingly. A long recording fitted into a short phrase can become unreadable.
+
+```json
+{
+  "script": "[show: submit.mp4] Then the page title comes back.",
+  "visuals": [
+    { "kind": "capture", "title": "Result", "on": "page title", "playThrough": true, "lift": [0.08, 0.30, 0.57, 0.12] }
+  ]
+}
+```
+
+`lift` moves a detail to the centre of the panel on the spoken phrase. Specify the left, top, width and height as fractions of the displayed source. The rectangle follows live pixels at that fixed location, so choose an area that stays put. Keep related words together. On short opening captures with a lift up to half the image height, the title can sit below the excerpt. Tall video excerpts use the full frame. Keep the selection compact to clear captions. Use either a lift or a pointer. A lift works on both screenshots and video. Rebuild with `npm run reel:setup` before using it. Watch the result at phone size and check that the caption leaves the value legible.
+
 - **branches** highlights the first of two labels and rules out the second. Check that choice yourself.
 - **example** shows two supplied lines in order. For example, `{"on":"whole cents","kind":"example","title":"Checkout","lines":["10¢ + 20¢","30¢"]}` reveals the second line at the cue. Studio displays the supplied values literally and never executes them.
 - **compare** replaces the first line with the second in a diff. **sequence** shows two or three steps.

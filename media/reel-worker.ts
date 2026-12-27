@@ -15,7 +15,7 @@ import { timeSequence, mountScreens, sequencePlan, type Sequence } from "../engi
 import { matchTake, timedWords, type Segment } from "../engine/reel-timing.ts";
 import { scanScreen } from "./reel-detail.ts";
 import { history, library, prepareInsert, readMotifs } from "./reel-director.ts";
-import { attachDirections } from "../engine/reel-direction.ts";
+import { attachDirections, Visual, type Direction } from "../engine/reel-direction.ts";
 import { transcribeSetting } from "./config.ts";
 import { DEFAULT_VOCAB, setStatus } from "./ingest.ts";
 
@@ -72,7 +72,10 @@ function levels(voice: string, frames: number) {
   });
 }
 
-function prepareScreen(root: string, name: string, i: number, length: number, previous?: number, follow?: ReturnType<typeof captionCues>) {
+function prepareScreen(
+  root: string, name: string, i: number, length: number, previous?: number,
+  follow?: ReturnType<typeof captionCues>, control?: Direction,
+) {
   // Save the unscaled original with V1 so a later take uses exactly the same picture.
   const ext = extname(name).toLowerCase();
   const original = join(dir, "workspace", "capture-" + i + ext);
@@ -83,12 +86,12 @@ function prepareScreen(root: string, name: string, i: number, length: number, pr
   }
   const still = /^\.(?:png|jpe?g|webp)$/.test(ext);
   const file = "screen" + i + (still ? ".png" : ".mp4");
-  const allowPortrait = !still && !!follow && existsSync(join(reelRuntime, "detail-v2"));
+  const allowPortrait = !still && (!!follow || !!control?.lift) && existsSync(join(reelRuntime, "detail-v2"));
   const size = screenSize(original, allowPortrait);
   const [w, h] = size;
   // Downsample once. Retain the full frame, including the page edges and attribution.
   const scale = "scale=" + w + ":" + h + ":flags=lanczos,setsar=1";
-  const timing = still ? undefined : screenTiming(length, probeDuration(original), previous);
+  const timing = still ? undefined : screenTiming(length, probeDuration(original), previous, control?.playThrough);
   const options = !timing
     ? ["-frames:v", "1", "-vf", scale]
     : [
@@ -257,7 +260,7 @@ function produce() {
     return captionCues(beat.text, spoken, length);
   });
   const picks = editorial ? (prior?.picks ?? selectPhrases(beats)) : undefined;
-  const visuals = attachDirections(beats, draft.visuals);
+  const visuals = attachDirections(beats, draft.visuals?.map(v => Visual.parse(v)));
   const panels = editorial ? storyboard(beats, cues, visuals, picks) : undefined;
   function decisions() {
     if (!panels) return [];
@@ -298,8 +301,11 @@ function produce() {
     const direction = panels?.[i];
     const previous = prior?.shots[i] ? (prior.shots[i + 1]?.at ?? prior.frames / 30) - prior.shots[i].at : undefined;
     const follow = editorial && !visuals.has(i) && !beat.change && !beat.population && length >= 1;
+    const control = visuals.get(i);
+    if (control?.lift && !existsSync(join(reelRuntime, "detail-v3")))
+      throw new Error("Run npm run reel:setup to install screen excerpts.");
     const screen = beat.capture
-      ? prepareScreen(paths.broll, beat.capture, i, length, previous, follow ? captions : undefined)
+      ? prepareScreen(paths.broll, beat.capture, i, length, previous, follow ? captions : undefined, control)
       : undefined;
     const pick = choices[i]?.insert;
     const motif = choices[i]?.sequence;
@@ -359,7 +365,7 @@ function produce() {
     const legacy = ["chapter", "stat", "flow", "cta"].includes(kind) ? kind : art.graphic;
     // Sound follows the visible change, never a displaced storyboard panel.
     const directedCapture = direction?.kind === "capture" && visuals.has(i) &&
-      (direction.target || (i === 0 && direction.reveal > 0) || (screen?.timing && visuals.get(i)?.dropMusic));
+      (control?.lift || direction.target || (i === 0 && direction.reveal > 0) || (screen?.timing && visuals.get(i)?.dropMusic));
     const pattern = screen?.scan && screen.scan.details.length > 1 ? /key/i
       : screen?.scan || directedCapture ? /click|tap/i : sequence
       ? sequence.layout === "terminal" || sequence.layout === "prompt"
@@ -437,7 +443,7 @@ function produce() {
   const changes = editorial ? shots.map(() => "cut") : transitions(shots);
   const demo = editorial && beats.filter(b => b.capture).length >= Math.max(3, beats.length / 2);
   const hero = visuals.get(0);
-  const opener = demo && hero?.kind === "capture" && !hero.target && !beats[0].change &&
+  const opener = demo && hero?.kind === "capture" && !hero.target && (!hero.lift || hero.lift[3] <= 0.5) && !beats[0].change &&
     !beats[0].population && shots[0].screen && shots[0].screen.size[1] <= 600 &&
     existsSync(join(reelRuntime, "detail-v1")) ? hero.title : undefined;
   if (opener && shots[0].scene) shots[0].scene = { ...shots[0].scene, title: "" };

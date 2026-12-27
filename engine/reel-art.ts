@@ -171,8 +171,11 @@ export function fitCapture(width: number, height: number, portrait = false) {
 }
 
 // Retain the interval used in V1, including its last visible action on faster takes.
-export function screenTiming(length: number, source: number, previous?: number) {
+export function screenTiming(length: number, source: number, previous?: number, playThrough = false) {
   if (!(source > 0 && Number.isFinite(source))) throw new Error("This screen recording has no duration.");
+  // An authored recording can end with the only visible result. Use its
+  // entire interval on every take, even when the first voice reads faster.
+  if (playThrough) return { visible: source, ratio: length / source };
   const visible = Math.min(source, previous ?? length);
   const ratio = previous ? length / visible : 1;
   return { visible, ratio };

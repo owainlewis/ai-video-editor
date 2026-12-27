@@ -135,16 +135,19 @@ impl Shot {
             let [w, h] = c.size;
             let x = (1080 - w) / 2;
             let y = (864 - h) / 2;
-            let picture = if c.file.ends_with(".png") {
-                let image = ctx.get_image(&c.file).unwrap();
-                svgr!(<image href={image.href()} x={x} y={y} width={w} height={h}/>)
+            let href = if c.file.ends_with(".png") {
+                ctx.get_image(&c.file).unwrap().href()
             } else {
-                let image = frame
+                frame
                     .video_frame_at(ctx, &c.file, t.into(), None)
                     .unwrap()
-                    .into_image();
-                svgr!(<image href={image.href()} x={x} y={y} width={w} height={h}/>)
+                    .into_image()
+                    .href()
             };
+            if let Some(area) = self.scene.as_ref().and_then(|scene| scene.lift) {
+                return detail::lift(href, c.size, area, t - self.reveal, len - self.reveal);
+            }
+            let picture = svgr!(<image href={href} x={x} y={y} width={w} height={h}/>);
             // Ease into native resolution without upsampling the original capture.
             let scale = if self.support == "change" && c.file.ends_with(".png") {
                 0.93 + 0.07 * ease(t, 0., len)
@@ -303,10 +306,12 @@ impl Video for Cut {
                 .video_frame_at(ctx, &c.file, t.into(), None)
                 .unwrap()
                 .into_image();
-            svgr!(<g>
-                <rect width="1080" height="1920" fill="#0e0f10"/>
-                <image href={still.href()} x={(1080-w)/2} y={(1920-h)/2} width={w} height={h}/>
-            </g>)
+            let picture = if let Some(area) = s.scene.as_ref().and_then(|scene| scene.lift) {
+                detail::lift(still.href(), c.size, area, t - s.reveal, len - s.reveal)
+            } else {
+                svgr!(<image href={still.href()} x={(1080-w)/2} y={(1920-h)/2} width={w} height={h}/>)
+            };
+            svgr!(<g><rect width="1080" height="1920" fill="#0e0f10"/>{picture}</g>)
         } else if let Some((scan, plate)) = feature {
             scan.feature(ctx, &frame, t, len, plate, s.wide)
         } else if let Some(sequence) = &s.sequence {

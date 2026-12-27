@@ -1,6 +1,45 @@
 //! Reframe the original pixels. No OCR text is drawn or sent to the renderer.
 use super::*;
 
+// The excerpt uses the very same decoded frame as its surroundings. A moving
+// cursor or a new keystroke stays in sync through the entire move.
+fn lift_rect([w, h]: [usize; 2], [u, v, du, dv]: [f32; 4], p: f32) -> [f32; 5] {
+    let (w, h) = (w as f32, h as f32);
+    let (cw, ch) = (w * du, h * dv);
+    let fit = (944. / cw).min(640. / ch).min(1.65);
+    let end_scale = if h > 864. { fit } else { fit.max(1.) };
+    let k = 1. + p * (end_scale - 1.);
+    let x = 540. + w * (u + du / 2. - 0.5) * (1. - p) - cw * k / 2.;
+    // A full-height result needs to clear the caption at 1128px.
+    let centre = if h > 864. { 960. - 224. * p } else { 432. };
+    let y = centre + h * (v + dv / 2. - 0.5) * (1. - p) - ch * k / 2.;
+    [x, y, cw * k, ch * k, k]
+}
+
+pub(super) fn lift<'a>(
+    href: std::sync::Arc<fframes::usvgr::PreloadedImageData>,
+    size: [usize; 2],
+    area: [f32; 4],
+    elapsed: f32,
+    remaining: f32,
+) -> Svgr<'a> {
+    let (w, h) = (size[0] as f32, size[1] as f32);
+    let p = ease(elapsed, 0., reveal_duration(0., remaining, 0.36));
+    let [x, y, rw, rh, k] = lift_rect(size, area, p);
+    let (left, top) = (540. - w / 2., (if h > 864. { 960. } else { 432. }) - h / 2.);
+    let [u, v, du, dv] = area;
+    svgr!(<g>
+      <image href={href.clone()} x={left} y={top} width={w} height={h}/>
+      <rect x={left} y={top} width={w} height={h} fill="#090b0b" opacity={0.75*p}/>
+      <rect x={left+w*u} y={top+h*v} width={w*du} height={h*dv} fill="#111313" opacity={p}/>
+      <rect x={x} y={y+14.*p} width={rw} height={rh} rx={14.*p} fill="#000" opacity={0.45*p}/>
+      <defs><clipPath id="excerpt"><rect x={x} y={y} width={rw} height={rh} rx={14.*p}/></clipPath></defs>
+      <g clip-path="url(#excerpt)">
+        <image href={href} x={x-w*u*k} y={y-h*v*k} width={w*k} height={h*k}/>
+      </g>
+    </g>)
+}
+
 #[derive(Deserialize)]
 pub(super) struct Detail {
     pub(super) at: f32,
@@ -211,6 +250,37 @@ mod tests {
         assert_eq!(y + h, 1920.);
         assert_eq!(x + w / 2., 540.);
         assert!((w / h - 1080. / 696.).abs() < 0.00001);
+    }
+
+    #[test]
+    fn excerpt_moves_from_its_exact_position_to_the_centre() {
+        let area = [0.75, 0.75, 0.25, 0.25];
+        assert_eq!(
+            lift_rect([960, 800], area, 0.),
+            [780., 632., 240., 200., 1.]
+        );
+        let [x, y, w, h, k] = lift_rect([960, 800], area, 1.);
+        assert_eq!((x + w / 2., y + h / 2.), (540., 432.));
+        assert_eq!(k, 1.65);
+        let portrait = [0., 0.5, 0.5, 0.25];
+        assert_eq!(lift_rect([1080, 1920], portrait, 0.)[1], 960.);
+        let [_, y, _, h, _] = lift_rect([1080, 1920], portrait, 1.);
+        assert!(y + h < 1080.);
+        assert_eq!(
+            lift_rect([1080, 864], [0., 0., 1., 1.], 1.),
+            [0., 0., 1080., 864., 1.]
+        );
+    }
+
+    #[test]
+    fn large_portrait_excerpts_fit_above_the_caption() {
+        for height in [0.5, 1.] {
+            let rect = [0., 0., 1., height];
+            let [x, y, w, h, _] = lift_rect([1080, 1920], rect, 1.);
+            assert!(x >= 0. && x + w <= 1080.);
+            assert!(y >= 0. && y + h < 1080.);
+            assert!((h - 640.).abs() < 0.001);
+        }
     }
 
     #[test]

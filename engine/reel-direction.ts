@@ -14,11 +14,17 @@ export const Visual = z
     kind: z.enum(["example", "title", "file", "branches", "terminal", "sequence", "quote", "compare", "capture"]),
     title: line,
     dropMusic: z.boolean().optional(),
+    playThrough: z.boolean().optional(),
+    lift: z.tuple([z.number().min(0), z.number().min(0), z.number().min(0.04), z.number().min(0.02)]).optional(),
     target: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
     lines: z.array(line).max(3).default([]),
   })
   .strict()
-  .superRefine(({ kind, lines, target, title }, ctx) => {
+  .superRefine(({ kind, lines, target, title, lift, playThrough }, ctx) => {
+    if ((lift || playThrough) && kind !== "capture")
+      ctx.addIssue({ code: "custom", message: "Screen controls require a capture." });
+    if (lift && (target || lift[0] + lift[2] > 1 || lift[1] + lift[3] > 1))
+      ctx.addIssue({ code: "custom", message: "Use one rectangle inside the capture instead of a pointer." });
     if (kind === "compare" && title.length > 27)
       ctx.addIssue({ code: "custom", message: "Keep the diff title under 28 characters." });
     if (target && kind !== "capture") ctx.addIssue({ code: "custom", message: "A pointer needs a screen capture." });
@@ -44,6 +50,8 @@ export function attachDirections(beats: Beat[], input: Direction[] = []) {
       throw new Error("Choose one unique spoken phrase per visual: " + v.on);
     if (!!beats[at[0]].capture !== (v.kind === "capture") || beats[at[0]].change)
       throw new Error("Match a capture direction to a [show] line and leave diffs separate: " + v.on);
+    if (v.playThrough && /\.(png|jpe?g|webp)$/i.test(beats[at[0]].capture!))
+      throw new Error("Play through needs a screen recording: " + v.on);
     out.set(at[0], v);
   }
   return out;

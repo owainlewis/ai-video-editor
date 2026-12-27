@@ -7,6 +7,23 @@ import { audit, inspectFrames, pixels, width } from "../engine/reel-qa.ts";
 const plan = (script: string) => scriptBeats(script).map((b, i) => scene(b, pictures(b, [], i), []));
 
 describe("editorial direction", () => {
+  it("lifts a region of the real screen at the same words in each read", () => {
+    const [beat] = scriptBeats("[show: typing.mp4] Look for the address.");
+    const lift = [0.05, 0.5, 0.9, 0.2];
+    const option = { on: "address", title: "Address", kind: "capture", playThrough: true, lift };
+    const v = Visual.parse(option);
+    expect(attachDirections([beat], [v]).get(0)).toEqual({ ...option, lines: [] });
+    for (const at of [0.35, 1.8]) {
+      const cues = [{ at: 0, text: "Look for" }, { at, text: "the address." }];
+      expect(scene(beat, pictures(beat, cues, 0), cues, v)).toMatchObject({ lift, reveal: at });
+    }
+    expect(() => attachDirections([{ ...beat, capture: "still.png" }], [v])).toThrow(/recording/);
+    for (const conflict of [
+      { target: [0.4, 0.5] }, { kind: "file" }, { lift: [0.5, 0.2, 0.6, 0.3] },
+      { lift: [0.1, 0.9, 0.2, 0.2] }, { lift: [0, 0, 0, 0] }, { lift: [-0.01, 0, 1, 1] },
+    ]) expect(Visual.safeParse({ ...option, ...conflict }).success).toBe(false);
+  });
+
   it("retimes an optional music break on a directed reveal", () => {
     const [beat] = scriptBeats("[show: demo.mp4] That tab just closed.");
     const v = Visual.parse({ on: "closed", title: "Chrome", kind: "capture", dropMusic: true });

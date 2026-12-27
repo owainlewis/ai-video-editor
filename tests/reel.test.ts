@@ -145,6 +145,9 @@ describe("script reels", () => {
     const [a, b] = scriptBeats("[show: captures/form.mp4] See this. Next line.");
     expect(a).toMatchObject({ text: "See this.", capture: "captures/form.mp4" });
     expect(b.capture).toBeUndefined();
+    expect(screenTiming(2, 5, undefined, true)).toEqual({ visible: 5, ratio: 0.4 });
+    expect(screenTiming(3, 5, 2, true)).toEqual({ visible: 5, ratio: 0.6 });
+    expect(screenTiming(6, 5, 2, true)).toEqual({ visible: 5, ratio: 1.2 });
     expect(screenTiming(2, 5, 3)).toEqual({ visible: 3, ratio: 2 / 3 });
     expect(screenTiming(5, 3)).toEqual({ visible: 3, ratio: 1 });
     expect(fitCapture(418, 240)).toEqual([418, 240]);
