@@ -391,11 +391,6 @@ impl Example {
         };
         let light = rows();
         let dark = rows();
-        let outline = lines::selection(
-            [85., 498., 910., 130.],
-            1.,
-            ease(t, 0., style::selection::SNAP),
-        );
         svgr!(<g>{badge}
           <defs><clipPath id="selection"><rect x="85" y="498" width="910" height="130"/></clipPath></defs>
           <g font-family={style::SANS} font-weight="700" font-size={z} letter-spacing={z*diagram::TRACK}>
@@ -403,7 +398,7 @@ impl Example {
             <rect x="85" y="498" width="910" height="130" fill={PAPER}/>
             <g fill={INK} clip-path="url(#selection)">{dark}</g>
           </g>
-          <circle cx="134" cy="563" r="11" fill={INK}/>{outline}
+          <circle cx="134" cy="563" r="11" fill={INK}/>
         </g>)
     }
 

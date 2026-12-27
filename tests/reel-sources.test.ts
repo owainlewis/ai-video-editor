@@ -60,6 +60,55 @@ describe("source direction", () => {
     const p = plan("Example App. Her demo shows the build history.", [{ ...one, kind: "example" }]);
     expect(p[1]).toEqual({});
   });
+  it("prefers real takes and admits only registered companions once", () => {
+    const take: Source = { ...one, kind: "take", result: "result.png", angle: "desk.mp4" };
+    const assets: Source[] = [
+      { ...one, kind: "page", file: "guide.png" },
+      { ...one, kind: "support", file: "result.png" },
+      { ...one, kind: "support", file: "desk.mp4" },
+      take,
+      { ...take, file: "second.mp4" },
+    ];
+    const p = plan("Example App. Open build history. Refresh build history. View build history.", assets);
+    expect(p[1].sequence?.source).toMatchObject(take);
+    expect(p[2].sequence?.source?.result).toBeUndefined();
+    expect(p[2].sequence?.source?.angle).toBeUndefined();
+    expect(p[3].sequence?.source?.kind).toBe("page");
+    expect(plan("Example App. Open builds.", assets.slice(1, 3))[1]).toEqual({});
+    const solo = plan("Example App. Open builds.", [take])[1].sequence?.source;
+    expect(solo?.file).toBe(take.file);
+    expect(solo?.angle).toBeUndefined();
+    expect(solo?.result).toBeUndefined();
+    expect(Source.safeParse({ ...take, angle: "photo.png" }).success).toBe(false);
+    expect(Source.safeParse({ ...take, result: "../outside.mp4" }).success).toBe(false);
+  });
+  it("leaves a skipped camera angle available for the next cut", () => {
+    const takes: Source[] = ["history", "billing", "releases"].map((tag, i) => ({
+      ...one,
+      file: tag + ".mp4",
+      kind: "take",
+      tags: [tag],
+      angle: i ? "side.mp4" : "desk.mp4",
+    }));
+    const angles: Source[] = ["desk.mp4", "side.mp4"].map((file) => ({ ...one, file, kind: "support" }));
+    const shots = plan("Example App. Show history. Show billing. Show releases.", [...takes, ...angles]);
+    expect(shots.slice(1).map((s) => s.sequence?.source?.angle)).toEqual(["desk.mp4", undefined, "side.mp4"]);
+  });
+  it("times a readout only to its own spoken cue", () => {
+    const reveal = { cue: "three minutes", value: "3 min" };
+    const take: Source = { ...one, kind: "take", reveal };
+    const read = (v: string) => plan("Example App. Open builds after " + v + ".", [take])[1].sequence;
+    expect(read("three minutes")?.source?.reveal).toEqual(reveal);
+    expect(read("three minutes")?.anchor).toBe("three minutes");
+    expect(read("thirty minutes")?.source?.reveal).toBeUndefined();
+  });
+  it("separates adjacent documents regardless of score order", () => {
+    const pages: Source[] = [
+      { ...one, kind: "page" },
+      { ...one, file: "other.png", kind: "page" },
+    ];
+    expect(plan("Example App. View builds. Open build history.", pages).filter((s) => s.sequence)).toHaveLength(1);
+  });
   it("breaks up long runs of screens", () => {
     const p = plan("Example App. Open builds. Open builds again. More builds.", [
       one,

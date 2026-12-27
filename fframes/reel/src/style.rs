@@ -43,10 +43,3 @@ pub mod line {
     pub const SURFACE: &str = "#121315";
     pub const BORDER: &str = "#434344";
 }
-
-pub mod selection {
-    pub const BLUE: &str = "#3156ff";
-    pub const STROKE: f32 = 3.;
-    pub const HANDLE: f32 = 16.;
-    pub const SNAP: f32 = 0.18;
-}

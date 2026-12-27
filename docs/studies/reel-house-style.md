@@ -14,7 +14,7 @@ A viewer should be able to point to the product, follow one change and explain w
 | Identity | Official mark with its original proportions and a contrasting mount | Establish it once. Keep a smaller mark near the action when it identifies the tool. A second logo close-up needs a new reason. |
 | Technical drawing | Ink surface, single warm connectors | Use paths for a real relation. Branches need distinct named alternatives. Use one moving point to show where to look. |
 | Numbers | A labelled field of 100 units for whole percentage ranges | Keep the two endpoints visible. Never turn a target into measured performance. Keep a change over time separate from an interval. |
-| Selection frame | #3156ff, 3 px stroke, 16 px white square handles, 180 ms settle | Follow the edges of a selected capture or the active row. Keep the border off subtitles and full-bleed footage. |
+| Screen detail | Plain edges, measured titles, 24 px between paired captures | Use space and a small push toward the action. Leave selection handles and blue outlines off the frame. |
 | Moving selection | Fixed ivory window, 145 px between rows | Pass the spoken phrases through the window. Keep the neighbouring words faintly visible. This carries the caption itself. |
 | Cards | 910 px wide, 67 px internal margin, 13 px corner radius | Lift one exact sentence. Reveal a warm highlight at its spoken phrase. For an actual source keep the publisher and context visible before isolating the detail. |
 | Close | Hold the result or the final instruction through the last syllable | Keep one action. Never invent a comment keyword or result. |
@@ -28,7 +28,7 @@ A viewer should be able to point to the product, follow one change and explain w
 
 ## Showing evidence
 
-Show the real interface before the detail. Match the subject across the script and the action in the current sentence. Start wide enough to orient the viewer, then approach the relevant control or passage as the narrator names it. Hold long enough to read the result. Credit the source and identify local examples. Break after two consecutive source shots.
+Show the real interface before the detail. Match the subject across the script and the action in the current sentence. Start wide enough to orient the viewer, then approach the relevant control or passage as the narrator names it. Hold long enough to read the result. Credit the source and identify local examples. Separate document shots. Show a filmed action alone when the detail needs room. Add a second panel for its visible result or a camera angle. Use three only when each adds new information. Recorded A-roll takes the camera position.
 
 Keep stock footage in occasional insets. Leave at least three other shots between automatic cutaways. Prefer the code change, a useful diagram or the speaker over an unrelated desk. Avoid decorative waves and motion behind text.
 

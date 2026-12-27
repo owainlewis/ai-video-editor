@@ -3,7 +3,13 @@
 use super::*;
 
 #[derive(Deserialize)]
+struct Readout {
+    value: String,
+}
+
+#[derive(Deserialize)]
 struct Source {
+    reveal: Option<Readout>,
     kind: String,
     credit: String,
     point: Option<[f32; 2]>,
@@ -12,6 +18,7 @@ struct Source {
 #[derive(Deserialize)]
 pub(super) struct Sequence {
     source: Option<Source>,
+    panels: Option<Vec<Insert>>,
     layout: String,
     title: String,
     lines: Vec<String>,
@@ -315,6 +322,153 @@ impl Sequence {
         <circle cx="145" cy="56" r="11" fill="#e7867b"/><circle cx="183" cy="56" r="11" fill="#e5c774"/><circle cx="221" cy="56" r="11" fill="#86c492"/>{rows}</g></g>)
     }
 
+    // The product, its result and the operator each have a separate job.
+    // Never crop UI. Only the operator's camera can bleed off the frame.
+    fn take<'a>(
+        &'a self,
+        source: &'a Source,
+        primary: &'a Insert,
+        s: &'a Shot,
+        ctx: &FFramesContext<'a, '_>,
+        frame: &Frame,
+        t: f32,
+        len: f32,
+        now: f32,
+    ) -> Svgr<'a> {
+        let panels = self.panels.as_deref().unwrap_or_default();
+        let result = panels.iter().find(|p| p.label == "result");
+        let angle = panels.iter().find(|p| p.label == "angle");
+        let camera = s.clip.is_some();
+        let pair = result.is_some();
+        let split = camera || angle.is_some();
+        let limit: f32 = if camera {
+            1060.
+        } else if split {
+            1152.
+        } else {
+            1420.
+        };
+        let paper = if self.light { SHEET } else { "#121315" };
+        let ink = if self.light { INK } else { SHEET };
+        let reveal = source.reveal.as_ref();
+        let measure = if pair { 954. } else { 960. };
+        let height = if pair {
+            (limit - 363.) / 2.
+        } else {
+            (limit - 355.).min(760.0_f32)
+        };
+        let entrance = ease(t, -0.08, 0.42);
+        let center = if split { limit * 0.54 } else { limit * 0.58 };
+        let credit = fit(&source.credit, 36., 860.);
+        let size = fit(
+            &self.title,
+            if pair {
+                93.
+            } else if split {
+                119.
+            } else {
+                142.
+            },
+            920.,
+        );
+        let big = reveal.map_or(0., |r| {
+            fit(
+                &r.value,
+                if pair {
+                    102.
+                } else if split {
+                    156.
+                } else {
+                    192.
+                },
+                916.,
+            )
+        });
+        let fitted = |clip: &Insert| {
+            let [w, h] = clip.size.map(|n| n as f32);
+            let scale = (measure / w).min(height / h);
+            (w * scale, h * scale)
+        };
+        let (_, h) = fitted(primary);
+        let gap = 24.;
+        let stack = h + result.map_or(0., |r| gap + fitted(r).1);
+        let ascent = size.max(big);
+        let baseline = center - (stack + ascent) * 0.5 + ascent - 30.;
+        let at = self.cue.max(0.14);
+        let change = if reveal.is_some() {
+            ease(t, at, reveal_duration(at, len, 0.27))
+        } else {
+            0.
+        };
+        let punch = if let Some(r) = reveal {
+            svgr!(<text x="540" y={baseline+42.*(1.-change)} opacity={change} font-size={big} font-weight="700" letter-spacing={big*style::title::TRACK}>{r.value.as_str()}</text>)
+        } else {
+            svgr!(<g/>)
+        };
+
+        let top = baseline + 65.;
+        let panel = |clip: &'a Insert, y: f32, a: f32| {
+            let (w, h) = fitted(clip);
+            let x = (1080. - w) * 0.5;
+            let item = if clip.file.ends_with(".png") {
+                let img = ctx.get_image(&clip.file).unwrap();
+                svgr!(<image href={img.href()} x={x} y={y} width={w} height={h}/>)
+            } else {
+                let img = frame
+                    .video_frame_at(ctx, &clip.file, t.into(), None)
+                    .unwrap()
+                    .into_image();
+                svgr!(<image href={img.href()} x={x} y={y} width={w} height={h}/>)
+            };
+            let item = push(
+                item,
+                0.952 + 0.048 * ease(t, 0., (len * 0.72).max(0.3)),
+                (540., y + h * 0.5),
+            );
+
+            svgr!(<g opacity={a} transform={format!("translate(0 {})",36.*(1.-a))}>
+
+              {item}</g>)
+        };
+        let product = panel(primary, top, 0.72 + 0.28 * entrance);
+        let output = if let Some(r) = result {
+            let at = self.cue.max(0.22).min(len * 0.29);
+            panel(
+                r,
+                top + h + gap,
+                ease(t, at, reveal_duration(at, len, 0.34)),
+            )
+        } else {
+            svgr!(<g/>)
+        };
+        let camera = if let Some(file) = &s.clip {
+            let video = frame
+                .video_frame_at(ctx, file, now.into(), None)
+                .unwrap()
+                .into_image();
+            let (x, y, w, h) = detail::presenter(true);
+            svgr!(<image href={video.href()} x={x} y={y} width={w} height={h}/>)
+        } else if let Some(a) = angle {
+            let video = frame
+                .video_frame_at(ctx, &a.file, t.into(), None)
+                .unwrap()
+                .into_image();
+            let [w, h] = a.size.map(|n| n as f32);
+            let scale = (1080. / w).max(768. / h) * (1. + 0.035 * ramp(t, 0., len));
+            svgr!(<image href={video.href()} x={(1080.-w*scale)*0.5} y="1152" width={w*scale} height={h*scale}/>)
+        } else {
+            svgr!(<g/>)
+        };
+        let grain = ctx.get_image("grain.png").unwrap();
+        svgr!(<g><rect width="1080" height="1920" fill={paper}/>
+          <image href={grain.href()} width="1152" height="2016" opacity="0.29"/>
+          <g font-family={style::SANS} text-anchor="middle" fill={ink}>
+            <text x="540" y={baseline-ascent*0.91-24.} opacity="0.72" font-size={credit} letter-spacing={-0.016*credit}>{source.credit.as_str()}</text>
+            <text x="540" y={baseline+30.*(1.-entrance)-40.*change} opacity={1.-change} font-size={size} font-weight="700" letter-spacing={size*style::title::TRACK}>{self.title.as_str()}</text>
+            {punch}
+          </g>{product}{output}{camera}</g>)
+    }
+
     // The opening frame already carries the source. The document and the
     // highlight share a single transform, even on the recorded split.
     fn evidence<'a>(
@@ -403,16 +557,6 @@ impl Sequence {
             <text x={left} y={baseline+24.*(1.-enter)} font-size={size} font-weight="700" letter-spacing={size*style::title::TRACK}>{self.title.as_str()}</text>
             <text x={left} y={baseline-size*0.94-23.} font-size={credit_size} letter-spacing={-0.025*credit_size} opacity="0.79">{source.credit.as_str()}</text>
         </g>);
-        let edge = if demo || terminal {
-            svgr!(<rect x={x} y={y} width={w} height={h} stroke={if terminal{"#505258"}else{"#282a2d"}} stroke-width="2" fill="none"/>)
-        } else {
-            let at = self.cue.min(len * 0.28);
-            lines::selection(
-                [x, y0, w, height],
-                z,
-                ease(t, at, reveal_duration(at, len, style::selection::SNAP)),
-            )
-        };
         let shadow=(1..=5).map(|i|{
             let gap=i as f32*5.;
             svgr!(<rect x={x-gap} y={y0+17.-gap} width={w+2.*gap} height={height+2.*gap} rx={gap} fill="#000" opacity="0.026"/>)
@@ -428,7 +572,7 @@ impl Sequence {
         };
         svgr!(<g>{grid}{label}<g transform={tr}>{shadow}
            <defs><clipPath id="source-window"><rect x={x} y={y0} width={w} height={height}/></clipPath></defs>
-           <g clip-path="url(#source-window)">{screen}{shade}</g>{edge}
+           <g clip-path="url(#source-window)">{screen}{shade}</g>
         </g></g>)
     }
 
@@ -517,17 +661,7 @@ impl Sequence {
                 {copy}</g>);
             push(card, 0.69 + 0.31 * p, (540., 605.))
         };
-        let outline = if self.lines.is_empty() && self.focus.is_none() {
-            let at = self.cue.min(len * 0.5);
-            lines::selection(
-                [x, y, w, h],
-                scale,
-                ease(t, at, reveal_duration(at, len, style::selection::SNAP)),
-            )
-        } else {
-            svgr!(<g/>)
-        };
-        svgr!(<g>{head}<g transform={tr}>{shadow}{screen}{matte}{outline}</g>{lift}</g>)
+        svgr!(<g>{head}<g transform={tr}>{shadow}{screen}{matte}</g>{lift}</g>)
     }
 
     pub(super) fn disconnects(&self, len: f32) -> Option<[f32; 2]> {
@@ -635,6 +769,11 @@ impl Sequence {
         } else {
             (SHEET, LIME, INK)
         };
+        if let (Some(source), Some(primary)) = (&self.source, &s.insert)
+            && source.kind == "take"
+        {
+            return self.take(source, primary, s, ctx, frame, t, len, now);
+        }
         let intro = s.intro.as_ref();
         let start = intro.map_or(0., |i| i.at);
         let local = (t - start).max(0.);

@@ -224,7 +224,7 @@ function produce() {
           music?: boolean;
           picks?: Record<number, string>;
           frames: number;
-          shots: { at: number; example?: Example; sequence?: Sequence; background?: Insert; insert?: Insert & { visible?: number } }[];
+          shots: { at: number; example?: Example; sequence?: Sequence & { panels?: { label: string; visible?: number }[] }; background?: Insert; insert?: Insert & { visible?: number } }[];
         }>(join(dir, "renders", draft.faceless.replace(/\.mp4$/, ".json")))
       : undefined;
   const clips = reelAssets(paths.broll, true).filter((f) => !relative(paths.broll, f).startsWith("captures/"));
@@ -363,6 +363,7 @@ function produce() {
     const motif = choices[i]?.sequence;
     let sequence = motif && timeSequence(motif, captions);
     let insert;
+    const companions: ReturnType<typeof prepareInsert>[] = [];
     if (pick) {
       try {
         insert = prepareInsert(dir, media, paths.broll, pick, i, length, !!recording, !!prior, prior?.shots[i]?.insert?.visible);
@@ -370,6 +371,24 @@ function produce() {
         if (prior) throw error;
         sequence = undefined;
         console.warn("Skipping unusable automatic insert", pick.asset, error);
+      }
+    }
+    if (sequence?.source?.kind === "take" && insert) {
+      const source = sequence.source;
+      for (const [slot, file] of [source.result, recording ? undefined : source.angle].entries()) {
+        if (!file) continue;
+        const label = slot ? "angle" : "result";
+        const companion: Insert = { kind: "proof", label, asset: "captures/sources/" + file, match: [] };
+        const visible = prior?.shots[i]?.sequence?.panels?.find((panel) => panel.label === label)?.visible;
+        try {
+          companions.push(prepareInsert(
+            dir, media, paths.broll, companion, (4 + slot) * beats.length + i, length, !!recording, !!prior, visible,
+          ));
+        } catch (error) {
+          console.warn("Skipping unavailable companion", file, error);
+          if (slot) delete source.angle;
+          else delete source.result;
+        }
       }
     }
     const lead = !i && sequence && titles
@@ -457,7 +476,7 @@ function produce() {
         ...(direction.kind === "stat" ? { lines: direction.lines } : {}),
         example,
         graphic: example?.view === "pause" || example?.view === "bridge" ? "cutaway" : example?.view ?? (interruption || screen?.full ? "cutaway" : sequence?.layout ?? insert?.kind ?? direction.kind),
-        sequence,
+        sequence: sequence?.source?.kind === "take" ? { ...sequence, panels: companions } : sequence,
         intro,
         ...(interruption && { interruption }),
         background,
