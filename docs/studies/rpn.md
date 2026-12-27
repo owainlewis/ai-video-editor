@@ -1,4 +1,4 @@
-# Two cuts from the same camera
+# Three cuts from the same camera
 
 ## Reference notes
 
@@ -8,13 +8,19 @@ I surveyed RPN’s [profile](https://www.instagram.com/rpn/) and [reel grid](htt
 * [Claude Code](https://www.instagram.com/rpn/reel/DW_4P9gAEtu/) uses a different rhythm. The screen takes over when the command matters. A hand points, the presenter returns at a different scale, and the results share a grid. The white condensed words stay near the centre while the framing moves. Follow one object through the demonstration.
 * [Agent Wars](https://www.instagram.com/rpn/reel/Ddy44PAtEs_/) establishes a physical bridge before the typography lands. [The controller](https://www.instagram.com/rpn/reel/Dg2qHdBJXiV/) cuts from a hand to the whole room. [The phone shot](https://www.instagram.com/rpn/reel/DhESPDEpo71/) leaves room for the words beside the gesture. Get the appropriate object on camera first. If all you have is a lecture, a bigger font cannot produce that interaction.
 
+* In [Claude motion graphics](https://www.instagram.com/rpn/reel/DfknCb2p1pU/), the presenter shares the frame with a finished example at about 11 seconds. Around 17 seconds a single control fills the screen. A large pointer lands on Artifacts. At 22 seconds the presenter returns below the prompt. Keep the next action close to the last point of attention.
+
 ## Screening notes
 
 **Code review**. Start with the recorded line about people writing more code. Cut from the terminal to paper as the speaker says “on paper”. Drop the score at the unchanged output. Use numbered paper requests as an illustration and return to those numbers waiting for one reviewer. The first pass opened too vaguely and put captions across the speaker’s mouth. The second hid some of the request numbers. Check the last frame of the queue at phone size.
 
 **Onboarding**. Cut the abstract introduction. Start with the nightmare of a new hire, show the mess of duplicate filenames, then transfer the same three instructions from a paper list into a Markdown file. The file names and requests are illustrative graphics, not claims about production data. The real next pickup would be a close view of the speaker opening the actual file and running it. Do not invent an agent response.
 
-Listen for missing consonants around the edits. Watch muted for a concrete problem by the second shot. Check the face, the smallest line in the demonstration and the closing question on a phone. Compare the two films with their own previous versions. A count of shots or passing a technical test cannot establish audience preference.
+**Second pass**. In the code essay the closing question comes from the actual lesson. Enlarge the two clauses on the original slide in the order spoken. In the onboarding cut, carry the Wednesday demo time from a team guide to an unsent example welcome note. Label that note as a draft. It illustrates the intended output.
+
+**Weekly report**. Ask the viewer to find the risk. Show the first draft scroll. Kill the music and return to the speaker on “brain dump”. Bring each real column to reading size as the speaker names it. Return to a wide split and follow two amber warnings to a project, its owner and its deadline. The earlier ending stopped at the project name. Watch the last seven seconds muted and check whether you can answer who and when.
+
+Listen for missing consonants around the edits. Watch muted for a concrete problem by the second shot. Check the face, the smallest line in the demonstration and the closing question on a phone. Compare the films with their own previous versions. A count of shots or passing a technical test cannot establish audience preference.
 
 ## Studio film previews
 
@@ -57,3 +63,26 @@ Use the exact phrases and their source times from your transcript. This example 
 * For a graphic, give the shot a title and an array of short strings called cards. Use search for filenames, pile for accumulating requests and queue for the return to a single review slot. These fit up to five items. Reuse the same array, in order, for pile and queue. Paper and document fit three instructions and use subtitle for the paper heading. Video behind a graphic is optional.
 * Sounds can use start, length, attack and release in seconds. Peak is in dBFS before mastering. Use an until object with its own on and optional offset to cut music on a spoken word. Use only local audio you have rights to use.
 * Run the timeline and audio tests with the same Python environment using `python -m unittest discover -s tests -p test_film.py`.
+
+
+## Directing attention
+
+Use a crop on a video cutaway to isolate a window before scaling. For a two-line opening, use mode `headline`, a short subtitle above and an italic title below. For layout `page`, give either a landscape capture in `scan` or a short UTF-8 text file in `note`. A note requires `heading` and a `body` font. The first line is the title. Shorten a note that does not fit. Page shots accept a moving background in `file`.
+
+A mark starts on a unique spoken phrase and stays until the next mark or cut. Use a list of rectangles in left, top, right, bottom order, measured as fractions. Use the displayed image for a regular full or split shot, the page itself for a page shot. An empty list releases the highlight. On a scanned page set `lift` on a mark to enlarge one rectangle directly from the source. Keep the text clear of the caption.
+
+For a moving view of a still, set `follow` on the shot. This uses the original image coordinates for every mark. Start wide, then move to the group of rectangles on each cue. Each group needs a target. Split a group into separate cues if it cannot fit the frame. Check this at phone size. A long row may be easier to read as separate cells.
+
+```json
+{
+  "on": "Two out of three projects",
+  "layout": "split",
+  "file": "status.png",
+  "still": true,
+  "follow": true,
+  "marks": [
+    {"on": "are at risk.", "boxes": [[0.78, 0.16, 0.98, 0.28], [0.78, 0.47, 0.98, 0.59]]},
+    {"on": "is Payouts v2.", "boxes": [[0.04, 0.16, 0.27, 0.28]]}
+  ]
+}
+```

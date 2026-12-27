@@ -65,7 +65,7 @@ def timeline(plan):
     shots = [(position(s), s) for s in plan["shots"]]
     for _, shot in shots:
         layout = shot["layout"]
-        if shot.get("mode") not in (None, "end", "shout", "punch"):
+        if shot.get("mode") not in (None, "end", "shout", "punch", "headline"):
             raise ValueError(f"Unknown mode on {shot['on']}")
         if layout in ("paper", "document", "search", "pile", "queue"):
             limit = 3 if layout in ("paper", "document") else 5
@@ -75,6 +75,7 @@ def timeline(plan):
             raise ValueError("A queue needs at least two cards")
     if not shots or shots[0][0] != 0 or any(a >= b for (a, _), (b, _) in zip(shots, shots[1:])):
         raise ValueError("Shots must start on the first frame and advance")
+    plan_marks(shots, cursor, position)
     return cursor, clips, cues, shots, position
 
 
@@ -339,10 +340,174 @@ def objects(pic, s, n, faces):
         sheet(pic, c, 0.50, 0.83 + (1 - q) * 0.36, 3 - n * 0.057 if paper else 0)
 
 
+def plan_marks(shots, frames, position):
+    """Bind a set of light windows to each reveal, in source viewing order."""
+    for idx, (first, shot) in enumerate(shots):
+        last = shots[idx + 1][0] if idx + 1 < len(shots) else frames
+        if shot.get("follow") and (
+            shot["layout"] not in ("full", "split") or not shot.get("still") or not shot.get("marks")
+        ):
+            raise ValueError("Follow needs a marked still in a full or split shot")
+        previous = first - 1
+        for event in shot.get("marks", []):
+            f = position(event)
+            if not previous < f < last or shot["layout"] not in ("full", "split", "page"):
+                raise ValueError(f"Highlight outside its shot: {event}")
+            if event.get("lift") and (
+                shot["layout"] != "page" or not shot.get("scan") or len(event["boxes"]) != 1
+            ):
+                raise ValueError("Lift needs one rectangle on a scanned page")
+            if shot.get("follow") and not event["boxes"]:
+                raise ValueError("A camera move needs a target")
+            previous = f
+            for box in event["boxes"]:
+                left, top, right, bottom = box
+                if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+                    raise ValueError(f"Invalid highlight rectangle: {box}")
+
+
+def follow_view(source, size, marks, frame):
+    """Track a document across spoken cues without resampling a previous crop."""
+    w, h = size
+    sw, sh = source.size
+    widest = min(sw, sh * w / h)
+    # Start wide. Interpolate from the actual previous position even on rapid cuts.
+    left, top, span = max(0, (sw - widest) / 2), max(0, (sh - widest * h / w) / 2), widest
+    active = None
+    for start, boxes, _ in marks:
+        if start > frame:
+            break
+        x, y, r, b = (
+            min(a[0] for a in boxes) * sw,
+            min(a[1] for a in boxes) * sh,
+            max(a[2] for a in boxes) * sw,
+            max(a[3] for a in boxes) * sh,
+        )
+        if max(r - x, (b - y) * w / h) > widest + 1e-6:
+            raise ValueError(f"Targets at frame {start} cannot fit the view. Split them across cues.")
+        target = min(widest, max(1080 / 1.85, (r - x) * 1.36, (b - y) * w / h * 1.5))
+        tx = max(0, min(sw - target, (x + r - target) / 2))
+        ty = max(0, min(sh - target * h / w, (y + b - target * h / w) / 2))
+        age = frame - start
+        q = ease((age + 1) / 10)
+        span += q * (target - span)
+        left += q * (tx - left)
+        top += q * (ty - top)
+        active = (age, boxes)
+    bounds = (left, top, min(sw, left + span), min(sh, top + span * h / w))
+    view = source.resize(size, Image.Resampling.LANCZOS, box=bounds)
+    if not active:
+        return view
+    age, boxes = active
+    visible = []
+    for x, y, r, b in boxes:
+        x, r = max(0, (x * sw - left) / span), min(1, (r * sw - left) / span)
+        y, b = max(0, (y * sh - top) * w / (span * h)), min(1, (b * sh - top) * w / (span * h))
+        if x < r and y < b:
+            visible.append((x, y, r, b))
+    return mark_image(view, visible, age)
+
+
+def mark_image(image, windows, age):
+    """Expose original pixels, with one moving edge and a short snap into focus."""
+    if not windows:
+        return image
+    w, h = image.size
+    mask = Image.new("L", image.size)
+    pen = ImageDraw.Draw(mask)
+    amount = ease((age + 1) / 6)
+    for left, top, right, bottom in windows:
+        pen.rounded_rectangle(
+            (left * w, top * h, (left + (right - left) * amount) * w, bottom * h), radius=0.01 * w, fill=255
+        )
+    shade = image.point(lambda x: x * (1 - 0.68 * amount))
+    return Image.composite(image, shade, mask.filter(ImageFilter.GaussianBlur(w * 0.003)))
+
+
+def page_image(file, width, faces, heading):
+    """Typeset a short real note. Never truncate input to fit a shot."""
+    rows = file.read_text(encoding="utf-8").strip().splitlines()
+    if not rows:
+        raise ValueError(f"Empty note: {file}")
+    page = Image.new("RGB", (width, round(1.14 * width)), "#f8f5eb")
+    ink = "#252523"
+    label(page, (0.08, 0.092), heading.upper(), faces["mono"], 0.034, "#676351", 0.85, align="lm")
+    label(page, (0.08, 0.228), rows[0], faces["italic"], 0.084, ink, 0.84, align="lm")
+    d = ImageDraw.Draw(page)
+    y = 0.333
+    body = font(faces["body"], round(0.047 * width))
+    for text in rows[1:]:
+        if not text.strip():
+            y += 0.04
+            continue
+        line = ""
+        for word in text.split():
+            trial = (line + " " + word).strip()
+            if d.textlength(trial, font=body) > 0.84 * width:
+                d.text((0.08 * width, y * width), line, font=body, fill=ink, anchor="lt")
+                y += 0.064
+                line = word
+            else:
+                line = trial
+            if d.textlength(line, font=body) > 0.84 * width:
+                raise ValueError(f"Word too long in {file}")
+        d.text((0.08 * width, y * width), line, font=body, fill=ink, anchor="lt")
+        y += 0.064
+    if y > 1.1:
+        raise ValueError(f"Use a shorter excerpt from {file}")
+    return page
+
+
+def lift_scan(pic, source, box, age):
+    """Move the cited pixels to reading size. Sample before the page is reduced."""
+    width = pic.width
+    x, y, r, b = box
+    sw, sh = source.size
+    crop = source.crop((round(x * sw), round(y * sh), round(r * sw), round(b * sh)))
+    if min(crop.size) < 2:
+        raise ValueError("Scan excerpt is too small")
+    q = ease((age + 1) / 8)
+    base = 0.91 * width / sw
+    target = min(0.9 * width / crop.width, 1.04 * width / crop.height, 1.85 * width / 1080)
+    scale = base + (target - base) * q
+    crop = crop.resize(
+        (max(1, round(crop.width * scale)), max(1, round(crop.height * scale))), Image.Resampling.LANCZOS
+    )
+    # Extend the paper in the source colour for short lines.
+    pad = round(min(0.04 * width, crop.height * 0.38) * q)
+    crop = ImageOps.expand(crop, pad, crop.getpixel((0, 0)))
+    sheet(
+        pic,
+        crop,
+        0.5 + ((x + r) / 2 - 0.5) * 0.91 * (1 - q),
+        0.84 + ((y + b) / 2 - 0.5) * 0.91 * sh / sw * (1 - q),
+        0,
+    )
+
+
+def headline(pic, shot, n, faces):
+    """A two-level print title that clears the speaker and the split seam."""
+    w = pic.width
+    entry = ease((n + 2) / 10)
+    y = 0.43 if shot["layout"] == "split" else 0.85
+    ink = Image.new("RGBA", (w, round(0.42 * w)))
+    label(ink, (0.5, 0.085), " ".join(shot["subtitle"].upper()), faces["bold"], 0.034, WHITE)
+    label(ink, (0.5, 0.265), shot["title"], faces["italic"], 0.19, GOLD)
+    angle = 5.5 + (1 - entry) * 3
+    ink = ink.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
+    pos = (round((w - ink.width) / 2), round((y + (1 - entry) * 0.12) * w - ink.height / 2))
+    shade = ink.getchannel("A").filter(ImageFilter.GaussianBlur(0.012 * w))
+    pic.paste((10, 9, 7), (pos[0], pos[1] + round(w * 0.006)), shade)
+    pic.paste(ink, pos, ink)
+
+
 def draw(pic, s, n, caption, faces, style):
     mode = s.get("mode")
     if s["layout"] in ("paper", "document", "search", "pile", "queue"):
         objects(pic, s, n, faces)
+    if mode == "headline":
+        headline(pic, s, n, faces)
+        return pic
     if "title" in s and s["layout"] == "split":
         label(pic, (0.49, 0.419), s["title"], faces["italic"], 0.196, shadow=True)
         label(pic, (0.5, 0.254), " ".join(s["subtitle"]), faces["bold"], 0.04, WHITE, shadow=True)
@@ -379,7 +544,7 @@ def caption_at(cues, index, shot):
     return text
 
 
-def pictures(plan, asset, frames, clips, cues, shots, w):
+def pictures(plan, asset, frames, clips, cues, shots, w, position):
     h = w * 16 // 9
     size = (w, h)
     faces = {key: str(asset(path)) for key, path in plan["fonts"].items()}
@@ -391,15 +556,44 @@ def pictures(plan, asset, frames, clips, cues, shots, w):
         end = shots[i + 1][0] if i + 1 < len(shots) else frames
         span = end - first
         kind = s["layout"]
-        if kind not in ("full", "split", "black", "window", "pile", "search", "paper", "document", "queue"):
+        if kind not in (
+            "full",
+            "split",
+            "black",
+            "window",
+            "pile",
+            "search",
+            "paper",
+            "document",
+            "queue",
+            "page",
+        ):
             raise ValueError(f"Unknown layout {kind}")
+        marks = [(position(m), m["boxes"], m.get("lift")) for m in s.get("marks", [])]
+        if kind == "page":
+            if "scan" in s:
+                with Image.open(asset(s["scan"])) as src:
+                    if src.height / src.width > 1.25:
+                        raise ValueError("Choose a shorter scan for the page")
+                    original = src.convert("RGB")
+                    page = original.resize(
+                        (round(0.91 * w), round(0.91 * w * src.height / src.width)), Image.Resampling.LANCZOS
+                    )
+            else:
+                page = page_image(asset(s["note"]), round(0.87 * w), faces, s["heading"])
         inset = (w, h // 2) if kind == "split" else size
         if kind in ("split", "full") or s.get("file"):
             if s.get("still"):
                 source = Image.open(asset(s["file"])).convert("RGB")
             else:
                 video = footage(
-                    asset(s["file"]), s.get("start", 0), span, inset, x=s.get("x", 0.5), y=s.get("y", 0.5)
+                    asset(s["file"]),
+                    s.get("start", 0),
+                    span,
+                    inset,
+                    crop=s.get("crop"),
+                    x=s.get("x", 0.5),
+                    y=s.get("y", 0.5),
                 )
         for f in range(first, end):
             while next_frame is not None and f >= next_frame:
@@ -410,8 +604,10 @@ def pictures(plan, asset, frames, clips, cues, shots, w):
             n = f - first
             pic = Image.new("RGB", size, "#090908" if kind in ("black", "window") else "#121315")
             if kind in ("split", "full") or s.get("file"):
-                if s.get("still"):
-                    zoom = 1 + 0.16 * ease(n / span)
+                if s.get("follow"):
+                    pic.paste(follow_view(source, inset, marks, f))
+                elif s.get("still"):
+                    zoom = 1 if marks else 1 + 0.16 * ease(n / span)
                     crop = ImageOps.fit(
                         source,
                         tuple(round(t * zoom) for t in inset),
@@ -423,6 +619,22 @@ def pictures(plan, asset, frames, clips, cues, shots, w):
                     if kind not in ("split", "full"):
                         layer = layer.filter(ImageFilter.GaussianBlur(w * 0.017)).point(lambda v: v * 0.56)
                     pic.paste(layer)
+            event = next(
+                ((f - start, boxes, lift) for start, boxes, lift in reversed(marks) if f >= start), None
+            )
+            if kind == "page":
+                lift = event and event[2]
+                if lift:
+                    alpha = 0.79 * ease((event[0] + 1) / 6)
+                    layer = page.point(lambda v: v * (1 - alpha))
+                else:
+                    layer = mark_image(page, event[1], event[0]) if event else page
+                t = ease((n + 2) / 11)
+                sheet(pic, layer, 0.5, 0.84 + 0.41 * (1 - t), 3 * (1 - t) + 1.8 - n * 0.035)
+                if lift:
+                    lift_scan(pic, original, event[1][0], event[0])
+            elif event and not s.get("follow"):
+                pic.paste(mark_image(pic.crop((0, 0, *inset)), event[1], event[0]))
             if kind in ("split", "queue"):
                 pic.paste(previous, (0, h // 2))
             elif kind == "window":
@@ -487,7 +699,7 @@ def preview(path, output, width):
             str(movie),
         ]
         with sp.Popen(cmd, stdin=sp.PIPE) as writer:
-            for pic in pictures(plan, asset, frames, clips, cues, shots, width):
+            for pic in pictures(plan, asset, frames, clips, cues, shots, width, position):
                 writer.stdin.write(pic.tobytes())
         if writer.returncode:
             raise RuntimeError("Encoder failed")

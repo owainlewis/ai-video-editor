@@ -8,7 +8,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from media.film import FPS, HZ, caption_at, mix, timeline
+from PIL import Image
+
+from media.film import FPS, HZ, caption_at, follow_view, lift_scan, mark_image, mix, timeline
 
 
 class Film(unittest.TestCase):
@@ -69,3 +71,77 @@ class Film(unittest.TestCase):
             self.assertTrue((audio[HZ // 2 :, 1] == 0).all())
             self.assertTrue((audio[HZ : HZ * 5 // 4] == 0).all())
             self.assertGreater(audio[-HZ // 2, 0], 0)
+
+    def test_reveal_has_to_belong_to_its_own_shot(self):
+        first = self.plan["shots"][0]
+        first.update(layout="split", marks=[{"on": "rise", "boxes": [[0.02, 0.7, 0.9, 0.9]]}])
+        timeline(self.plan)
+        first["marks"][0]["offset"] = 16
+        with self.assertRaisesRegex(ValueError, "outside"):
+            timeline(self.plan)
+        first["marks"][0]["offset"] = 0
+        first["marks"] *= 2
+        with self.assertRaisesRegex(ValueError, "outside"):
+            timeline(self.plan)
+
+    def test_bad_windows_and_multiple_lifts(self):
+        event = dict(on="rise", boxes=[(0.8, 0.1, 0.2, 0.3)])
+        self.plan["shots"][0].update(layout="page", scan="test.png", marks=[event])
+        with self.assertRaisesRegex(ValueError, "rectangle"):
+            timeline(self.plan)
+        event.update(boxes=[(0.2, 0.1, 0.3, 0.4), (0.6, 0.2, 0.8, 0.4)], lift=True)
+        with self.assertRaisesRegex(ValueError, "one rectangle"):
+            timeline(self.plan)
+        event["lift"] = False
+        timeline(self.plan)
+
+    def test_mask_preserves_each_detail_and_releases(self):
+        source = Image.new("RGB", (300, 300), "#d7d8ff")
+        masked = mark_image(source, [(0.1, 0.1, 0.2, 0.2), (0.5, 0.5, 0.7, 0.7)], 10)
+        for point in [(45, 45), (180, 180)]:
+            self.assertEqual(masked.getpixel(point), source.getpixel(point))
+        self.assertLess(masked.getpixel((99, 99))[0], 100)
+        self.assertEqual(mark_image(source, [], 2), source)
+        self.assertEqual(source.getpixel((99, 99)), (215, 216, 255))
+
+    def test_lift_samples_original_before_resize(self):
+        src = Image.new("RGB", (800, 500), "#111111")
+        src.paste((90, 160, 210), (0, 0, 200, 100))
+        pic = Image.new("RGB", (300, 534), "black")
+        lift_scan(pic, src, [0, 0, 0.25, 0.2], 9)
+        self.assertEqual(pic.getpixel((150, 252)), (90, 160, 210))
+        self.assertEqual(pic.getpixel((1, 1)), (0, 0, 0))
+
+    def test_follow_requires_a_marked_still(self):
+        shot = self.plan["shots"][0]
+        shot.update(layout="split", follow=True, marks=[{"on": "rise", "boxes": []}])
+        with self.assertRaisesRegex(ValueError, "marked still"):
+            timeline(self.plan)
+        shot.update(still=True)
+        with self.assertRaisesRegex(ValueError, "target"):
+            timeline(self.plan)
+        shot["marks"][0]["boxes"] = [[0.1, 0.1, 0.4, 0.4]]
+        timeline(self.plan)
+
+    def test_follow_travels_between_source_regions(self):
+        src = Image.new("RGB", (2400, 1200), "white")
+        src.paste("red", (120, 480, 360, 720))
+        src.paste("blue", (2040, 480, 2280, 720))
+        marks = [(4, [(0.05, 0.4, 0.15, 0.6)], False), (17, [(0.85, 0.4, 0.95, 0.6)], False)]
+        for width in [540, 1080]:
+            size = (width, width * 8 // 9)
+
+            def sample(frame, x):
+                view = follow_view(src, size, marks, frame)
+                return view.getpixel((round(width * x), size[1] // 2))
+
+            self.assertEqual(sample(0, 0.5), (255, 255, 255))
+            self.assertEqual(sample(15, 0.4), (255, 0, 0))
+            self.assertEqual(sample(29, 0.6), (0, 0, 255))
+            self.assertLess(sample(29, 0.05)[0], 100)
+
+    def test_follow_rejects_a_group_wider_than_view(self):
+        source = Image.new("RGB", (2400, 1200), "white")
+        marks = [(0, [(0.05, 0.4, 0.15, 0.6), (0.85, 0.4, 0.95, 0.6)], False)]
+        with self.assertRaisesRegex(ValueError, "Split them across cues"):
+            follow_view(source, (1080, 960), marks, 11)
