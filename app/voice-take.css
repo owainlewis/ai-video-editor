@@ -1,0 +1,165 @@
+.voice-room {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--bg);
+}
+.voice-room header,
+.voice-room footer,
+.voice-tools,
+.voice-link,
+.sr-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.voice-room header,
+.voice-room footer {
+  padding: 14px clamp(12px, 3vw, 50px);
+}
+.voice-room header {
+  border-bottom: 1px solid var(--line);
+}
+.voice-room footer {
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  min-height: 78px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.voice-room audio {
+  height: 40px;
+  max-width: 100%;
+}
+.voice-room p[role="alert"] {
+  padding: 10px 4vw;
+}
+.voice-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.17fr);
+  flex: 1;
+  gap: 4vw;
+  width: min(1420px, 100%);
+  padding: clamp(20px, 4vh, 50px) 4vw;
+  margin: auto;
+  min-height: 365px;
+}
+.voice-desk section {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-height: 0;
+}
+.voice-desk h2 {
+  font-size: 26px;
+  letter-spacing: -0.05em;
+}
+.voice-link input {
+  flex: 1;
+}
+.voice-room .voice-desk textarea {
+  resize: none;
+  flex: 1;
+  min-height: 100px;
+  line-height: 1.56;
+  font-size: 17px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.voice-room .voice-desk section:last-child textarea {
+  font-size: clamp(22px, 2.15vw, 33px);
+  letter-spacing: -0.025em;
+  line-height: 1.36;
+  padding: 24px;
+}
+.voice-room .voice-action,
+.voice-room .voice-tools button[aria-pressed="true"],
+.sr-heading button.voice-enter {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+  padding: 10px 16px;
+}
+.voice-room .voice-action::before,
+.sr-heading button.voice-enter::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: #ec5146;
+  border-radius: 50%;
+  margin-right: 3px;
+}
+.voice-room.live .voice-action::before {
+  border-radius: 2px;
+}
+.voice-room.live footer {
+  justify-content: center;
+  gap: 30px;
+}
+.voice-room.live strong {
+  font-size: 20px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.sr-heading {
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  row-gap: 5px;
+  margin-bottom: 14px;
+}
+.sr-heading h1 {
+  margin: 0;
+}
+.opening-check {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+  padding: 12px 0;
+}
+.opening-check strong {
+  margin-right: 6px;
+  color: var(--ink);
+}
+.opening-check div {
+  color: var(--ink-2);
+  margin-top: 5px;
+}
+@media (max-width: 700px) {
+  .voice-desk {
+    display: flex;
+    flex-direction: column;
+    min-height: 560px;
+  }
+  .voice-desk section {
+    flex: 1;
+  }
+  .voice-desk section:last-child {
+    flex: 1.4;
+  }
+  .voice-room footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--panel);
+    z-index: 2;
+  }
+  .voice-room footer span:first-child {
+    display: none;
+  }
+  .voice-desk section {
+    gap: 8px;
+  }
+  .voice-desk h2 {
+    font-size: 19px;
+  }
+  .voice-room.live .voice-desk {
+    min-height: 440px;
+  }
+  .voice-room.live .voice-desk section:first-child {
+    display: none;
+  }
+}

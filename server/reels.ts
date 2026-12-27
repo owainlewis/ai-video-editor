@@ -3,29 +3,30 @@ import { spawn } from "node:child_process";
 import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, unlinkSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
-import { join, extname, relative } from "node:path";
+import { join, extname, relative, basename } from "node:path";
 import type { IncomingMessage } from "node:http";
 import { attachDirections } from "../engine/reel-direction.ts";
-import { ReelInput, scriptBeats, type Draft } from "../engine/reel.ts";
+import { Brief, ReelInput, scriptBeats, type Draft } from "../engine/reel.ts";
 import { splitScripts } from "../engine/reel-art.ts";
 import { reelMusic, reelAssets, reelFolders, capturePath, screenSize } from "../media/reel.ts";
 import { liveStatus, setStatus, slugFor } from "../media/ingest.ts";
 import { probeDuration, readJson, ROOT, writeJson } from "../media/tools.ts";
 
+const VoiceInput = ReelInput.pick({ music: true, musicStart: true, speed: true }).extend({ brief: Brief });
 const RecordingInput = ReelInput.extend({ script: ReelInput.shape.script.or(z.literal("")) });
 
 const fail = (message: string, code = 400): never => {
   throw Object.assign(new Error(message), { code });
 };
 
-function start(dir: string, camera?: string, others: string[] = []) {
+function start(dir: string, input?: string, others: string[] = [], voice = false) {
   const dirs = [dir, ...others];
   const log = openSync(join(dir, "job.log"), "a");
   try {
-    const id = (camera ? "camera-" : "v1-") + randomUUID().slice(0, 8);
+    const id = (voice ? "voice-" : input ? "camera-" : "v1-") + randomUUID().slice(0, 8);
     const args = others.length
       ? ["media/reel-batch.ts", ...dirs]
-      : ["media/reel-worker.ts", dir, id, ...(camera ? [camera] : [])];
+      : ["media/reel-worker.ts", dir, id, ...(input ? [input] : []), ...(voice ? ["voice"] : [])];
     const child = spawn(process.execPath, ["--import", "tsx", ...args], {
       cwd: ROOT,
       detached: true,
@@ -48,6 +49,48 @@ export async function reelRequest(
   body: () => Promise<unknown>,
 ) {
   const [, slug, action] = parts;
+  if (req.method === "POST" && ((!slug && url.searchParams.get("input") === "voice") || action === "prepare")) {
+    const input = VoiceInput.safeParse(await body());
+    if (!input.success) return fail("Check the article link, notes and script.");
+    const { brief, music, musicStart } = input.data;
+    if (music || musicStart) {
+      const track = reelMusic(reelFolders().music, music);
+      if (track && (musicStart ?? 0) >= probeDuration(track))
+        return fail("Music cue starts after the end of the track.");
+    }
+    const title = (
+      brief.prompt.trim() ||
+      brief.notes.trim() ||
+      brief.article.trim() ||
+      brief.url ||
+      "Voice recording"
+    )
+      .split("\n")[0]
+      .slice(0, 90);
+    const target = slug || slugFor(title + ".txt").replace(/-+$/, "") + "-" + randomUUID().slice(0, 8);
+    if (!/^[a-z0-9-]+$/.test(target)) return fail("Invalid reel name.");
+    const dir = join(projects, target),
+      file = join(dir, "reel.json");
+    let voiceFile: string | undefined;
+    if (slug) {
+      if (!existsSync(file)) return fail("Unknown reel", 404);
+      const existing = readJson<Draft>(file);
+      voiceFile = existing.voiceFile;
+      if (!existing.voiceFirst || existing.faceless || existing.camera || !liveStatus(dir)?.done)
+        return fail("Start a new take to preserve this edit.", 409);
+    } else mkdirSync(dir);
+    writeJson(file, {
+      ...input.data,
+      slug: target,
+      script: "",
+      title,
+      style: "editorial",
+      voiceFirst: true,
+      voiceFile,
+    });
+    setStatus(dir, "Ready to record", { done: true });
+    return { slug: target };
+  }
   if (!slug && req.method === "POST") {
     const data = await body();
     const recordingFirst = url.searchParams.get("input") === "camera";
@@ -55,8 +98,15 @@ export async function reelRequest(
       data && typeof data === "object" && "script" in data && typeof data.script === "string"
         ? splitScripts(data.script)
         : [];
-    if (recordingFirst && data && typeof data === "object" && "script" in data &&
-        typeof data.script === "string" && !data.script.trim()) scripts.push("");
+    if (
+      recordingFirst &&
+      data &&
+      typeof data === "object" &&
+      "script" in data &&
+      typeof data.script === "string" &&
+      !data.script.trim()
+    )
+      scripts.push("");
     if (recordingFirst && scripts.length !== 1) return fail("Use one script per recording.");
     if (!scripts.length || scripts.length > 10) return fail("Enter between one and ten scripts.");
     let checkedMusic = false;
@@ -112,21 +162,64 @@ export async function reelRequest(
   if (!existsSync(file)) return fail("Unknown reel", 404);
   const draft = readJson<Draft>(file);
   const status = liveStatus(dir);
-  if (req.method === "GET" && !action) return { ...draft, status };
-  if (req.method !== "POST" || action !== "camera") return fail("Unknown action", 404);
-  if ((!draft.faceless && !draft.recordingFirst) || (status && !status.done)) return fail("Wait for the current cut to finish.", 409);
+  if (req.method === "GET" && !action) {
+    let sourceUrl: string | undefined;
+    if (draft.faceless && /^[-a-z0-9_]+\.mp4$/i.test(draft.faceless)) {
+      try {
+        const plan = readJson<{ shots: { sequence?: { source?: { url?: string } } }[] }>(
+          join(dir, "renders", draft.faceless.replace(/\.mp4$/, ".json")),
+        );
+        sourceUrl = plan.shots
+          .map((s) => s.sequence?.source?.url)
+          .find((link) => link && /^https:\/\//.test(link));
+      } catch {
+        /* Older drafts may not have an archived plan. */
+      }
+    }
+    return { ...draft, status, sourceUrl };
+  }
+  if (action === "retry-voice" && req.method === "POST") {
+    if (
+      !draft.voiceFirst ||
+      !draft.voiceFile ||
+      !/^[0-9a-f-]+\.(webm|ogg|mp3|mp4|wav|m4a)$/.test(draft.voiceFile) ||
+      draft.faceless ||
+      draft.camera ||
+      !status?.done
+    )
+      return fail("No saved voice take to retry.", 409);
+    const source = join(dir, "workspace", draft.voiceFile);
+    if (!existsSync(source)) return fail("The original take is missing.", 404);
+    start(dir, source, [], true);
+    return { slug };
+  }
+  const voice = action === "voice";
+  if (req.method !== "POST" || (!voice && action !== "camera")) return fail("Unknown action", 404);
+  if (
+    (voice ? !draft.voiceFirst || draft.faceless || draft.camera : !draft.faceless && !draft.recordingFirst) ||
+    (status && !status.done)
+  )
+    return fail("Wait for the current cut to finish.", 409);
   const ext = extname(url.searchParams.get("name") ?? "").toLowerCase();
-  if (![".mp4", ".mov", ".webm", ".m4v", ".mkv"].includes(ext)) return fail("Choose a video file.");
+  if (voice && ![".webm", ".m4a", ".mp4", ".wav", ".ogg", ".mp3"].includes(ext))
+    return fail("Choose an audio file.");
+  if (!voice && ![".mp4", ".mov", ".webm", ".m4v", ".mkv"].includes(ext)) return fail("Choose a video file.");
   mkdirSync(join(dir, "workspace"), { recursive: true });
   const path = join(dir, "workspace", randomUUID() + ext);
-  setStatus(dir, "Importing A-roll");
+  setStatus(dir, voice ? "Importing voice" : "Importing A-roll");
   try {
     await pipeline(req, createWriteStream(path, { flags: "wx" }));
-    start(dir, path);
+    if (voice) writeJson(file, { ...draft, voiceFile: basename(path) });
   } catch (e) {
     setStatus(dir, "Failed", { done: true, error: "The upload did not finish." });
     if (existsSync(path)) unlinkSync(path);
     throw e;
+  }
+  try {
+    start(dir, path, [], voice);
+  } catch (error) {
+    setStatus(dir, "Failed", { done: true, error: "Studio could not start the edit. Your recording is saved." });
+    throw error;
   }
   return { slug };
 }

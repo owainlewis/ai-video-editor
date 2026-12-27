@@ -2,6 +2,20 @@
 
 The first 2 seconds decide whether anyone hears the rest. Mined on 2026-10-26 from our 14 reel scripts and takes and the six reference reels we studied (see PLAYBOOK.md). This is judgement, not data: Owain's Instagram is not connected to vidIQ yet, so no reel's retention could be checked. Once it is, rank these against real hold rates and update this page.
 
+## Read it to someone who missed the news
+
+Hide the title, mute the music and read only the first sentence. Can a stranger describe what is happening and why they would listen to the second sentence? If the answer depends on a product name, an unexplained number or the previous reel, try starting with the moment you found interesting.
+
+A real example from the checkout demo
+
+> A checkout charged eight dollars for two six-dollar items. The test passed.
+
+You can picture the mistake. Now explain how the test missed it. At two dollars, adding two and doubling give the same answer. That gives the viewer a reason to see the code. Introduce Rattle when you can show what it did. It found a price of zero, where two free items cost two dollars.
+
+For a different story, keep the decision someone can use. “If your shop offers free shipping at fifty dollars, the order I'd check first is forty-nine ninety-nine.” Explain why the fifty-dollar order alone would also pass if shipping were free for everyone. Make clear which outcome actually happened and which is hypothetical.
+
+Read the rest aloud. For each line, ask what question the previous line left the viewer with. Cut anything that answers a different question. Keep the detail that changed your mind, even if it complicates the story. Never invent a personal test or opinion. If the source is thin, ask the speaker what they saw or would do differently. Stop when the question has a satisfying answer.
+
 ## What our reels open with
 
 Strongest first.

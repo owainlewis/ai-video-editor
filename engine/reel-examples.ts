@@ -1,5 +1,6 @@
 // Editorial decisions must survive a change of subject and a new read. Model
 // output only points into the transcript. It cannot supply copy or media.
+import type {Ratings} from "./reel-library.ts";
 import { percentageRange, type Beat } from "./reel.ts";
 import type { Cue } from "./reel-art.ts";
 import { generalFootage } from "./reel-director.ts";
@@ -266,7 +267,13 @@ export function examples(
   locks: ReadonlyMap<number, unknown>,
   footage: string[],
   syntax: Syntax[] = [],
+  ratings: Ratings = {},
 ): Choice[] {
+  const rating=(view:string)=>ratings["component:"+view];
+  const keep=(view:string)=>rating(view)==="keep";
+  // A flagged illustration yields to the next applicable treatment. The
+  // underlying storyboard is always available if no treatment remains.
+  const enabled=(view:string)=>!rating(view)||keep(view);
   const result = choices.slice();
   const available = beats.map(
     (b, i) =>
@@ -291,7 +298,7 @@ export function examples(
     result[i] = { example, insert: asset ? { kind: "location", asset, label: "", match: [] } : undefined };
     available[i] = false;
   }
-  if (available[0]) {
+  if (available[0] && enabled("cover")) {
     const cover = headline(beats[0].text, [
       topic(beats[0].text, syntax[0]),
       panels[0].title,
@@ -306,18 +313,20 @@ export function examples(
     const { text } = beats[i];
     const focus = topic(text, syntax[i]);
     const branches = coordinated(text, syntax[i]);
-    if (branches && result[i - 1]?.example?.view !== "branches") {
+    if (branches && (keep("branches") || result[i - 1]?.example?.view !== "branches")) {
       // A small pair of nouns inside a long explanation loses the point.
       const fragment = words(branches.lines.join(" ")).length * 5 < words(text).length;
-      assign(i, fragment ? { view: "selection", anchor: text } : branches);
-      continue;
+      if(enabled(fragment?"selection":"branches")){
+        assign(i, fragment ? { view: "selection", anchor: text } : branches);
+        continue;
+      }
     }
     const list = syntax[i] ? undefined : collection(text);
-    if (list) {
+    if (list && enabled("collection")) {
       assign(i, { view: "collection", lines: list, anchor: list[0] });
       continue;
     }
-    if (steps[i] && steps[i + 1]) {
+    if (enabled("steps") && steps[i] && steps[i + 1]) {
       let stop = i + 2;
       while (stop < i + 4 && steps[stop]) stop++;
       const lines = steps.slice(i, stop) as string[];
@@ -328,7 +337,7 @@ export function examples(
       }
     }
     const pivot = /^(?:but|however|yet|except|instead|until|the catch|here['’]s the catch)\b/i.test(text);
-    if (i && i < beats.length - 1 && !pause && (pivot || negative.test(text)) && words(text).length <= 10) {
+    if (i && i < beats.length - 1 && enabled("pause") && (!pause || keep("pause")) && (pivot || negative.test(text)) && words(text).length <= 10) {
       assign(i, { view: "pause", anchor: text.match(negative)?.[0] ?? text.split(" ").at(-1)! });
       pause = true;
       continue;
@@ -336,7 +345,7 @@ export function examples(
     // Magnify the speaker's actual line on paper. No attributed quotation,
     // generated example values, product UI or unrelated stock footage.
     const clause = relation(text, syntax[i]);
-    if (clause && result[i - 1]?.example?.view !== "relation") {
+    if (clause && enabled("relation") && (keep("relation") || result[i - 1]?.example?.view !== "relation")) {
       assign(i, { view: "relation", anchor: clause[1], lines: clause });
       continue;
     }
@@ -344,7 +353,7 @@ export function examples(
     // is a band, never a single reported value or a before/after delta.
     const range = text.match(percentageRange);
     if (
-      range &&
+      range && enabled("range") &&
       !/\b(from|rose|fell|increased|decreased|dropped|grew)\b/i.test(text) &&
       Number.isInteger(+range[1]) &&
       Number.isInteger(+range[2]) &&
@@ -366,12 +375,12 @@ export function examples(
       (panels[i].kind === "illustration" ||
         (panels[i].kind === "passage" && !phrase && words(text).length >= 10) ||
         (branded && /\d/.test(text))) &&
-      result[i - 1]?.example?.view !== "selection"
+      enabled("selection") && (keep("selection") || result[i - 1]?.example?.view !== "selection")
     ) {
       assign(i, { view: "selection", anchor: text });
       continue;
     }
-    if (branded && !negative.test(text) && phrase && !/\d/.test(text)) {
+    if (enabled("focus") && branded && !negative.test(text) && phrase && !/\d/.test(text)) {
       assign(i, { view: "focus", anchor: phrase, lines: [phrase] }, true);
       continue;
     }
@@ -379,9 +388,9 @@ export function examples(
       panels[i].kind === "passage" &&
       !negative.test(text) &&
       phrase &&
-      phrase.length >= 5 &&
+      enabled("focus") && phrase.length >= 5 &&
       !/\d/.test(text) &&
-      result[i - 1]?.example?.view === "excerpt"
+      (keep("focus") || result[i - 1]?.example?.view === "excerpt")
     ) {
       assign(i, { view: "focus", anchor: phrase, lines: [phrase] }, true);
       continue;
@@ -389,14 +398,14 @@ export function examples(
     if (choices[i].insert && phrase && !negative.test(text) && !/\d/.test(text)) {
       result[i] = { insert: { ...choices[i].insert!, label: phrase } };
     }
-    if (i && result[i - 1]?.example?.view === "excerpt" && negative.test(text) && !/\d/.test(text)) {
+    if (i && enabled("pause") && result[i - 1]?.example?.view === "excerpt" && negative.test(text) && !/\d/.test(text)) {
       assign(i, { view: "pause", anchor: text.match(negative)![0] });
       continue;
     }
     if (
       i &&
       (phrase || negative.test(text) || /\d/.test(text)) &&
-      text.length <= 78 &&
+      enabled("excerpt") && text.length <= 78 &&
       text.length > (phrase?.length ?? 0) + 8 &&
       !/[\x60\n]/.test(text) &&
       words(text).length >= 6 &&
@@ -405,7 +414,7 @@ export function examples(
         panels[i].kind === "passage" ||
         negative.test(text) ||
         /\d/.test(text) ||
-        !result.slice(Math.max(0, i - 3), i).some((d) => d.example?.view === "excerpt")) &&
+        keep("excerpt") || !result.slice(Math.max(0, i - 3), i).some((d) => d.example?.view === "excerpt")) &&
       (!choices[i].insert || panels[i].kind === "passage" || negative.test(text))
     ) {
       assign(

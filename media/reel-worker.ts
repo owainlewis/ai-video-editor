@@ -16,12 +16,14 @@ import { timeSequence, isReversal, openingTitle, mountScreens, sequencePlan, typ
 import { matchTake, timedWords, type Segment } from "../engine/reel-timing.ts";
 import { scanScreen } from "./reel-detail.ts";
 import { Source, sourcePlan } from "../engine/reel-sources.ts";
+import { readFeedback } from "./reel-feedback.ts";
 import { history, library, prepareInsert, readMotifs, readSources } from "./reel-director.ts";
 import { attachDirections, Visual, type Direction } from "../engine/reel-direction.ts";
 import { transcribeSetting } from "./config.ts";
 import { DEFAULT_VOCAB, setStatus } from "./ingest.ts";
 
-const [, , dir, id, recording] = process.argv;
+const [, , dir, id, input, mode] = process.argv;
+const recording = mode === "voice" ? undefined : input;
 const scratch = join(dir, "build", id);
 const media = join(scratch, "media");
 const binary = join(reelRuntime, "studio-reel");
@@ -172,12 +174,13 @@ function produce() {
   const voice = join(media, "voice.wav");
   let starts: number[];
   let words: { text: string; start: number }[] = [];
-  if (recording) {
-    progress("Matching your take");
-    const time = probeDuration(recording);
-    if (!Number.isFinite(time) || time > 600 || time < 0.5 || !probeSize(recording)[0])
-      throw new Error("Choose a video of a single take under ten minutes.");
-    ffmpeg(["-i", recording, "-vn", "-ac", "1", "-ar", "48000", voice]);
+  if (input) {
+    progress(recording ? "Matching your take" : "Transcribing your voice");
+    // Browser WebM streams may have no duration header. Measure the decoded take.
+    if (recording && !probeSize(recording)[0]) throw new Error("Choose a video file.");
+    ffmpeg(["-protocol_whitelist","file","-i",input,"-t","601","-vn","-ac","1","-ar","48000",voice]);
+    const time=probeDuration(voice);
+    if(!Number.isFinite(time)||time>600||time<0.5)throw new Error("Use a take between half a second and ten minutes.");
     const segments = transcribe(voice);
     if (!draft.script) {
       draft.script = spokenScript(segments);
@@ -185,17 +188,19 @@ function produce() {
       draft.title = beats[0].text.slice(0, 90);
     }
     ({ starts, words } = matchTake(beats, segments, probeDuration(voice)));
-    progress("Preparing A-roll");
-    // Leave headroom on portrait recordings. Landscape takes stay centred.
-    const framing = editorial
-      ? "fps=30,scale=1080:696:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:696:(iw-ow)/2:(ih-oh)*0.25,setsar=1"
-      : videoArgs[2];
-    ffmpeg([
-      "-i",
-      recording,
-      ...videoArgs.map((v, index) => index === 2 ? framing + ",tpad=stop_mode=clone:stop_duration=1" : v),
-      join(media, "camera.mp4"),
-    ]);
+    if (recording) {
+      progress("Preparing A-roll");
+      // Leave headroom on portrait recordings. Landscape takes stay centred.
+      const framing = editorial
+        ? "fps=30,scale=1080:696:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:696:(iw-ow)/2:(ih-oh)*0.25,setsar=1"
+        : videoArgs[2];
+      ffmpeg([
+        "-i",
+        recording,
+        ...videoArgs.map((v, index) => index === 2 ? framing + ",tpad=stop_mode=clone:stop_duration=1" : v),
+        join(media, "camera.mp4"),
+      ]);
+    }
   } else {
     progress("Recording the voiceover");
     const lines = beats.map(b => narrationText(b.text));
@@ -278,6 +283,7 @@ function produce() {
   function decisions() {
     if (!panels) return [];
     if (prior) return prior.shots;
+    const ratings = director ? readFeedback(paths.broll) : {};
     const assets = library(paths.broll);
     const detailV2 = existsSync(join(reelRuntime, "detail-v2"));
     const motifs = readMotifs(paths.broll).filter(m => director
@@ -291,7 +297,7 @@ function produce() {
         const catalog = join(ROOT, "fframes/reel/sources.json");
         const known = new Set(local.map(s => s.file));
         const missing = Source.array().parse(readJson(catalog)).filter(s => !known.has(s.file));
-        const files = sourcePlan(beats, [...local, ...missing], visuals).flatMap(s => {
+        const files = sourcePlan(beats, [...local, ...missing], visuals, ratings, !!recording).flatMap(s => {
           const file = s.sequence?.source?.file;
           return file && !known.has(file) ? [file] : [];
         });
@@ -306,7 +312,7 @@ function produce() {
         console.warn("Keeping local sources", error);
       }
     }
-    const sources = director ? sourcePlan(beats, local, visuals) : [];
+    const sources = director ? sourcePlan(beats, local, visuals, ratings, !!recording) : [];
     const reservedSources = new Map<number, unknown>(visuals);
     sources.forEach((s, i) => { if (s.insert) reservedSources.set(i, true); });
     const plan = sequencePlan(beats, panels, reservedSources, assets.evidence, motifs)
@@ -329,7 +335,7 @@ function produce() {
       plan.map((p, i) => ({ sequence: p.sequence, insert: p.insert ?? fallback[i] })),
       beats,
     );
-    return director ? examples(beats, panels, mounted, visuals, assets.footage, syntax) : mounted;
+    return director ? examples(beats, panels, mounted, visuals, assets.footage, syntax, ratings) : mounted;
   }
   if (prior?.shots.some(s => s.example && (!stories || (!director && ["steps","collection","excerpt","branches","relation","range","focus","selection"].includes(s.example.view)))))
     throw new Error("Run npm run reel:setup to match this draft’s examples to your recording.");
@@ -550,7 +556,7 @@ function produce() {
     music: !!track,
     track: track && relative(paths.music, track),
     musicStart: draft.musicStart,
-    take: recording && basename(recording),
+    take: input && basename(input),
   };
   const folder = join(dir, "renders");
   mkdirSync(folder, { recursive: true });
@@ -692,6 +698,7 @@ function produce() {
       opening: selected.shots[0].graphic,
       assets: selected.shots.flatMap(s => [s.insert, s.background].flatMap(item => item ? [item.asset] : [])),
     } }),
+    ...(mode === "voice" && { voiceFile: basename(input) }),
     music: plan.track,
     covers,
     caption: readFileSync(captionPath, "utf8"),

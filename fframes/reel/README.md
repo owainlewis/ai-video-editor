@@ -2,6 +2,16 @@
 
 On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `npm run dev`. Choose **Instagram Reel** or visit `/#/reel`. Paste a short English script and select **Generate faceless V1**. The faster local British voice defaults to 1.12×. Use **Edit as new** to try another wording or speed without changing a finished cut.
 
+## Record from notes
+
+Choose **Record voice**. Paste a source excerpt and optionally its link, or bring a script from a reel. **Pull key lines** quotes up to three sentences locally. **Add selection** copies a passage you highlight. Edit the notes and choose **Save for later** to leave a reel ready in Projects. Links open separately.
+
+Read [the opening aloud](../../docs/HOOKS.md) once. Switch to **Talking points** and explain the same thing to someone who missed the announcement. Listen back before choosing **Create reel**. Studio uses the recording and its transcript. The notes and script stay separate. You can also import an audio file. **Save audio** downloads the take before you leave.
+
+## Library
+
+Review scenes from finished cuts, their reusable components, or the source footage. **Keep** gives a match priority, **Improve** lowers its priority, and **Retire** excludes it from new automatic selections. A scene vote follows the primary source across cuts. A component vote applies to that treatment across subjects. Clear a rating to remove its effect. Ratings live in `reel-feedback.json` beside the local b-roll folder. Existing cuts, their aligned camera passes, and manually directed shots retain their decisions. Inspiration stays separate from automatic choices.
+
 ## Public sources
 
 Run `npm run reel:sources` to capture the [public catalog](sources.json) in a fresh Chrome session. This refreshes matching filenames under `b-roll/captures/sources`. You can also use `npm run reel:sources -- path/to/trusted-catalog.json` for your own reviewed HTTPS pages. Choose a visible text fragment, an image alt fragment or a starting video offset in seconds. Check the saved frames and reuse permissions before publishing.

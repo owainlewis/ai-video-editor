@@ -1,6 +1,14 @@
 import { Visual } from "./reel-direction.ts";
 import { z } from "zod";
 
+export const Brief = z.object({
+  article: z.string().max(50000),
+  notes: z.string().max(6000),
+  url: z.union([z.literal(""), z.string().url().max(2048).regex(/^https?:\/\//i)]),
+  prompt: z.string().max(6000),
+}).strict();
+export type Brief = z.infer<typeof Brief>;
+
 export const ReelInput = z
   .object({
     script: z
@@ -21,6 +29,9 @@ export type Draft = z.infer<typeof ReelInput> & {
   slug: string;
   title: string;
   recordingFirst?: boolean;
+  voiceFirst?: boolean;
+  brief?: Brief;
+  voiceFile?: string;
   edit?: import("./reel-director.ts").History;
   covers?: Record<string, string>;
   caption?: string;

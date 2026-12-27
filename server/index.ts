@@ -1,3 +1,5 @@
+import { shelf, reviewClip, validSource } from "./reel-library.ts";
+import { reelFolders } from "../media/reel.ts";
 import { referenceFile, referenceRequest, referenceRoot } from "./references.ts";
 import { reelRequest } from "./reels.ts";
 import type { Draft } from "../engine/reel.ts";
@@ -307,6 +309,15 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
       return send(res, 400, { error: "malformed URL" });
     }
 
+    if (parts[0] === "reel-library") {
+      const { broll } = reelFolders();
+      if (parts.length === 1 && req.method === "GET") return send(res, 200, shelf(projects, broll));
+      if (parts.length === 1 && req.method === "POST") return send(res, 200, reviewClip(projects, broll, await body(req)));
+      const prefix = "/api/reel-library/media";
+      if (!mutating && parts[1] === "media" && parts.length === 3 && url.pathname === prefix + "/" + parts[2] &&
+          validSource(broll, parts[2]) && serveFile(join(broll, "captures", "sources"), req, res, prefix)) return;
+      return send(res, 404, { error: "Missing Library media." });
+    }
     if (parts[0] === "references") {
       const root = referenceRoot();
       if (parts[1] === "media" && parts.length === 3 && !mutating) {
@@ -522,7 +533,7 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
             return [{
               slug: d.name,
               title: draft?.title ?? plan?.title ?? d.name,
-              ...(draft ? { scriptReel: true, reelVersion: draft.camera ? "A-roll" : draft.faceless ? "Faceless" : undefined } : {}),
+              ...(draft ? { scriptReel: true, reelVersion: draft.camera ? "A-roll" : draft.voiceFirst ? (draft.faceless ? "Voice" : "Ready to record") : draft.faceless ? "Faceless" : undefined } : {}),
               canvas: plan?.canvas ?? "reel",
               duration: draft?.duration ?? meta?.duration,
               status: effectiveStatus,

@@ -1,3 +1,4 @@
+import { layoutOf, weight, type Ratings } from "./reel-library.ts";
 import { z } from "zod";
 import type { Beat } from "./reel.ts";
 import type { Decision } from "./reel-sequences.ts";
@@ -39,14 +40,34 @@ function locate(text: string[], label: string) {
   const parts = tokens(label);
   return parts.length && text.some((_, i) => parts.every((word, j) => word === text[i + j]));
 }
-export function sourcePlan(beats: Beat[], sources: Source[], locks: ReadonlyMap<number, unknown>): Decision[] {
+export function sourcePlan(
+  beats: Beat[],
+  sources: Source[],
+  locks: ReadonlyMap<number, unknown>,
+  ratings: Ratings = {},
+  hasCamera = false,
+): Decision[] {
   const spoken = beats.map((b) => tokens(b.text)),
     plan: Decision[] = beats.map(() => ({}));
-  const support = new Set(sources.filter((s) => s.kind === "support").map((s) => s.file));
+  const footage = (file: string) => weight(ratings["footage:" + file]);
+  const support = new Set(sources.filter((s) => s.kind === "support" && footage(s.file) >= 0).map((s) => s.file));
   sources = sources.filter((s) => s.kind !== "support");
   const topics = [...new Set(sources.flatMap((source) => source.topic))];
   const named = spoken.map((row) => topics.filter((topic) => locate(row, topic)));
   const candidates = sources.flatMap((source) => {
+    const scene = weight(ratings["scene:" + source.file]);
+    if (scene === -Infinity || footage(source.file) === -Infinity) return [];
+    const result = source.result && support.has(source.result) ? source.result : undefined;
+    const angle = !hasCamera && source.angle && support.has(source.angle) ? source.angle : undefined;
+    const layout = layoutOf({ kind: source.kind, result, angle }, hasCamera);
+    // Preferences rank otherwise eligible matches. The topic, exact cue and manual locks still win.
+    const component = weight(ratings["component:" + layout]);
+    const preference =
+      scene +
+      footage(source.file) +
+      (Number.isFinite(component) ? component : 0) +
+      (result ? footage(result) * 0.5 : 0) +
+      (angle ? footage(angle) * 0.5 : 0);
     const topic = source.topic.filter((t) => spoken.some((row) => locate(row, t)));
     if (!topic.length) return [];
     return beats.flatMap((b, i) => {
@@ -92,6 +113,7 @@ export function sourcePlan(beats: Beat[], sources: Source[], locks: ReadonlyMap<
 
       if (b.kind === "stat" && !specific) return [];
       const score =
+        preference * 24 +
         (/\d/.test(anchor) ? 4 : 0) +
         (name ? 2 : 0) +
         Math.min(matches.length, 4) +
@@ -115,11 +137,20 @@ export function sourcePlan(beats: Beat[], sources: Source[], locks: ReadonlyMap<
       ((full(i - 2) && full(i - 1)) || (full(i - 1) && full(i + 1)) || (full(i + 1) && full(i + 2)))
     )
       continue;
+    // Disable a layout before claiming any assets. A retired split can
+    // still show its action on its own without the camera.
+    const possible = (file?: string) => (file && support.has(file) && !used.has(file) ? file : undefined);
+    const result = possible(source.result);
+    let angle = hasCamera ? undefined : possible(source.angle);
+    const rank = (camera?: string) =>
+      weight(ratings["component:" + layoutOf({ kind: source.kind, result, angle: camera }, hasCamera)]);
+    if (angle && rank(angle) < rank()) angle = undefined;
+    if (rank(angle) === -Infinity) continue;
     used.add(source.file);
     const partners: Partial<Source> = {};
     if (source.kind === "take") {
       for (const key of ["result", "angle"] as const) {
-        const file = source[key];
+        const file = key === "angle" ? angle : result;
         if (!file || used.has(file) || !support.has(file)) continue;
         partners[key] = file;
         if (key === "result") used.add(file);
@@ -150,8 +181,16 @@ export function sourcePlan(beats: Beat[], sources: Source[], locks: ReadonlyMap<
   for (const [i, shot] of plan.entries()) {
     const source = shot.sequence?.source;
     if (!source?.angle) continue;
-    if (used.has(source.angle) || (i === lastAngle + 1 && !source.result)) delete source.angle;
-    else {
+    if (
+      used.has(source.angle) ||
+      (i === lastAngle + 1 &&
+        !source.result &&
+        ratings["component:solo"] !== "retire" &&
+        ratings["component:split"] !== "keep")
+    ) {
+      delete source.angle;
+      if (ratings["component:" + layoutOf(source)] === "retire") plan[i] = {};
+    } else {
       used.add(source.angle);
       lastAngle = i;
     }

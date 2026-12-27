@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { splitScripts } from "../engine/reel-art";
-import type { Draft } from "../engine/reel";
+import { CheckOpening, VoiceTake } from "./VoiceTake";
+import { spokenCopy } from "../engine/reel-brief";
+import type { Brief, Draft } from "../engine/reel";
 import { api, json, type Status } from "./api";
 import "./script-reel.css";
 
 type Settings = Pick<Draft, "script" | "speed" | "music" | "musicStart" | "visuals">;
 let nextDraft: Settings | undefined;
-type Reel = Draft & { status: Status };
+type Reel = Draft & { status: Status; sourceUrl?: string };
 const endpoint = "/api/reels";
 const post = (path: string, data: unknown) =>
   fetch(endpoint + path, {
@@ -30,6 +32,7 @@ export function ScriptReel({ slug }: { slug?: string }) {
   }, [slug]);
   const [draft, setDraft] = useState<Reel>();
   const [version, setVersion] = useState<"faceless" | "camera" | "first">("faceless");
+  const [brief, prepare] = useState<Brief>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
   const [offline, setOffline] = useState(false);
@@ -52,6 +55,7 @@ export function ScriptReel({ slug }: { slug?: string }) {
         failures = 0;
         setOffline(false);
         setDraft(reel);
+        if (reel.voiceFirst && reel.status?.done && !reel.faceless && reel.brief) prepare(reel.brief);
         setScript(reel.script);
         setSpeed(reel.speed);
         setTrack(reel.music);
@@ -85,8 +89,11 @@ export function ScriptReel({ slug }: { slug?: string }) {
     try {
       if (file) {
         target ??= (await post("?input=camera", settings).then(json<{ slug: string }>)).slug;
-        await api.upload(file, (fraction) => setPending("Uploading A-roll " + Math.round(fraction * 100) + "%"),
-          endpoint + "/" + target + "/camera");
+        await api.upload(
+          file,
+          (fraction) => setPending("Uploading A-roll " + Math.round(fraction * 100) + "%"),
+          endpoint + "/" + target + "/camera",
+        );
         if (target !== slug) {
           location.hash = "#/reel/" + target;
           return;
@@ -105,7 +112,9 @@ export function ScriptReel({ slug }: { slug?: string }) {
     }
   };
   const busy =
-    pending || (offline ? "Waiting for Studio" : "") || (draft?.status && !draft.status.done ? draft.status.stage : "");
+    pending ||
+    (offline ? "Waiting for Studio" : "") ||
+    (draft?.status && !draft.status.done ? draft.status.stage : "");
   const scripts = splitScripts(script).length;
   const count =
     script
@@ -133,6 +142,32 @@ export function ScriptReel({ slug }: { slug?: string }) {
     setTake(file);
   };
   const problem = error || draft?.status?.error;
+  const versionLabel = draft?.voiceFile ? "Your voice" : "Faceless V1";
+  if (brief)
+    return (
+      <VoiceTake
+        brief={brief}
+        change={prepare}
+        music={track}
+        musicStart={cue}
+        problem={problem}
+        saved={!draft?.faceless ? draft?.voiceFile : undefined}
+        slug={draft?.voiceFirst && !draft.faceless ? slug : undefined}
+        close={() => {
+          if (draft?.voiceFirst && !draft.faceless) location.hash = "#/";
+          else prepare(undefined);
+        }}
+        submitted={(target) => {
+          if (target !== slug) {
+            location.hash = "#/reel/" + target;
+            return;
+          }
+          prepare(undefined);
+          setDraft((d) => d && { ...d, status: { stage: "Transcribing your voice", done: false } });
+          refresh((n) => n + 1);
+        }}
+      />
+    );
 
   return (
     <main
@@ -151,17 +186,42 @@ export function ScriptReel({ slug }: { slug?: string }) {
       <header>
         <a href="#/">‹ &nbsp; Projects</a>
         <span className="spacer" />
+        {src && draft?.voiceFile && (
+          <a
+            className="button btn"
+            href={"/" + slug + "/workspace/" + encodeURIComponent(draft.voiceFile)}
+            download
+          >
+            Voice take
+          </a>
+        )}
         {src && draft?.caption && (
-          <a className="button btn" href={"data:text/plain;charset=utf-8," + encodeURIComponent(draft.caption)} download="caption.txt">Caption</a>
+          <a
+            className="button btn"
+            href={"data:text/plain;charset=utf-8," + encodeURIComponent(draft.caption)}
+            download="caption.txt"
+          >
+            Caption
+          </a>
         )}
         {src && cover && (
-          <a className="button btn" href={"/" + slug + "/renders/" + cover} download="cover.jpg">Cover</a>
+          <a className="button btn" href={"/" + slug + "/renders/" + cover} download="cover.jpg">
+            Cover
+          </a>
         )}
         {src && (
           <a
             className="button btn"
             href={src}
-            download={version === "camera" ? "a-roll.mp4" : version === "first" ? "first-cut.mp4" : "faceless-v1.mp4"}
+            download={
+              version === "camera"
+                ? "a-roll.mp4"
+                : version === "first"
+                  ? "first-cut.mp4"
+                  : draft?.voiceFile
+                    ? "voice-reel.mp4"
+                    : "faceless-v1.mp4"
+            }
           >
             Save MP4
           </a>
@@ -169,23 +229,62 @@ export function ScriptReel({ slug }: { slug?: string }) {
       </header>
       <div className={"sr-body" + (slug ? " with-film" : "")}>
         <section className="sr-copy">
-          <h1>{slug ? "Reel" : "Instagram Reel"}</h1>
+          <div className="sr-heading">
+            <h1>{slug ? "Reel" : "Instagram Reel"}</h1>
+            {!take && (
+              <button
+                className="voice-enter"
+                disabled={!!busy || (!!slug && !draft) || scripts > 1}
+                onClick={() => {
+                  player.current?.pause();
+                  prepare(
+                    draft?.brief ?? {
+                      article: "",
+                      url: draft?.sourceUrl ?? "",
+                      prompt: spokenCopy(script).slice(0, 6000),
+                      notes: "",
+                    },
+                  );
+                }}
+              >
+                {draft?.voiceFile ? "Record another take" : "Record voice"}
+              </button>
+            )}
+          </div>
           {!frozen && (!slug || draft?.status?.done) && (
             <div className="sr-take">
-              {take ? <>
-                <strong>{take.name}</strong>
-                <button disabled={!!busy} onClick={() => { setTake(undefined); setError(""); }}>Remove</button>
-              </> : <>
-                <span>Start with a script or drop in your own take.</span>
-                <button className="btn" disabled={!!busy} onClick={() => upload.current?.click()}>Add A-roll</button>
-              </>}
+              {take ? (
+                <>
+                  <strong>{take.name}</strong>
+                  <button
+                    disabled={!!busy}
+                    onClick={() => {
+                      setTake(undefined);
+                      setError("");
+                    }}
+                  >
+                    Remove
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>Start with a script or drop in your own take.</span>
+                  <button className="btn" disabled={!!busy} onClick={() => upload.current?.click()}>
+                    Add A-roll
+                  </button>
+                </>
+              )}
             </div>
           )}
           <textarea
             aria-label="Script"
             autoFocus={!slug}
             readOnly={frozen || !!busy || (!!slug && !draft)}
-            placeholder={take || draft?.recordingFirst ? "Optional script. Leave blank to transcribe your recording." : "Paste your script for a faceless draft…"}
+            placeholder={
+              take || draft?.recordingFirst
+                ? "Optional script. Leave blank to transcribe your recording."
+                : "Paste your script for a faceless draft…"
+            }
             value={
               frozen
                 ? script
@@ -278,7 +377,11 @@ export function ScriptReel({ slug }: { slug?: string }) {
                 {draft?.camera ? "Replace A-roll" : "Add A-roll"}
               </button>
             ) : (
-              <button className="primary" disabled={(take ? scripts > 1 : !scripts || scripts > 10) || !!busy || (!!slug && !draft)} onClick={() => build(take)}>
+              <button
+                className="primary"
+                disabled={(take ? scripts > 1 : !scripts || scripts > 10) || !!busy || (!!slug && !draft)}
+                onClick={() => build(take)}
+              >
                 {take ? "Create reel" : scripts > 1 ? `Generate ${scripts} reels` : "Generate faceless V1"}
               </button>
             )}
@@ -294,17 +397,23 @@ export function ScriptReel({ slug }: { slug?: string }) {
               }}
             />
           </div>
+          {scripts === 1 && !busy && <CheckOpening script={script} />}
           {take && scripts > 1 && <p className="error">Use one script per recording.</p>}
           {!frozen && !slug && (
             <p className="sr-help">
-              {!take && <>Separate up to ten scripts with <code>---</code> on its own line. </>}
-              Studio matches named clips in <code>B-roll/captures/auto</code> to your words.
-              Use <code>[show: clip.mp4]</code> to pick a capture yourself.
+              {!take && (
+                <>
+                  Separate up to ten scripts with <code>---</code> on its own line.{" "}
+                </>
+              )}
+              Studio matches named clips in <code>B-roll/captures/auto</code> to your words. Use{" "}
+              <code>[show: clip.mp4]</code> to pick a capture yourself.
             </p>
           )}
           {frozen && (
             <p className="sr-help">
-              {draft?.faceless ? "Drop your take here. Studio keeps the faceless cut and times the graphics to your voice."
+              {draft?.faceless
+                ? "Drop your take here. Studio keeps the faceless cut and times the graphics to your voice."
                 : "Studio uses your recording for the picture, voice and timing."}
             </p>
           )}
@@ -384,7 +493,13 @@ export function ScriptReel({ slug }: { slug?: string }) {
                 playsInline
                 preload="metadata"
                 src={src}
-                poster={cover ? "/" + slug + "/renders/" + cover : version === "faceless" ? "/" + slug + "/checks/frame.jpg" : undefined}
+                poster={
+                  cover
+                    ? "/" + slug + "/renders/" + cover
+                    : version === "faceless"
+                      ? "/" + slug + "/checks/frame.jpg"
+                      : undefined
+                }
               />
             ) : (
               <div className="sr-await">{busy && <i />}</div>
@@ -392,7 +507,9 @@ export function ScriptReel({ slug }: { slug?: string }) {
             <div role="status">
               {busy ? (
                 busy + "…"
-              ) : draft?.camera && !draft.faceless ? "A-roll" : draft?.camera || draft?.review?.first ? (
+              ) : draft?.camera && !draft.faceless ? (
+                "A-roll"
+              ) : draft?.camera || draft?.review?.first ? (
                 <div className="seg">
                   {draft.review?.first && (
                     <button className={version === "first" ? "on" : ""} onClick={() => compare("first")}>
@@ -400,7 +517,7 @@ export function ScriptReel({ slug }: { slug?: string }) {
                     </button>
                   )}
                   <button className={version === "faceless" ? "on" : ""} onClick={() => compare("faceless")}>
-                    {draft.review?.first ? "Revised" : "Faceless V1"}
+                    {draft.review?.first ? "Revised" : versionLabel}
                   </button>
                   {draft.camera && (
                     <button className={version === "camera" ? "on" : ""} onClick={() => compare("camera")}>
@@ -409,7 +526,7 @@ export function ScriptReel({ slug }: { slug?: string }) {
                   )}
                 </div>
               ) : src ? (
-                "Faceless V1"
+                versionLabel
               ) : null}
             </div>
           </section>
