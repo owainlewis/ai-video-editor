@@ -73,6 +73,37 @@ export function cueTime(anchor: string, cues: Cue[]) {
   return i < 0 ? undefined : tokens[i].at;
 }
 
+// Lead on the actual backdrop, then clear it for the explanation. Keep
+// explicitly timed rows visible and never delay a moving demonstration.
+export function openingTitle(seq: ReturnType<typeof timeSequence>, cues: Cue[], length: number, still: boolean) {
+  if (!seq.backdrop || seq.light || !["queue", "folder", "index", "flow", "print"].includes(seq.layout))
+    return;
+  const print = seq.layout === "print";
+  if (print ? !still || !!seq.lines.length : !!seq.points) return;
+  const hold = seq.layout === "folder" ? 1.2 : seq.layout === "index" ? 0.85 + 0.2 * seq.lines.length : 1.4;
+  const last = Math.min(2.4, seq.cue, length - hold);
+  const at = cues.filter(c => c.at >= 1 && c.at <= last).at(-1)?.at;
+  if (at === undefined) return;
+
+  const words = seq.title.split(/\s+/);
+  if (words.length < 2 || words.length > 7) return;
+  // Keep clauses together, then prefer a short top line and a balanced base.
+  let best = -Infinity;
+  let lines: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(" ");
+    const b = words.slice(i).join(" ");
+    const score = (/[.?!:]$/.test(a) ? 30 : 0)
+      - (/^(a|the|to|of|and|in|your|with|for)$/i.test(words[i-1]) ? 15 : 0)
+      - Math.abs(a.length - b.length * 0.85);
+    if (score > best) {
+      best = score;
+      lines = [a, b];
+    }
+  }
+  return { lines, at };
+}
+
 export function timeSequence(motif: Sequence, captions: Cue[]) {
   const times = motif.lines.map((line) => cueTime(line, captions));
   const matched = times.filter((t): t is number => t !== undefined);
@@ -204,4 +235,13 @@ export function mountScreens(decisions: Decision[], beats: Beat[]) {
     const sequence: Sequence = { title: asset.label, layout: "print", lines: [], light: false, anchor };
     return { ...choice, sequence };
   });
+}
+
+// Only an entire, short sentence can interrupt the picture. Keep the literal
+// text on screen so a qualification or negation can never get lost.
+export function isReversal({ text, continuation }: Pick<Beat, "text" | "continuation">, length: number) {
+  if (continuation || !(length >= 0.9 && length <= 2.4)) return false;
+  const line = text.trim().toLowerCase().replaceAll("’", "'").replace(/[.!]$/, "");
+  return /^(it|that|the result|the output) (did(n't| not) (change|work|move|improve|help)|(had|has)(n't| not) (changed|worked|moved|improved)|failed|broke|stayed the same)$/.test(line)
+    || /^nothing (changed|worked|happened|moved)$/.test(line);
 }

@@ -31,6 +31,7 @@ export type Draft = z.infer<typeof ReelInput> & {
   duration?: number;
 };
 export type Beat = {
+  continuation?: boolean;
   text: string;
   kind: "title" | "chapter" | "stat" | "terminal" | "flow" | "quote" | "cta" | "caption";
   capture?: string;
@@ -97,6 +98,7 @@ export function scriptBeats(script: string): Beat[] {
   const changes = new Map<number, NonNullable<Beat["change"]>>();
   const captures = new Map<number, string>();
   const emphasis = new Map<number, string>();
+  const continuations = new Set<number>();
   for (let para of script.split(/\n+/)) {
     // A silent editor cue for a before/after diff, attached to the first sentence.
     if (/\[change:/i.test(para)) {
@@ -143,6 +145,7 @@ export function scriptBeats(script: string): Beat[] {
         const end = pause >= 36 ? pause + (part[pause] === "," ? 1 : 0) : space;
         if (marked && part.slice(0, end).includes(marked)) emphasis.set(lines.length, marked);
         lines.push(part.slice(0, end));
+        continuations.add(lines.length);
         part = part.slice(end).trim();
       }
       if (marked && part.includes(marked)) emphasis.set(lines.length, marked);
@@ -262,6 +265,7 @@ export function scriptBeats(script: string): Beat[] {
     })
     .map((beat, i) => ({
       ...beat,
+      ...(continuations.has(i) && { continuation: true }),
       ...(captures.has(i) && { capture: captures.get(i) }),
       ...(changes.has(i) && { change: changes.get(i) }),
     }));

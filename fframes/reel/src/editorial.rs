@@ -282,6 +282,7 @@ impl Scene {
         len: f32,
         full: bool,
         sustained: bool,
+        seam: bool,
     ) -> Svgr<'a> {
         let [w, h] = insert.size;
         let x = (1080 - w) / 2;
@@ -324,6 +325,13 @@ impl Scene {
         } else {
             image
         };
+        // Extend only the photographic plate to the presenter. Keep the
+        // overlaid label at its original size and proof captures at 1:1.
+        let image = if seam && !full {
+            push(image, 1128. / 1032., (540., 0.))
+        } else {
+            image
+        };
         let y = if full { 880. } else { 500. };
         let head = if insert.kind == "cutaway" && insert.label.chars().count() <= 17 {
             serif(&insert.label, y + 38., 136., PAPER)
@@ -356,7 +364,7 @@ impl Scene {
         let bg = svgr!(<g><rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#111715"}}/>{grid}</g>);
         let art = if let Some(insert) = &s.insert {
             let full = portrait || insert.kind == "cutaway";
-            let body = Self::insert(insert, ctx, frame, t, len, full, s.sustained);
+            let body = Self::insert(insert, ctx, frame, t, len, full, s.sustained, demo && s.wide);
             if full {
                 return body;
             }

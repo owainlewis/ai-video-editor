@@ -11,7 +11,7 @@ import { improves, repairs, restoreRegressions, regressions, type Review } from 
 import { inspectReel } from "./reel-qa.ts";
 import { storyboard, highlights } from "../engine/reel-storyboard.ts";
 import { direct, type Insert } from "../engine/reel-director.ts";
-import { timeSequence, mountScreens, sequencePlan, type Sequence } from "../engine/reel-sequences.ts";
+import { timeSequence, isReversal, openingTitle, mountScreens, sequencePlan, type Sequence } from "../engine/reel-sequences.ts";
 import { matchTake, timedWords, type Segment } from "../engine/reel-timing.ts";
 import { scanScreen } from "./reel-detail.ts";
 import { history, library, prepareInsert, readMotifs } from "./reel-director.ts";
@@ -293,6 +293,8 @@ function produce() {
   const plates = clips.map(path => relative(paths.broll, path))
     .filter(name => name.startsWith("atmosphere/") && !reserved.has(name));
   let plateIndex = 0;
+  const titles = editorial && existsSync(join(reelRuntime, "detail-v4"));
+  let interrupted = false;
   const shots = beats.map((beat, i) => {
     const at = starts[i];
     const length = (starts[i + 1] ?? duration) - at;
@@ -320,6 +322,9 @@ function produce() {
         console.warn("Skipping unusable automatic insert", pick.asset, error);
       }
     }
+    const lead = !i && sequence && titles
+      ? openingTitle(sequence, captions, length, !!insert?.file.endsWith(".png"))
+      : undefined;
     let background;
     if (sequence?.backdrop) {
       try {
@@ -334,7 +339,7 @@ function produce() {
           !!recording,
           !!prior,
           undefined,
-          true,
+          !lead,
         );
       } catch (error) {
         // Optional depth must never displace a usable, legible foreground.
@@ -366,7 +371,12 @@ function produce() {
     // Sound follows the visible change, never a displaced storyboard panel.
     const directedCapture = direction?.kind === "capture" && visuals.has(i) &&
       (control?.lift || direction.target || (i === 0 && direction.reveal > 0) || (screen?.timing && visuals.get(i)?.dropMusic));
-    const pattern = screen?.scan && screen.scan.details.length > 1 ? /key/i
+    const intro = background && sequence ? lead : undefined;
+    const interruption = titles && !interrupted && i > 0 && i < beats.length - 1 &&
+      direction?.kind === "passage" && !control && !beat.capture && !beat.change && !beat.population &&
+      !sequence && (!insert || insert.kind === "location") && isReversal(beat, length);
+    if (interruption) interrupted = true;
+    const pattern = interruption ? null : intro ? /click|tap/i : screen?.scan && screen.scan.details.length > 1 ? /key/i
       : screen?.scan || directedCapture ? /click|tap/i : sequence
       ? sequence.layout === "terminal" || sequence.layout === "prompt"
         ? /key/i
@@ -376,7 +386,7 @@ function produce() {
       : insert
         ? null
         : soundPattern(direction?.kind ?? legacy, beat.focus);
-    const effect = (i || directedCapture || sequence?.layout === "ports") && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
+    const effect = (i || intro || directedCapture || sequence?.layout === "ports") && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
     if (effect && !effects.has(effect)) {
       const name = "effect" + effects.size + ".wav";
       ffmpeg(["-i", effect, "-t", "2", "-ar", "48000", join(media, name)]);
@@ -390,8 +400,10 @@ function produce() {
         population: direction.kind === "stat" || direction.kind === "capture" ? beat.population : undefined,
         support: "canvas",
         ...(direction.kind === "stat" ? { lines: direction.lines } : {}),
-        graphic: screen?.full ? "cutaway" : sequence?.layout ?? insert?.kind ?? direction.kind,
+        graphic: interruption || screen?.full ? "cutaway" : sequence?.layout ?? insert?.kind ?? direction.kind,
         sequence,
+        intro,
+        ...(interruption && { interruption }),
         background,
         insert,
         wide: !!recording,
@@ -413,6 +425,10 @@ function produce() {
     // Keep voice and foley continuous. Ease the score down just before the
     // selected phrase and bring the same recording back in time underneath.
     const breaks = shots.flatMap((s, i) => {
+      if (s.interruption) {
+        const resume = shots[i + 1].at - 0.08;
+        return [",volume='clip(max((" + s.at + "-t)/0.11,(t-" + resume + ")/0.3),0,1)':eval=frame"];
+      }
       if (!s.scene || !visuals.get(i)?.dropMusic) return [];
       const at = s.at + s.reveal;
       return [",volume='clip(max((" + at + "-t)/0.11,(t-" + at + "-0.46)/0.38),0,1)':eval=frame"];
@@ -441,7 +457,7 @@ function produce() {
   }
   const frames = Math.ceil(duration * 30);
   const changes = editorial ? shots.map(() => "cut") : transitions(shots);
-  const demo = editorial && beats.filter(b => b.capture).length >= Math.max(3, beats.length / 2);
+  const demo = editorial && (!!shots[0].intro || beats.filter(b => b.capture).length >= Math.max(3, beats.length / 2));
   const hero = visuals.get(0);
   const opener = demo && hero?.kind === "capture" && !hero.target && (!hero.lift || hero.lift[3] <= 0.5) && !beats[0].change &&
     !beats[0].population && shots[0].screen && shots[0].screen.size[1] <= 600 &&
@@ -565,9 +581,10 @@ function produce() {
     }
   }
   const covers = { ...draft.covers };
+  const coverTime = shots[0].intro ? Math.min(0.8, shots[0].intro.at * 0.6) : Math.min(1, duration / 2);
   const saveCover = (name: string, path: string) => {
     const cover = name.replace(/\.mp4$/, ".jpg");
-    ffmpeg(["-ss", String(Math.min(1, duration / 2)), "-i", path, "-frames:v", "1", "-q:v", "2", join(folder, cover)]);
+    ffmpeg(["-ss", String(coverTime), "-i", path, "-frames:v", "1", "-q:v", "2", join(folder, cover)]);
     covers[name] = cover;
   };
   saveCover(id + ".mp4", output);
@@ -576,7 +593,7 @@ function produce() {
     mkdirSync(join(dir, "checks"), { recursive: true });
     ffmpeg([
       "-ss",
-      String(Math.min(1, duration / 2)),
+      String(coverTime),
       "-i",
       output,
       "-frames:v",

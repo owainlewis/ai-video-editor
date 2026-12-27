@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { scriptBeats } from "../engine/reel.ts";
 import { storyboard } from "../engine/reel-storyboard.ts";
-import { Motif, sequencePlan, timeSequence, mountScreens } from "../engine/reel-sequences.ts";
+import { Motif, sequencePlan, timeSequence, mountScreens, openingTitle, isReversal } from "../engine/reel-sequences.ts";
 import { readMotifs } from "../media/reel-director.ts";
 
 const file = "captures/auto/Review.png";
@@ -146,4 +146,51 @@ describe("automatic visual cues", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+describe("title over the first moving example", () => {
+  const captions = [
+    { at: 0, text: "My team" },
+    { at: 1.45, text: "ships" },
+    { at: 3.5, text: "code" },
+  ];
+  const queue = timeSequence({
+    layout: "queue", title: "More code. Same output?", lines: ["Code", "Review", "Ship"],
+    light: false, backdrop: "desk.mp4", anchor: "code",
+  }, captions);
+
+  it("keeps the clauses intact and clears on a phrase before the queue gets busy", () => {
+    expect(openingTitle(queue, captions, 4.2, false)).toEqual({
+      at: 1.45, lines: ["More code.", "Same output?"],
+    });
+    const faster = captions.map(c => ({ ...c, at: c.at * 0.8 }));
+    expect(openingTitle(timeSequence(queue, faster), faster, 3.5, false)?.at).toBeCloseTo(1.16);
+    expect(openingTitle(queue, captions, 2.6, false)).toBeUndefined();
+  });
+
+  it("fits a three-sheet reveal into a shorter take and leaves timed items alone", () => {
+    const folder = { ...queue, title: "Automate repeat work", layout: "folder" as const, cue: 1.45 };
+    expect(openingTitle(folder, captions, 2.81, false)?.lines).toEqual(["Automate", "repeat work"]);
+    expect(openingTitle({ ...folder, points: [0.5, 0.7, 1.8] }, captions, 4, false)).toBeUndefined();
+    expect(openingTitle({ ...folder, backdrop: undefined }, captions, 4, false)).toBeUndefined();
+    expect(openingTitle({ ...folder, layout: "terminal" }, captions, 4, false)).toBeUndefined();
+  });
+
+  it("preserves screen actions and readable quotations", () => {
+    const print = { ...queue, layout: "print" as const, lines: [] };
+    expect(openingTitle(print, captions, 4.2, true)?.at).toBe(1.45);
+    expect(openingTitle(print, captions, 4.2, false)).toBeUndefined();
+    expect(openingTitle({ ...print, lines: ["Read this first"] }, captions, 4.2, true)).toBeUndefined();
+  });
+});
+
+it("only pauses on a complete, short reversal", () => {
+  for (const line of ["it hadn’t changed.", "Nothing worked!", "The output did not change."])
+    expect(isReversal({ text: line }, 1.25)).toBe(true);
+  for (const line of ["if it failed.", "It failed?", "Nothing changed until Friday.", "It worked."])
+    expect(isReversal({ text: line }, 1.25)).toBe(false);
+  const split = scriptBeats("None of the developers who actually ran this on their own workstation said that it didn't work.");
+  expect(split[1].text).toBe("it didn't work.");
+  expect(isReversal(split[1], 1.3)).toBe(false);
+  for (const duration of [0.4, 2.8]) expect(isReversal({ text: "It broke." }, duration)).toBe(false);
 });

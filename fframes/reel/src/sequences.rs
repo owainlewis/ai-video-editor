@@ -19,7 +19,7 @@ const SHEET: &str = "#f3f1ea";
 const JADE: &str = "#0f6255";
 const LIME: &str = "#b6e4c5";
 
-fn fit(s: &str, max: f32, width: f32) -> f32 {
+pub(super) fn fit(s: &str, max: f32, width: f32) -> f32 {
     let units: f32 = s
         .chars()
         .map(|c| match c {
@@ -37,6 +37,29 @@ fn heading<'a>(title: &'a str, y: f32, ink: &'static str) -> Svgr<'a> {
     svgr!(<text x="540" y={y+size*0.34} fill={ink} text-anchor="middle" font-family="Inter" font-weight="700" font-size={size} letter-spacing={-0.052*size}>{title}</text>)
 }
 
+#[derive(Deserialize)]
+pub(super) struct Intro {
+    pub(super) at: f32,
+    lines: [String; 2],
+}
+
+impl Intro {
+    fn title(&self, t: f32, portrait: bool) -> Svgr<'_> {
+        let [lead, base] = &self.lines;
+        let a = ease(t, -0.12, 0.32);
+        let b = ease(t, -0.05, 0.38);
+        let exit = ramp(t, self.at - 0.14, 0.14);
+        let y = if portrait { 920. } else { 655. };
+        let top = fit(lead, 151., 843.);
+        let bottom = fit(base, 145., 920.);
+        let baseline = y + bottom * 0.76 + 27.;
+        svgr!(<g text-anchor="middle" opacity={1.-exit} transform={format!("translate(0 {})",-32.*exit)}>
+          <text x="540" y={y+49.*(1.-a)} font-family="Georgia" font-style="italic" font-size={top} letter-spacing={-0.058*top} fill="#fff4dc" opacity={a}>{lead.as_str()}</text>
+          <text x="540" y={baseline+86.*(1.-b)} font-family="Inter" font-weight="700" font-size={bottom} letter-spacing={-0.061*bottom} fill="#fffef9" opacity={b}>{base.as_str()}</text>
+        </g>)
+    }
+}
+
 fn prefix(line: &str, n: usize) -> &str {
     &line[..line.char_indices().nth(n).map_or(line.len(), |(ix, _)| ix)]
 }
@@ -45,6 +68,21 @@ fn prefix(line: &str, n: usize) -> &str {
 fn typed(t: f32, cue: f32, len: f32, row: usize, count: usize) -> f32 {
     let span = (len - cue).max(0.01) * 0.62 / count.max(1) as f32;
     ramp(t, cue + row as f32 * span, span)
+}
+
+fn ticket_position(i: usize, t: f32, len: f32, release: f32) -> (f32, f32) {
+    let entry = ease(
+        t,
+        i as f32 * (len * 0.075).min(0.20),
+        (len * 0.20).min(0.42),
+    );
+    let p = ease(t, release, (len * 0.18).min(0.37));
+    let lane = (1. - i as f32 + p).max(0.);
+    let depth = (i as f32 - 1. - p).max(0.);
+    (
+        200. + lane * 340. - (1. - entry) * 710.,
+        370. + depth * 132.,
+    )
 }
 
 impl Sequence {
@@ -85,16 +123,28 @@ impl Sequence {
         </g></g>)
     }
 
-    fn index<'a>(&'a self, t: f32, len: f32, ink: &'static str, accent: &'static str) -> Svgr<'a> {
+    fn index<'a>(
+        &'a self,
+        t: f32,
+        len: f32,
+        ink: &'static str,
+        accent: &'static str,
+        start: f32,
+    ) -> Svgr<'a> {
         let n = self.lines.len() as f32;
         let gap = (610. / n).min(156.);
         let top = 586. - (n - 1.) * gap / 2.;
-        let head = heading(&self.title, top - gap * 1.16, ink);
+        let head = if start > 0. {
+            svgr!(<g/>)
+        } else {
+            heading(&self.title, top - gap * 1.16, ink)
+        };
         let rows=self.lines.iter().enumerate().map(|(i,line)|{
             let cy=top+i as f32*gap;
             let at=self.points.as_ref().and_then(|v|v.get(i)).copied().unwrap_or(-0.17+i as f32*(len*0.42/n).min(0.24));
             let p=ease(t,at,0.32);
-            let active=ease(t,self.cue+i as f32*(len-self.cue)*0.4/n,0.15);
+            let cue=self.cue-start;
+            let active=ease(t,cue+i as f32*(len-cue)*0.4/n,0.15);
             let size=fit(line,78.,740.);
             let y=cy+17.+(1.-p)*32.;
             svgr!(<g opacity={p}>
@@ -105,6 +155,32 @@ impl Sequence {
         svgr!(<g>{head}{rows}</g>)
     }
 
+    // The same five numbered tickets cross the three columns. Only the first
+    // clears the middle stage. This is an illustration, not a measured count.
+    fn tickets<'a>(&'a self, t: f32, len: f32, release: f32) -> Svgr<'a> {
+        let labels=self.lines.iter().enumerate().map(|(i,stage)|{
+            let x=200.+i as f32*340.;
+            let ink=if i==1 { "#f0d18d" } else { SHEET };
+            let size=fit(stage,62.,290.);
+            svgr!(<g>
+              <text x={x} y="200" font-family="Georgia" font-style="italic" text-anchor="middle" font-size={size} fill={ink}>{stage.as_str()}</text>
+              <rect x={x-146.} y="258" width="292" height="223" rx="13" fill="none" stroke={ink} stroke-width="3" opacity={if i==1{0.94}else{0.32}}/>
+            </g>)
+        }).collect::<Vec<_>>();
+        let cards=(0..5).map(|i|{
+            let (x,y)=ticket_position(i,t,len,release);
+            let tr=format!("translate({x} {y})");
+            svgr!(<g transform={tr}>
+                <rect x="-127" y="-78" width="260" height="190" rx="6" fill="#000" opacity="0.38"/>
+                <rect x="-130" y="-95" width="260" height="190" rx="6" fill={SHEET} stroke="#bfbdb8" stroke-width="2"/>
+                <text x="-93" y="-17" font-family="JetBrains Mono" font-size="60" fill={INK}>{format!("#{:02}",i+1)}</text>
+                <path d="M-93 15H91 M-93 58H48" stroke="#6c8975" stroke-width="10"/>
+                <path d="M-93 37H70" stroke="#b37b6b" stroke-width="10"/>
+            </g>)
+        }).collect::<Vec<_>>();
+        svgr!(<g>{labels}{cards}</g>)
+    }
+
     fn flow<'a>(
         &'a self,
         t: f32,
@@ -112,14 +188,23 @@ impl Sequence {
         ink: &'static str,
         accent: &'static str,
         paper: &'static str,
+        start: f32,
     ) -> Svgr<'a> {
         let queue = self.layout == "queue";
-        let head = heading(&self.title, 233., ink);
+        if queue && start > 0. {
+            return self.tickets(t, len, (self.cue - start).clamp(len * 0.52, len * 0.72));
+        }
+        let head = if start > 0. {
+            svgr!(<g/>)
+        } else {
+            heading(&self.title, 233., ink)
+        };
         let steps=self.lines.iter().enumerate().map(|(i,line)|{
             let x=208.+i as f32*332.;
             let appear=ease(t,-0.25+i as f32*0.11,0.33);
             let size=fit(line,52.,285.);
-            let active=if i==1 {ease(t,self.cue,0.26_f32.min(((len-self.cue)*0.4).max(0.01)))} else {0.};
+            let cue=self.cue-start;
+            let active=if i==1 {ease(t,cue,0.26_f32.min(((len-cue)*0.4).max(0.01)))} else {0.};
             let glyph=match i {
                 0=>svgr!(<g><rect x="-32" y="-25" width="64" height="54" rx="6"/><path d="M-32 -9H32 M-19 -17h1 M-9 -17h1 M-19 2l9 8 -9 8 M-3 18h18"/></g>),
                 1=>svgr!(<g><circle cx="-9" cy="-9" r="22"/><path d="M8 8L30 30 M-20 -9l8 8 14 -16"/></g>),
@@ -164,8 +249,12 @@ impl Sequence {
         svgr!(<g>{head}{diagram}{indicator}</g>)
     }
 
-    fn folder<'a>(&'a self, t: f32, len: f32, ink: &'static str) -> Svgr<'a> {
-        let head = heading(&self.title, 157., ink);
+    fn folder<'a>(&'a self, t: f32, len: f32, ink: &'static str, opening: bool) -> Svgr<'a> {
+        let head = if opening {
+            svgr!(<g/>)
+        } else {
+            heading(&self.title, 157., ink)
+        };
         let n = self.lines.len() as f32;
         let sheets=self.lines.iter().enumerate().map(|(i,line)|{
             let at=self.points.as_ref().and_then(|v|v.get(i)).copied().unwrap_or(i as f32*(len*0.45/n).min(0.4));
@@ -226,6 +315,7 @@ impl Sequence {
         t: f32,
         len: f32,
         ink: &'static str,
+        opening: bool,
     ) -> Svgr<'a> {
         let [w, h] = asset.size.map(|x| x as f32);
         let x = (1080. - w) / 2.;
@@ -241,7 +331,9 @@ impl Sequence {
             svgr!(<image href={v.href()} x={x} y={y} width={w} height={h}/>)
         };
         let hero = self.backdrop.is_some();
-        let head = if hero {
+        let head = if opening {
+            svgr!(<g/>)
+        } else if hero {
             let size = fit(&self.title, 112., 914.);
             svgr!(<text x="540" y={155.+size*0.32} text-anchor="middle" font-family="Georgia" font-style="italic" font-size={size} letter-spacing={-size*0.035} fill={ink}>{self.title.as_str()}</text>)
         } else {
@@ -403,17 +495,27 @@ impl Sequence {
         } else {
             (SHEET, LIME, INK)
         };
+        let intro = s.intro.as_ref();
+        let start = intro.map_or(0., |i| i.at);
+        let local = (t - start).max(0.);
+        let span = len - start;
         let art = match self.layout.as_str() {
-            "flow" | "queue" => self.flow(t, len, ink, accent, paper),
+            "flow" | "queue" => self.flow(local, span, ink, accent, paper, start),
             "prompt" => self.prompt(t, len, ink),
             "ports" if self.lines.len() == 2 => self.ports(t, len),
             "sheet" if self.lines.len() == 4 => self.sheet(t, len),
-            "folder" => self.folder(t, len, ink),
+            "folder" => self.folder(local, span, ink, intro.is_some()),
             "terminal" => self.terminal(t, len, ink),
-            "print" if s.insert.is_some() => {
-                self.print(s.insert.as_ref().unwrap(), ctx, frame, t, len, ink)
-            }
-            _ => self.index(t, len, ink, accent),
+            "print" if s.insert.is_some() => self.print(
+                s.insert.as_ref().unwrap(),
+                ctx,
+                frame,
+                t,
+                len,
+                ink,
+                intro.is_some(),
+            ),
+            _ => self.index(local, span, ink, accent, start),
         };
         let art = if s.sustained {
             push(art, 0.92 + 0.08 * ramp(t, 0., len), (540., 516.))
@@ -422,18 +524,40 @@ impl Sequence {
         };
         let texture = ctx.get_image("grain.png").unwrap();
         let top = if s.clip.is_none() { 332 } else { 0 };
+        let top = if intro.is_some() && self.layout != "queue" {
+            top - 66
+        } else {
+            top
+        };
+        let cover = intro.map_or(0., |i| 1. - ease(t, i.at - 0.1, 0.28));
         let photo = if let Some(bg) = &s.background {
             let video = frame
                 .video_frame_at(ctx, &bg.file, t.into(), None)
                 .unwrap()
                 .into_image();
-            let h = bg.size[1];
-            let image = svgr!(<image href={video.href()} width="1080" height={h} opacity="0.57"/>);
-            push(image, 1.02 + 0.06 * ramp(t, 0., len), (540., h as f32 / 2.))
+            let h = bg.size[1] as f32;
+            let alpha = if intro.is_some() {
+                0.18 + 0.69 * cover
+            } else {
+                0.57
+            };
+            let image = svgr!(<image href={video.href()} width="1080" height={h} opacity={alpha}/>);
+            let fill = if demo && s.wide {
+                (1128. / h).max(1.)
+            } else {
+                1.
+            };
+            let pivot = if demo && s.wide { 0. } else { h / 2. };
+            push(image, fill + 0.02 + 0.06 * ramp(t, 0., len), (540., pivot))
         } else {
             svgr!(<g/>)
         };
-        let bg = svgr!(<g><rect width="1080" height="1920" fill={paper}/>{photo}<image href={texture.href()} width="1152" height="2016" opacity="0.36"/><g transform={format!("translate(0 {top})")}>{art}</g></g>);
+        let title = if let Some(i) = intro.filter(|i| t < i.at) {
+            i.title(t, s.clip.is_none())
+        } else {
+            svgr!(<g/>)
+        };
+        let bg = svgr!(<g><rect width="1080" height="1920" fill={paper}/>{photo}<image href={texture.href()} width="1152" height="2016" opacity="0.36"/><g opacity={1.-cover} transform={format!("translate(0 {top})")}>{art}</g>{title}</g>);
         if let Some(file) = &s.clip {
             let video = frame
                 .video_frame_at(ctx, file, now.into(), None)
@@ -449,6 +573,20 @@ impl Sequence {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_ticket_advances_and_the_rest_keep_their_order() {
+        for len in [1.4, 2.7, 6.0] {
+            let release = len * 0.72;
+            let before = |i| ticket_position(i, release, len, release);
+            let after = |i| ticket_position(i, len - 1. / 30., len, release);
+            assert_eq!(after(0), (880., 370.));
+            assert_eq!(before(4), (200., 766.));
+            for i in 1..5 {
+                assert_eq!(before(i - 1), after(i));
+            }
+        }
+    }
+
     #[test]
     fn plug_sound_and_picture_share_two_onsets() {
         let mut s: Sequence = serde_json::from_str(r#"{"layout":"ports","title":"Legacy","lines":["API","MCP"],"cue":0,"points":[0.3,1.7],"light":true}"#).unwrap();

@@ -61,6 +61,9 @@ struct Shot {
     text: String,
     insert: Option<Insert>,
     sequence: Option<sequences::Sequence>,
+    intro: Option<sequences::Intro>,
+    #[serde(default)]
+    interruption: bool,
     background: Option<Insert>,
     #[serde(default)]
     wide: bool,
@@ -91,6 +94,9 @@ fn reveal_duration(cue: f32, len: f32, preferred: f32) -> f32 {
 
 impl Shot {
     fn cue(&self, len: f32) -> f32 {
+        if let Some(intro) = &self.intro {
+            return intro.at;
+        }
         if let Some(first) = self
             .screen
             .as_ref()
@@ -294,6 +300,13 @@ impl Video for Cut {
             .get(i + 1)
             .map_or(self.frames as f32 / 30., |x| x.at);
         let len = end - s.at;
+        if s.interruption {
+            let size = sequences::fit(&s.text, 82., 890.);
+            return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+                <rect width="1080" height="1920" fill="#090908"/>
+                <text x="540" y={960.+0.31*size} text-anchor="middle" font-family="Georgia" font-style="italic" font-size={size} fill="#ffdb8d">{s.text.as_str()}</text>
+            </svg>);
+        }
         let feature = s
             .screen
             .as_ref()
