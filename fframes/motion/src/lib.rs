@@ -19,7 +19,7 @@ pub fn push<'a>(body: Svgr<'a>, scale: f32, center: (f32, f32)) -> Svgr<'a> {
     svgr!(<g transform={cam}>{body}</g>)
 }
 pub fn title<'a>(words: &'a str, y: f32, size: f32, ink: &'a str, p: f32) -> Svgr<'a> {
-    svgr!(<text font-family="Inter" font-weight="700" font-size={size} letter-spacing={-0.057*size} fill={ink} x="540" y={y+size*0.38*(1.-p)} text-anchor="middle" opacity={p}>{words}</text>)
+    svgr!(<text font-family="Helvetica" font-weight="700" font-size={size} letter-spacing={-0.057*size} fill={ink} x="540" y={y+size*0.38*(1.-p)} text-anchor="middle" opacity={p}>{words}</text>)
 }
 pub fn marker<'a>(
     x: f32,
@@ -91,8 +91,8 @@ pub fn terminal<'a>(
 ) -> Svgr<'a> {
     let p = ease(t, 0., 0.34);
     let count = (ramp(t, 0.13, typing) * command.chars().count() as f32).floor() as usize;
-    let shown = command.chars().take(count).collect::<String>();
-    let cursor = 142. + count as f32 * 31.2;
+    let mut shown = command.chars().take(count).collect::<String>();
+    if t<typing+0.3 {shown.push('|');}
     let transform = format!("translate(0 {})", 38. * (1. - p));
     let lines=rows.into_iter().enumerate().map(|(i,s)|{
         let y=1005.+i as f32*79.;
@@ -100,7 +100,7 @@ pub fn terminal<'a>(
         let mark=marker(112.,y-51.,s.chars().count() as f32*28.2+20.,68.,active,WHITE);
         svgr!(<g opacity={ease(t,typing+0.16+i as f32*0.08,0.22)}>{mark}<text x="122" y={y} font-size="47" fill={WHITE}>{s}</text></g>)
     }).collect::<Vec<_>>();
-    svgr!(<g transform={transform} opacity={p} font-family="JetBrains Mono">
+    svgr!(<g transform={transform} opacity={p} font-family="Helvetica">
         <rect x="65" y="636" width="950" height="635" rx="32" fill="#000000" opacity="0.24"/>
         <rect x="65" y="620" width="950" height="635" rx="32" fill="#101113" fill-opacity="0.94" stroke="#5c5c59" stroke-width="2"/>
         <g fill="#92938d"><circle cx="117" cy="681" r="9"/><circle cx="148" cy="681" r="9"/><circle cx="179" cy="681" r="9"/></g>
@@ -108,7 +108,6 @@ pub fn terminal<'a>(
         <path d="M66 740H1014 M110 910H970" stroke="#4d4e4e" stroke-width="2"/>
         <text x="102" y="850" font-size="52" fill={WHITE}>">"</text>
         <text x="142" y="850" font-size="52" fill={WHITE}>{shown}</text>
-        <rect x={cursor} y="801" width="25" height="57" fill={WHITE} opacity={if t<typing+0.3{1.}else{0.}}/>
         {lines}
     </g>)
 }
@@ -162,7 +161,7 @@ pub fn node<'a>(
     svgr!(<g opacity={progress} transform={mov}>
         <rect x={-width/2.+3.} y="-55" width={width} height="118" rx="22" stroke={ink} stroke-width="2" opacity="0.3"/>
         <rect x={-width/2.} y="-59" width={width} height="118" rx="22" stroke={ink} stroke-width="3" fill={fill}/>
-        <text y="15" font-family="Inter" font-size="45" font-weight="700" letter-spacing="-2" fill={ink} text-anchor="middle">{label}</text></g>)
+        <text y="15" font-family="Helvetica" font-size="45" font-weight="700" letter-spacing="-2" fill={ink} text-anchor="middle">{label}</text></g>)
 }
 pub fn chapter<'a>(image: Svgr<'a>, number: &'a str, words: [&'a str; 2], p: f32) -> Svgr<'a> {
     let y = 855. - 45. * p;
@@ -181,7 +180,7 @@ pub fn browser<'a>(host: &'a str, top: f32, h: f32, body: Svgr<'a>) -> Svgr<'a> 
         <rect x="64" width="952" height={h+100.} rx="34" fill="#fdfcf9" stroke="#cdccc7" stroke-width="2"/>
         <path d="M64 100H1016" stroke="#d8d7d4" stroke-width="2"/>
         <g fill="#bab9b5"><circle cx="118" cy="51" r="9"/><circle cx="150" cy="51" r="9"/><circle cx="182" cy="51" r="9"/></g>
-        <text x="540" y="62" font-size="32" font-family="JetBrains Mono" fill={INK} text-anchor="middle">{host}</text>
+        <text x="540" y="62" font-size="32" font-family="Helvetica" fill={INK} text-anchor="middle">{host}</text>
         <path d="M958 43a16 16 0 1 0 1 15M958 30V44H945" stroke={INK} fill="none" stroke-width="3"/>
         <g transform="translate(0 100)">{body}</g>
     </g>)

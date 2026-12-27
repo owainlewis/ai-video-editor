@@ -31,6 +31,7 @@ export type Draft = z.infer<typeof ReelInput> & {
   duration?: number;
 };
 export type Beat = {
+  emphasized?: boolean;
   continuation?: boolean;
   text: string;
   kind: "title" | "chapter" | "stat" | "terminal" | "flow" | "quote" | "cta" | "caption";
@@ -91,6 +92,9 @@ function wrap(text: string, width = 18) {
   }
   return rows;
 }
+
+// Test the whole interval before either endpoint is eligible for a chart.
+export const percentageRange = /(?<![.\d,+-])([0-9]{1,3}(?:\.\d+)?)\s*(?:%|percent\b)?\s*(?:to|–|-)\s*([0-9]{1,3}(?:\.\d+)?)\s*(?:%|percent\b)/i;
 
 export function scriptBeats(script: string): Beat[] {
   const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
@@ -179,6 +183,8 @@ export function scriptBeats(script: string): Beat[] {
       const file = text.match(/\b[\w-]{1,18}\.(?:md|json|toml|yaml|txt)\b/i);
       if (file) return { text, kind: "quote", focus: file[0], lines: wrap(text, 21) };
       const percent = text.match(/(?<![\d.,+-])\b(\d{1,3}(?:\.\d+)?)\s*(?:percent\b|%)/i);
+      if (!chapter && (percentageRange.test(text) || /\bbetween\s+\d+(?:\.\d+)?\s*(?:%|percent)?\s+and\s+\d+(?:\.\d+)?\s*(?:%|percent)/i.test(text)))
+        return { text, kind: "caption", focus: "", lines: wrap(text) };
       if (!chapter && percent && +percent[1] <= 100) {
         const before = text.slice(0, percent.index).trim();
         const after = text.slice(percent.index! + percent[0].length).trim();
@@ -265,6 +271,7 @@ export function scriptBeats(script: string): Beat[] {
     })
     .map((beat, i) => ({
       ...beat,
+      ...(emphasis.has(i) && { emphasized: true }),
       ...(continuations.has(i) && { continuation: true }),
       ...(captures.has(i) && { capture: captures.get(i) }),
       ...(changes.has(i) && { change: changes.get(i) }),

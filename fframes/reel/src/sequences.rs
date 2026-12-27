@@ -34,7 +34,7 @@ pub(super) fn fit(s: &str, max: f32, width: f32) -> f32 {
 
 fn heading<'a>(title: &'a str, y: f32, ink: &'static str) -> Svgr<'a> {
     let size = fit(title, 98., 950.);
-    svgr!(<text x="540" y={y+size*0.34} fill={ink} text-anchor="middle" font-family="Inter" font-weight="700" font-size={size} letter-spacing={-0.052*size}>{title}</text>)
+    svgr!(<text x="540" y={y+size*0.34} fill={ink} text-anchor="middle" font-family={style::SANS} font-weight="700" font-size={size} letter-spacing={-0.052*size}>{title}</text>)
 }
 
 #[derive(Deserialize)]
@@ -54,8 +54,8 @@ impl Intro {
         let bottom = fit(base, 145., 920.);
         let baseline = y + bottom * 0.76 + 27.;
         svgr!(<g text-anchor="middle" opacity={1.-exit} transform={format!("translate(0 {})",-32.*exit)}>
-          <text x="540" y={y+49.*(1.-a)} font-family="Georgia" font-style="italic" font-size={top} letter-spacing={-0.058*top} fill="#fff4dc" opacity={a}>{lead.as_str()}</text>
-          <text x="540" y={baseline+86.*(1.-b)} font-family="Inter" font-weight="700" font-size={bottom} letter-spacing={-0.061*bottom} fill="#fffef9" opacity={b}>{base.as_str()}</text>
+          <text x="540" y={y+49.*(1.-a)} font-family={style::SANS} font-weight="700" font-size={top} letter-spacing={-0.058*top} fill="#fff4dc" opacity={a}>{lead.as_str()}</text>
+          <text x="540" y={baseline+86.*(1.-b)} font-family={style::SANS} font-weight="700" font-size={bottom} letter-spacing={-0.061*bottom} fill="#fffef9" opacity={b}>{base.as_str()}</text>
         </g>)
     }
 }
@@ -100,7 +100,7 @@ impl Sequence {
         let rows=self.lines.iter().enumerate().map(|(i,line)|{
             let p=typed(t,self.cue,len,i,self.lines.len());
             let text=prefix(line,(line.chars().count() as f32*p).ceil() as usize);
-            svgr!(<text x="145" y={113.+i as f32*row_h} font-size={size} font-family="Inter" letter-spacing={-0.036*size} fill={INK}>{text}</text>)
+            svgr!(<text x="145" y={113.+i as f32*row_h} font-size={size} font-family={style::SANS} letter-spacing={-0.036*size} fill={INK}>{text}</text>)
         }).collect::<Vec<_>>();
         let tr = format!(
             "translate(0 {})",
@@ -148,8 +148,8 @@ impl Sequence {
             let size=fit(line,78.,740.);
             let y=cy+17.+(1.-p)*32.;
             svgr!(<g opacity={p}>
-              <text x="108" y={y} font-family="Georgia" font-style="italic" font-size="62" fill={accent}>{format!("{:02}",i+1)}</text>
-              <text x="242" y={y} font-size={size} font-family="Inter" letter-spacing={-size*0.043} fill={ink} opacity={0.64+0.36*active}>{line.as_str()}</text>
+              <text x="108" y={y} font-family={style::SERIF} font-style="italic" font-size="62" fill={accent}>{format!("{:02}",i+1)}</text>
+              <text x="242" y={y} font-size={size} font-family={style::SANS} letter-spacing={-size*0.043} fill={ink} opacity={0.64+0.36*active}>{line.as_str()}</text>
             </g>)
         }).collect::<Vec<_>>();
         svgr!(<g>{head}{rows}</g>)
@@ -163,7 +163,7 @@ impl Sequence {
             let ink=if i==1 { "#f0d18d" } else { SHEET };
             let size=fit(stage,62.,290.);
             svgr!(<g>
-              <text x={x} y="200" font-family="Georgia" font-style="italic" text-anchor="middle" font-size={size} fill={ink}>{stage.as_str()}</text>
+              <text x={x} y="200" font-family={style::SERIF} font-style="italic" text-anchor="middle" font-size={size} fill={ink}>{stage.as_str()}</text>
               <rect x={x-146.} y="258" width="292" height="223" rx="13" fill="none" stroke={ink} stroke-width="3" opacity={if i==1{0.94}else{0.32}}/>
             </g>)
         }).collect::<Vec<_>>();
@@ -173,7 +173,7 @@ impl Sequence {
             svgr!(<g transform={tr}>
                 <rect x="-127" y="-78" width="260" height="190" rx="6" fill="#000" opacity="0.38"/>
                 <rect x="-130" y="-95" width="260" height="190" rx="6" fill={SHEET} stroke="#bfbdb8" stroke-width="2"/>
-                <text x="-93" y="-17" font-family="JetBrains Mono" font-size="60" fill={INK}>{format!("#{:02}",i+1)}</text>
+                <text x="-93" y="-17" font-family={style::SANS} font-size="60" fill={INK}>{format!("#{:02}",i+1)}</text>
                 <path d="M-93 15H91 M-93 58H48" stroke="#6c8975" stroke-width="10"/>
                 <path d="M-93 37H70" stroke="#b37b6b" stroke-width="10"/>
             </g>)
@@ -214,7 +214,7 @@ impl Sequence {
                 <circle cx={x} cy="526" r="82" fill={paper} stroke={ink} stroke-width="3"/>
                 <circle cx={x} cy="526" r={82.+8.*active} fill={accent} opacity={active}/>
                 <g transform={format!("translate({x} 526)")} fill="none" stroke={if active>0.5{paper}else{ink}} stroke-width="5" stroke-linecap="round" stroke-linejoin="round">{glyph}</g>
-                <text x={x} y="725" text-anchor="middle" font-family="Inter" font-size={size} font-weight="700" letter-spacing={-0.035*size} fill={ink}>{line.as_str()}</text>
+                <text x={x} y="725" text-anchor="middle" font-family={style::SANS} font-size={size} font-weight="700" letter-spacing={-0.035*size} fill={ink}>{line.as_str()}</text>
             </g>)
         }).collect::<Vec<_>>();
         // Dots illustrate work in flight. They are not measured quantities.
@@ -267,7 +267,7 @@ impl Sequence {
                 <rect x="-375" y="-8" width="750" height="209" rx="17" fill="#070907" opacity="0.13"/>
                 <rect x="-371" width="742" height="204" rx="14" stroke="#c8cac6" stroke-width="2" fill={if i%2==0{"#f7f6ef"}else{"#ecebe4"}}/>
                 <path d="M-328 20h25l11 11v31h-36Z M-303 20v12h11" stroke={JADE} stroke-width="3" fill="none"/>
-                <text x="-253" y={42.+size*0.35} font-size={size} font-family="Inter" font-weight="700" letter-spacing={-0.035*size} fill={INK}>{line.as_str()}</text>
+                <text x="-253" y={42.+size*0.35} font-size={size} font-family={style::SANS} font-weight="700" letter-spacing={-0.035*size} fill={INK}>{line.as_str()}</text>
             </g>)
         }).collect::<Vec<_>>();
         let move_y = 28. * (1. - ease(t, -0.1, 0.5)) - 25. * ramp(t, 0., len);
@@ -276,7 +276,7 @@ impl Sequence {
           {sheets}
           <path d="M114 684 Q114 658 140 658H418L465 702H940 Q968 702 966 730L950 905Q948 929 920 929H160Q132 929 130 905Z" fill="#d2ae73" stroke="#ebcb97" stroke-width="4"/>
           <rect x="190" y="742" width="692" height="122" rx="9" fill="#ecd6ae"/>
-          <text x="536" y="822" text-anchor="middle" font-family="JetBrains Mono" font-size="54" letter-spacing="2" fill="#453722">{format!("{} files",self.lines.len())}</text>
+          <text x="536" y="822" text-anchor="middle" font-family={style::SANS} font-size="54" letter-spacing="2" fill="#453722">{format!("{} files",self.lines.len())}</text>
         </g></g>)
     }
 
@@ -295,7 +295,7 @@ impl Sequence {
             let y=195.+i as f32*84.;
             let caret=progress>0. && (progress<1. || (i+1==self.lines.len() && (t*3.) as i32%2==0));
             svgr!(<g>
-              <text x="158" y={y} font-family="JetBrains Mono" font-size={size} fill={if i==0{LIME}else{SHEET}}>{piece}</text>
+              <text x="158" y={y} font-family={style::SANS} font-size={size} fill={if i==0{LIME}else{SHEET}}>{piece}</text>
               <rect x={161.+size*0.6*n as f32} y={y-size*0.78} width="6" height={size} fill={SHEET} opacity={if caret{1.}else{0.}}/>
             </g>)
         }).collect::<Vec<_>>();
@@ -335,12 +335,14 @@ impl Sequence {
             svgr!(<g/>)
         } else if hero {
             let size = fit(&self.title, 112., 914.);
-            svgr!(<text x="540" y={155.+size*0.32} text-anchor="middle" font-family="Georgia" font-style="italic" font-size={size} letter-spacing={-size*0.035} fill={ink}>{self.title.as_str()}</text>)
+            svgr!(<text x="540" y={155.+size*0.32} text-anchor="middle" font-family={style::SANS} font-weight="700" font-size={size} letter-spacing={-size*0.052} fill={ink}>{self.title.as_str()}</text>)
         } else {
             heading(&self.title, 151., ink)
         };
         let entrance = ease(t, -0.13, 0.45);
-        let scale = (0.84 + 0.067 * entrance + 0.086 * ramp(t, 0., len)).min(729. / h);
+        let scale = (0.84 + 0.067 * entrance + 0.086 * ramp(t, 0., len))
+            .min(729. / h)
+            .min(942. / w);
         let tr = format!(
             "translate(540 {}) scale({scale}) rotate({}) translate(-540 -625)",
             607. + 95. * (1. - entrance),
@@ -379,7 +381,7 @@ impl Sequence {
                 .map(|l| fit(l, 76., 824.))
                 .fold(76., f32::min);
             let copy=self.lines.iter().enumerate().map(|(i,line)|{
-                svgr!(<text x="540" y={88.+i as f32*83.+size*0.33} fill={INK} text-anchor="middle" font-size={size} font-family="Inter" font-weight="700" letter-spacing={-0.043*size}>{line.as_str()}</text>)
+                svgr!(<text x="540" y={88.+i as f32*83.+size*0.33} fill={INK} text-anchor="middle" font-size={size} font-family={style::SANS} font-weight="700" letter-spacing={-0.043*size}>{line.as_str()}</text>)
             }).collect::<Vec<_>>();
             let card = svgr!(<g transform={format!("translate(0 {y})")} opacity={p}>
                 <rect x="73" y="15" rx="17" width="934" height={box_h} fill="#000000" opacity="0.2"/>
@@ -387,7 +389,17 @@ impl Sequence {
                 {copy}</g>);
             push(card, 0.69 + 0.31 * p, (540., 605.))
         };
-        svgr!(<g>{head}<g transform={tr}>{shadow}{screen}{matte}</g>{lift}</g>)
+        let outline = if self.lines.is_empty() && self.focus.is_none() {
+            let at = self.cue.min(len * 0.5);
+            lines::selection(
+                [x, y, w, h],
+                scale,
+                ease(t, at, reveal_duration(at, len, style::selection::SNAP)),
+            )
+        } else {
+            svgr!(<g/>)
+        };
+        svgr!(<g>{head}<g transform={tr}>{shadow}{screen}{matte}{outline}</g>{lift}</g>)
     }
 
     pub(super) fn disconnects(&self, len: f32) -> Option<[f32; 2]> {
@@ -435,7 +447,7 @@ impl Sequence {
                 {ribs}
               </g>
               <rect x="-189" y="-257" width="378" height="90" rx="7" fill={SHEET}/>
-              <text x="0" y="-193" font-size={size} font-family="Inter" font-weight="700" fill={INK} text-anchor="middle">{label.as_str()}</text>
+              <text x="0" y="-193" font-size={size} font-family={style::SANS} font-weight="700" fill={INK} text-anchor="middle">{label.as_str()}</text>
             </g>)
         }).collect::<Vec<_>>();
         let framing = format!(
@@ -455,7 +467,7 @@ impl Sequence {
             let x=if i%2==0 {111} else {396};
             let size=fit(value,52.,if i%2==0 {227.} else {629.});
             let head=i<2;
-            svgr!(<text x={x} y={if head{453.}else{581.+12.*(1.-p)}} font-family="Inter" font-size={size} font-weight={if head{"700"}else{"400"}} fill={INK} opacity={if head{1.}else{p}}>{value.as_str()}</text>)
+            svgr!(<text x={x} y={if head{453.}else{581.+12.*(1.-p)}} font-family={style::SANS} font-size={size} font-weight={if head{"700"}else{"400"}} fill={INK} opacity={if head{1.}else{p}}>{value.as_str()}</text>)
         }).collect::<Vec<_>>();
         let cursor = format!(
             "translate({} {})",
@@ -466,11 +478,11 @@ impl Sequence {
         svgr!(<g>
           <rect y="188" width="1080" height="620" fill="#fefefe"/>
           <rect y="188" width="1080" height="108" fill="#175d42"/>
-          <text x="56" y="258" font-size={title} font-family="Inter" font-weight="700" fill="#fff">{self.title.as_str()}</text>
+          <text x="56" y="258" font-size={title} font-family={style::SANS} font-weight="700" fill="#fff">{self.title.as_str()}</text>
           <rect y="296" width="1080" height="72" fill="#e3eae4"/>
           <rect y="368" width="80" height="440" fill="#e3eae4"/>
           <path d="M80 296V808 M370 296V808 M0 368H1080 M0 496H1080 M0 624H1080 M0 752H1080" stroke="#c6cfc8" stroke-width="2"/>
-          <g font-family="JetBrains Mono" font-size="36" text-anchor="middle" fill="#42574b">
+          <g font-family={style::SANS} font-size="36" text-anchor="middle" fill="#42574b">
             <text x="224" y="345">{"A"}</text><text x="726" y="345">{"B"}</text>
             <text x="40" y="445">{"1"}</text><text x="40" y="573">{"2"}</text><text x="40" y="701">{"3"}</text>
           </g>

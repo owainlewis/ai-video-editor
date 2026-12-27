@@ -1,14 +1,14 @@
+import { homedir } from "node:os";
 import { Resvg } from "@resvg/resvg-js";
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { stage } from "../stage.mjs";
 
-stage(PNG, ".cache/reel/stage");
-copyFileSync("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", ".cache/reel/stage/Georgia-Italic.ttf");
 const folder = ".cache/reel/stage/";
-copyFileSync("/Library/Fonts/Inter-Regular.ttf", folder + "Inter-Regular.ttf");
+stage(PNG, folder, false);
+copyFileSync(homedir() + "/Library/Fonts/Signifier-RegularItalic.otf", folder + "Signifier-RegularItalic.otf");
 copyFileSync("library/logos/claude-code.png", folder + "claude-code.png");
-for (const mark of ["github", "claude", "openai", "google", "anthropic", "deepseek", "opencode", "grok", "xai"]) {
+for (const mark of ["github", "claude", "openai", "google", "anthropic", "deepseek", "opencode", "nvidia", "grok", "xai"]) {
   const svg = new Resvg(
     readFileSync("library/logos/" + mark + ".svg", "utf8").replace("hsl(14.8, 63.1%, 59.6%)", "#d97757"),
     { fitTo: { mode: "width", value: 512 } },

@@ -192,40 +192,45 @@ fn display_words(text: &str, source: &str) -> String {
 // pictures visible either side of a short piece of type.
 pub(super) fn subtitle<'a>(text: &'a str, source: &str, y: f32) -> Svgr<'a> {
     let words = display_words(text, source);
-    let n = words.chars().count().max(1) as f32;
-    let size = (1420. / n).min(46.);
-    let w = size * n * 0.6 + 36.;
+    use style::caption;
+    let measure = width(&words, caption::TRACK);
+    let size = (906. / measure.max(1.)).min(caption::SIZE);
+    let w = size * measure + 2. * caption::PAD;
     svgr!(<g>
-        <rect x={(1080.-w)/2.} y={y-37.} width={w} height="74" rx="11" fill="#111112" opacity="0.94"/>
-        <text x="540" y={y+size*0.35} font-size={size} font-family="JetBrains Mono" fill="#fcfbf6" text-anchor="middle">{words}</text>
+        <rect x={(1080.-w)/2.} y={y-caption::HEIGHT/2.} width={w} height={caption::HEIGHT} rx="11" fill="#111112" opacity="0.94"/>
+        <text x="540" y={y+size*0.35} font-size={size} font-family={style::SANS} font-weight="700" letter-spacing={caption::TRACK*size} fill="#fcfbf6" text-anchor="middle">{words}</text>
     </g>)
 }
 
-pub(super) fn opening(text: &str, t: f32, wide: bool, reveal: f32) -> Svgr<'_> {
-    let y = if wide { 915. } else { 1347. };
-    let a = ease(t, -0.12, 0.38);
-    let Some((lead, last)) = text
-        .trim()
-        .rsplit_once(' ')
-        .filter(|(l, r)| l.len() <= 18 && r.len() <= 11 && r.chars().all(char::is_alphabetic))
-    else {
-        let size = (1190. / text.chars().count().max(1) as f32).min(124.);
-        return svgr!(<g transform={format!("translate(540 {})",y+64.+30.*(1.-a))} opacity={a}>
-            <text font-family="Georgia" font-style="italic" text-anchor="middle" font-size={size} letter-spacing={-size*0.043} fill="#fff7df">{text}</text>
-        </g>);
+// One source of advance widths for captions, title fitting and highlights.
+// The face comes from the same local collection as the rendered glyphs.
+pub(super) fn width(text: &str, tracking: f32) -> f32 {
+    use fframes::ttf_parser::{Face, fonts_in_collection};
+    use std::sync::OnceLock;
+    static FONT: OnceLock<Vec<u8>> = OnceLock::new();
+    static INDEX: OnceLock<u32> = OnceLock::new();
+    let data = FONT.get_or_init(|| std::fs::read("media/Helvetica.ttc").unwrap_or_default());
+    let index = INDEX.get_or_init(|| {
+        (0..fonts_in_collection(data).unwrap_or(1))
+            .find(|i| Face::parse(data, *i).is_ok_and(|face| face.is_bold() && !face.is_italic()))
+            .unwrap_or(0)
+    });
+    let Ok(face) = Face::parse(data, *index) else {
+        return text.chars().count() as f32 * 0.75;
     };
-    let label = last.to_uppercase();
-    let size = (980. / label.chars().count().max(1) as f32).min(139.);
-    let intro = (1060. / lead.chars().count().max(1) as f32).min(80.);
-    let hit = ease(t, (reveal - 0.16).clamp(0., 0.18), 0.29);
-    let tr = format!("translate(540 {})", y + 20. * (1. - a));
-    let tr2 = format!("translate(0 {}) scale(1.19 0.92)", 106. + 30. * (1. - hit));
-    svgr!(<g transform={tr} opacity={a}>
-        <text font-family="Georgia" font-style="italic" text-anchor="middle" font-size={intro} letter-spacing={-intro*0.045} fill="#fff7df">{lead}</text>
-        <g transform={tr2} opacity={hit}>
-            <text font-family="Inter" font-weight="700" text-anchor="middle" font-size={size} letter-spacing={-size*0.052} fill="#fffdf5" stroke="#fffdf5" stroke-width="3">{label}</text>
-        </g>
-    </g>)
+    text.chars()
+        .map(|ch| {
+            face.glyph_index(ch)
+                .and_then(|id| face.glyph_hor_advance(id))
+                .map_or(1., |w| w as f32 / face.units_per_em() as f32)
+                + tracking
+        })
+        .sum::<f32>()
+        - tracking
+}
+
+pub(super) fn opening(text: &str, t: f32, wide: bool, _reveal: f32) -> Svgr<'_> {
+    editorial::panels::phrase(text, if wide { 915. } else { 1347. }, 126., "#fffdf5", t)
 }
 
 #[cfg(test)]

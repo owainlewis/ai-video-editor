@@ -10,7 +10,7 @@ import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from
 import { improves, repairs, restoreRegressions, regressions, type Review } from "../engine/reel-qa.ts";
 import { inspectReel } from "./reel-qa.ts";
 import { storyboard, highlights } from "../engine/reel-storyboard.ts";
-import { examples, timeExample, type Example, type Choice } from "../engine/reel-examples.ts";
+import { structure, examples, timeExample, type Example, type Choice } from "../engine/reel-examples.ts";
 import { direct, type Insert } from "../engine/reel-director.ts";
 import { timeSequence, isReversal, openingTitle, mountScreens, sequencePlan, type Sequence } from "../engine/reel-sequences.ts";
 import { matchTake, timedWords, type Segment } from "../engine/reel-timing.ts";
@@ -143,10 +143,18 @@ function soundPattern(graphic: string, focus: string) {
 // No tools or network. A missing, slow or unsupported model leaves the deterministic plan intact.
 function selectPhrases(beats: ReturnType<typeof scriptBeats>) {
   const model = join(reelRuntime, "highlights");
-  if (!existsSync(model)) return {};
+  if (!existsSync(model)) return "";
   const input = beats.map((b, i) => i + ". " + b.text).join("\n");
   const result = spawnSync(model, [], { input, encoding: "utf8", timeout: 18000, killSignal: "SIGKILL" });
-  return result.status === 0 ? highlights(beats, result.stdout) : {};
+  return result.status === 0 ? result.stdout : "";
+}
+
+function syntaxFor(beats: ReturnType<typeof scriptBeats>) {
+  const helper = join(reelRuntime,"parse");
+  if(!existsSync(helper))return [];
+  const input = JSON.stringify(beats.map(b=>b.text));
+  const result = spawnSync(helper, [], {input,encoding:"utf8",timeout:4500,killSignal:"SIGKILL"});
+  return result.status===0 ? structure(beats,result.stdout):[];
 }
 
 function produce() {
@@ -260,7 +268,9 @@ function produce() {
       .map((w) => ({ ...w, start: w.start - at }));
     return captionCues(beat.text, spoken, length);
   });
-  const picks = editorial ? (prior?.picks ?? selectPhrases(beats)) : undefined;
+  const director = editorial && existsSync(join(reelRuntime, "detail-v6"));
+  const syntax = director && !prior ? syntaxFor(beats) : [];
+  const picks = editorial ? prior?.picks ?? (syntax.length ? {} : highlights(beats,selectPhrases(beats))) : undefined;
   const visuals = attachDirections(beats, draft.visuals?.map(v => Visual.parse(v)));
   const panels = editorial ? storyboard(beats, cues, visuals, picks) : undefined;
   const stories = editorial && existsSync(join(reelRuntime, "detail-v5"));
@@ -269,7 +279,9 @@ function produce() {
     if (prior) return prior.shots;
     const assets = library(paths.broll);
     const detailV2 = existsSync(join(reelRuntime, "detail-v2"));
-    const motifs = readMotifs(paths.broll).filter(m => detailV2 || !["sheet", "ports"].includes(m.layout));
+    const motifs = readMotifs(paths.broll).filter(m => director
+      ? m.layout === "print" && !m.lines.length
+      : detailV2 || !["sheet", "ports"].includes(m.layout));
     const plan = sequencePlan(beats, panels, visuals, assets.evidence, motifs);
     const locks = new Map<number, unknown>(visuals);
     const used = new Set(plan.map((p) => p.insert?.asset));
@@ -289,9 +301,9 @@ function produce() {
       plan.map((p, i) => ({ sequence: p.sequence, insert: p.insert ?? fallback[i] })),
       beats,
     );
-    return stories ? examples(beats, panels, mounted, visuals, assets.footage) : mounted;
+    return director ? examples(beats, panels, mounted, visuals, assets.footage, syntax) : mounted;
   }
-  if (prior?.shots.some(s => s.example) && !stories)
+  if (prior?.shots.some(s => s.example && (!stories || (!director && ["steps","collection","excerpt","branches","relation","range","focus","selection"].includes(s.example.view)))))
     throw new Error("Run npm run reel:setup to match this draft’s examples to your recording.");
   const choices: Choice[] = decisions();
   const reserved = new Set(choices.flatMap(c => [c.insert?.asset, c.sequence?.backdrop]));
@@ -305,6 +317,9 @@ function produce() {
     const length = (starts[i + 1] ?? duration) - at;
     const captions = cues[i];
     const art = pictures(beat, captions, i);
+    // Pre-v6 caches have neither the new mark nor the missing-image guard.
+    if (!director) for (const subject of art.subjects)
+      if (subject.mark === "nvidia.png") subject.mark = "";
     const direction = panels?.[i];
     const previous = prior?.shots[i] ? (prior.shots[i + 1]?.at ?? prior.frames / 30) - prior.shots[i].at : undefined;
     const follow = editorial && !visuals.has(i) && !beat.change && !beat.population && length >= 1;
@@ -381,11 +396,11 @@ function produce() {
     const intro = background && sequence ? lead : undefined;
     const interruption = titles && !interrupted && i > 0 && i < beats.length - 1 &&
       direction?.kind === "passage" && !control && !beat.capture && !beat.change && !beat.population &&
-      !sequence && (!insert || insert.kind === "location") && isReversal(beat, length);
+      !sequence && !example && (!insert || insert.kind === "location") && isReversal(beat, length);
     if (interruption) interrupted = true;
     const pattern = example
       ? ["pause", "cover", "bridge"].includes(example.view) ? null
-        : ["thread", "brief"].includes(example.view) ? /key/i
+        : ["thread", "brief", "excerpt"].includes(example.view) ? /key/i
         : ["send", "sort"].includes(example.view) ? /whoosh/i
         : /click|tap/i
       : interruption ? null : intro ? /click|tap/i : screen?.scan && screen.scan.details.length > 1 ? /key/i
@@ -471,7 +486,7 @@ function produce() {
   }
   const frames = Math.ceil(duration * 30);
   const changes = editorial ? shots.map(() => "cut") : transitions(shots);
-  const demo = editorial && (shots.some(s => s.example) || !!shots[0].intro || beats.filter(b => b.capture).length >= Math.max(3, beats.length / 2));
+  const demo = editorial && (director || shots.some(s => s.example) || !!shots[0].intro || beats.filter(b => b.capture).length >= Math.max(3, beats.length / 2));
   const hero = visuals.get(0);
   const opener = demo && hero?.kind === "capture" && !hero.target && (!hero.lift || hero.lift[3] <= 0.5) && !beats[0].change &&
     !beats[0].population && shots[0].screen && shots[0].screen.size[1] <= 600 &&

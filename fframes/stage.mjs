@@ -1,10 +1,13 @@
 import { copyFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 
-export function stage(PNG, folder) {
+export function stage(PNG, folder, legacyFonts = true) {
   mkdirSync(folder, { recursive: true });
-  copyFileSync("/Library/Fonts/Inter-Bold.ttf", folder + "/Inter-Bold.ttf");
-  copyFileSync(homedir() + "/Library/Fonts/JetBrainsMono-Regular.ttf", folder + "/JetBrainsMono-Regular.ttf");
+  copyFileSync("/System/Library/Fonts/Helvetica.ttc", folder + "/Helvetica.ttc");
+  if (legacyFonts) {
+    copyFileSync("/Library/Fonts/Inter-Bold.ttf", folder + "/Inter-Bold.ttf");
+    copyFileSync(homedir() + "/Library/Fonts/JetBrainsMono-Regular.ttf", folder + "/JetBrainsMono-Regular.ttf");
+  }
   let seed = 2219;
   function rand() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;

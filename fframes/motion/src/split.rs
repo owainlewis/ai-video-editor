@@ -9,7 +9,7 @@ pub const BLUE: &str = "#3365ed";
 
 pub fn rail(text: &str) -> Svgr<'_> {
     svgr!(<g><rect x="0" y="864" width="1080" height="192" fill={PAPER}/>
- <text x="540" y="989" font-family="Inter" font-size="78" font-weight="400" letter-spacing="-3" text-anchor="middle" fill={DARK}>{text}</text></g>)
+ <text x="540" y="989" font-family="Helvetica" font-size="78" font-weight="400" letter-spacing="-3" text-anchor="middle" fill={DARK}>{text}</text></g>)
 }
 pub fn surface<'a>(dark: bool, body: Svgr<'a>) -> Svgr<'a> {
     svgr!(<g><rect width="1080" height="864" fill={if dark{DARK}else{"#e7e5df"}}/>{body}</g>)
@@ -44,13 +44,13 @@ pub fn rows<'a>(
     let nodes=lines.iter().enumerate().map(|(i,line)|{
  let a=ease(t,0.058*i as f32-0.09,0.29);
  let y=center+size*(0.35+(i as f32-(count-1.)/2.)*1.08)+25.*(1.-a);
- svgr!(<text x="540" y={y} font-size={size} fill={color} font-family="Inter" font-weight="700" letter-spacing={-0.045*size} opacity={a} text-anchor="middle">{line.as_str()}</text>)
+ svgr!(<text x="540" y={y} font-size={size} fill={color} font-family="Helvetica" font-weight="700" letter-spacing={-0.045*size} opacity={a} text-anchor="middle">{line.as_str()}</text>)
  }).collect::<Vec<_>>();
     svgr!(<g>{nodes}</g>)
 }
 pub fn label<'a>(v: &'a str, y: f32, max: f32, color: &'static str) -> Svgr<'a> {
     let size = max.min(1080. / v.chars().count().max(1) as f32);
-    svgr!(<text x="540" y={y} font-size={size} font-family="Inter" letter-spacing={-0.05*size} font-weight="700" text-anchor="middle" fill={color}>{v}</text>)
+    svgr!(<text x="540" y={y} font-size={size} font-family="Helvetica" letter-spacing={-0.05*size} font-weight="700" text-anchor="middle" fill={color}>{v}</text>)
 }
 fn typing(t: f32, duration: f32) -> f32 {
     ramp(t, (duration * 0.09).min(0.1), (duration * 0.58).min(1.65))
@@ -66,16 +66,16 @@ pub fn terminal<'a>(command: &'a str, t: f32, duration: f32) -> Svgr<'a> {
     let a = ease(t, -0.06, 0.34);
     let box_bg = card(151., 562., "#1e1f21");
     let n = command.chars().count().max(1) as f32;
-    let size = (1250. / n).min(69.);
+    let size = (794. / (n+0.5)).min(69.);
     let count = (typing(t, duration) * n) as usize;
-    let typed = command.chars().take(count).collect::<String>();
-    let cursor = 198. + size * 0.6 * count as f32;
+    let mut typed = command.chars().take(count).collect::<String>();
+    if count<n as usize || (t*2.5) as i32%2==0 {typed.push('|');}
     let tr = format!("translate(0 {})", 41. * (1. - a));
     svgr!(<g transform={tr}>{box_bg}
  <circle cx="135" cy="211" r="11" fill="#f96d63"/><circle cx="171" cy="211" r="11" fill="#ffc251"/><circle cx="207" cy="211" r="11" fill="#41c470"/>
- <text x="540" y="224" font-size="35" font-family="Inter" fill="#bcbdbb" text-anchor="middle">"Terminal"</text>
- <g font-family="JetBrains Mono" font-size={size}><text x="126" y="492" fill={PEACH}>"›"</text><text x="196" y="492" fill={PAPER}>{typed}</text>
- <rect x={cursor} y={492.-size*0.8} width={size*0.42} height={size} fill={PAPER} opacity={if count<n as usize||(t*2.5) as i32%2==0{1.}else{0.}}/></g></g>)
+ <text x="540" y="224" font-size="35" font-family="Helvetica" fill="#bcbdbb" text-anchor="middle">"Terminal"</text>
+ <g font-family="Helvetica" font-size={size}><text x="126" y="492" fill={PEACH}>"›"</text><text x="196" y="492" fill={PAPER}>{typed}</text>
+</g></g>)
 }
 pub fn mark<'a>(ctx: &FFramesContext<'a, '_>, key: &'a str, x: f32, y: f32, w: f32) -> Svgr<'a> {
     if key == "chrome" {
@@ -85,15 +85,19 @@ pub fn mark<'a>(ctx: &FFramesContext<'a, '_>, key: &'a str, x: f32, y: f32, w: f
     if key.is_empty() {
         return svgr!(<g/>);
     }
-    let logo = ctx.get_image(key).expect("missing staged logo");
+    let Some(logo) = ctx.get_image(key) else {return svgr!(<g/>)};
     let h = w * match key {
         "anthropic.png" => 0.113,
+        "nvidia.png" => 30. / 164.,
         "deepseek.png" => 0.212,
         "grok.png" => 0.375,
         "claude-code.png" => 0.76,
         _ => 1.,
     };
-    svgr!(<image href={logo.href()} x={x-w/2.} y={y-h/2.} width={w} height={h}/>)
+    let mount = if matches!(key, "grok.png" | "opencode.png" | "nvidia.png") {
+        svgr!(<rect x={x-w*0.56} y={y-h*0.7} width={w*1.12} height={h*1.4} fill="#141518" rx="12"/>)
+    } else {svgr!(<g/>)};
+    svgr!(<g>{mount}<image href={logo.href()} x={x-w/2.} y={y-h/2.} width={w} height={h}/></g>)
 }
 pub fn tool<'a>(
     ctx: &FFramesContext<'a, '_>,
@@ -104,7 +108,7 @@ pub fn tool<'a>(
     t: f32,
 ) -> Svgr<'a> {
     let p = ease(t, if i == 0 { -0.18 } else { -0.06 }, 0.29);
-    let wide = matches!(key, "anthropic.png" | "deepseek.png" | "grok.png");
+    let wide = matches!(key, "anthropic.png" | "deepseek.png" | "grok.png" | "nvidia.png");
     if count == 1 {
         let logo = mark(ctx, key, 540., 324., if wide { 600. } else { 268. });
         let text = label(name, 621., 113., DARK);
@@ -116,13 +120,13 @@ pub fn tool<'a>(
     let bg = card(y - h * 0.42, h * 0.84, "#ffffff");
     let logo = mark(ctx, key, 207., y, if wide { 144. } else { 87. });
     let tr = format!("translate({} 0)", 49. * (1. - p));
-    svgr!(<g transform={tr} opacity={p}>{bg}{logo}<text x={if key.is_empty(){150}else{319}} y={y+size*0.34} font-size={size} font-family="Inter" font-weight="700" letter-spacing={-0.04*size} fill={DARK}>{name}</text></g>)
+    svgr!(<g transform={tr} opacity={p}>{bg}{logo}<text x={if key.is_empty(){150}else{319}} y={y+size*0.34} font-size={size} font-family="Helvetica" font-weight="700" letter-spacing={-0.04*size} fill={DARK}>{name}</text></g>)
 }
 pub fn flow<'a>(from: &'a str, to: &'a str, t: f32, arrival: f32) -> Svgr<'a> {
     let p = ease(t, (arrival - 0.45).max(0.), 0.47);
     let size = (472. / from.chars().count().max(to.chars().count()).max(1) as f32).min(61.);
     let b = ease(t, arrival - 0.06, 0.25);
-    svgr!(<g font-family="Inter" font-size={size} text-anchor="middle" font-weight="700">
+    svgr!(<g font-family="Helvetica" font-size={size} text-anchor="middle" font-weight="700">
  <rect x="58" y="313" width="386" height="238" rx="35" fill="#fff"/><text x="251" y={432.+size*0.34} fill={DARK}>{from}</text>
  <path d="M444 432H636" stroke="#b6b6af" stroke-width="4"/><circle cx={452.+176.*p} cy="432" r="14" fill={BLUE}/>
  <g opacity={b}><rect x="636" y="313" width="386" height="238" rx="35" fill={BLUE}/><text x="829" y={432.+size*0.34} fill="#fff">{to}</text></g></g>)
@@ -189,7 +193,7 @@ pub fn change<'a>(name: &'a str, before: &'a str, after: &'a str, t: f32, cue: f
     let tr = format!("translate(0 {})", (1. - p) * 28.);
     let bg = card(146., 550., "#242629");
     svgr!(<g>{bg}
-      <g font-family="JetBrains Mono">
+      <g font-family="Helvetica">
       <circle cx="159" cy="245" r="16" fill={PEACH}/>
       <text x="205" y="260" font-size="43" fill="#dfded8">{name}</text>
       <g font-size={size}>
@@ -212,7 +216,7 @@ pub fn comment<'a>(word: &'a str, t: f32, len: f32) -> Svgr<'a> {
     let size = (735. / n.max(1) as f32).min(70.);
     let tr = format!("translate({} {})", send * 54., -send * 90.);
     svgr!(<g><rect x="62" y="310" width="956" height="222" rx="111" fill="#fff"/>
-      <text x="149" y={420.+size*0.35} font-size={size} font-weight="700" font-family="Inter" fill={DARK}>{typed}</text>
+      <text x="149" y={420.+size*0.35} font-size={size} font-weight="700" font-family="Helvetica" fill={DARK}>{typed}</text>
       <circle cx="905" cy="421" r="79" fill={BLUE}/>
       <path transform={tr} opacity={1.-send} d="M870 422L905 386L940 422M905 390V456" stroke="white" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
       <path opacity={send} d="M870 424L897 450L940 395" stroke="white" stroke-width="12" stroke-linecap="round" fill="none"/></g>)

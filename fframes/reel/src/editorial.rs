@@ -2,7 +2,7 @@
 //! Stage coordinates are shared, so swapping in footage never squeezes the art.
 use super::*;
 #[path = "panels.rs"]
-mod panels;
+pub(super) mod panels;
 
 #[derive(Deserialize)]
 pub(super) struct Scene {
@@ -25,7 +25,7 @@ const INK: &str = "#17231f";
 
 fn serif<'a>(v: &'a str, y: f32, max: f32, color: &'static str) -> Svgr<'a> {
     let size = max.min(1180. / v.chars().count().max(1) as f32);
-    svgr!(<text x="540" y={y} font-size={size} font-family="Georgia" font-style="italic" text-anchor="middle" letter-spacing={-size*0.042} fill={color}>{v}</text>)
+    svgr!(<text x="540" y={y} font-size={size} font-family={style::SERIF} font-style="italic" text-anchor="middle" letter-spacing={-size*0.042} fill={color}>{v}</text>)
 }
 
 impl Scene {
@@ -42,7 +42,6 @@ impl Scene {
                 | "tools"
                 | "quote"
                 | "repo"
-                | "comment"
                 | "file"
                 | "branches"
                 | "sequence"
@@ -59,12 +58,12 @@ impl Scene {
             let p=ease(t,beat+0.11*i as f32,0.33);
             let w=(line.chars().count() as f32*font*0.61+34.).min(796.);
             svgr!(<g><rect x="160" y={y-font} width={w*p} height={font+20.} rx="5" fill={MINT}/>
-              <text x="176" y={y} fill={INK} font-size={font} font-family="JetBrains Mono">{line.as_str()}</text></g>)
+              <text x="176" y={y} fill={INK} font-size={font} font-family={style::SANS}>{line.as_str()}</text></g>)
         }).collect::<Vec<_>>();
         svgr!(<g transform={tr}>
           <rect x="92" y="0" width="896" height={200.+116.*n} rx="20" fill="#fff" stroke="#b0bcb5" stroke-width="3"/>
           <path d="M165 61 H206 L228 83 V140 H165 Z M206 61 V83 H228 M180 102 H212 M180 120 H204" fill="none" stroke={FOREST} stroke-width="5" stroke-linejoin="round"/>
-          <text x="274" y={100.+size*0.35} font-family="Inter" font-size={size} letter-spacing={-size*0.045} font-weight="700" fill={INK}>{self.title.as_str()}</text>
+          <text x="274" y={100.+size*0.35} font-family={style::SANS} font-size={size} letter-spacing={-size*0.045} font-weight="700" fill={INK}>{self.title.as_str()}</text>
           {lines}</g>)
     }
 
@@ -77,7 +76,7 @@ impl Scene {
             let size=(560./line.chars().count().max(1) as f32).min(66.);
             svgr!(<g opacity={if i==0{1.}else{1.-0.5*a}}>
                <rect x={x-206.} y="559" width="412" height="166" rx="17" fill={if selected{MINT}else{"#ffffff"}} stroke={if selected{FOREST}else{"#909e97"}} stroke-width={if selected{4.}else{2.}}/>
-               <text x={x} y={642.+size*0.33} font-family="JetBrains Mono" font-size={size} text-anchor="middle" fill={if selected{FOREST}else{INK}}>{line.as_str()}</text></g>)
+               <text x={x} y={642.+size*0.33} font-family={style::SANS} font-size={size} text-anchor="middle" fill={if selected{FOREST}else{INK}}>{line.as_str()}</text></g>)
         }).collect::<Vec<_>>();
         let x = 298. + 242. * a * a * (3. - 2. * a);
         let y = 559. - 247. * (1.5 * a - 1.5 * a * a + a * a * a);
@@ -104,7 +103,7 @@ impl Scene {
             svgr!(<g transform={tr} opacity={a}>
                <path d="M540 -153 V-76 M529 -90 L540 -76 L551 -90" stroke="#788980" stroke-width="4" fill="none" opacity={if i>0{1.}else{0.}}/>
                <rect x="135" y="-65" width="810" height="130" rx="16" fill={if last{MINT}else{"#fff"}} stroke="#81948a" stroke-width="3"/>
-               <text x="540" y={size*0.35} text-anchor="middle" font-family="Inter" font-weight="700" font-size={size} letter-spacing={-size*0.035} fill={if last{FOREST}else{INK}}>{line.as_str()}</text></g>)
+               <text x="540" y={size*0.35} text-anchor="middle" font-family={style::SANS} font-weight="700" font-size={size} letter-spacing={-size*0.035} fill={if last{FOREST}else{INK}}>{line.as_str()}</text></g>)
         }).collect::<Vec<_>>();
         svgr!(<g>{title}{items}</g>)
     }
@@ -170,7 +169,7 @@ impl Scene {
                         svgr!(<g opacity={a}><path d={format!("M{x} {y} L{x} {cy}")} stroke={MINT} stroke-width="6"/>
                         <g transform={tr}><rect x="74" y="-83" width="932" height="182" rx="23" fill="#090909" opacity="0.22"/>
                         <rect x="74" y="-91" width="932" height="182" rx="23" fill={MINT}/>
-                        <text x="540" y={font*0.33} font-family="JetBrains Mono" font-size={font} fill={INK} text-anchor="middle">{value.as_str()}</text></g></g>)
+                        <text x="540" y={font*0.33} font-family={style::SANS} font-size={font} fill={INK} text-anchor="middle">{value.as_str()}</text></g></g>)
                     } else {
                         svgr!(<g/>)
                     };
@@ -361,7 +360,7 @@ impl Scene {
         } else {
             svgr!(<g/>)
         };
-        let bg = svgr!(<g><rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{"#111715"}}/>{grid}</g>);
+        let bg = svgr!(<g><rect width="1080" height="1920" fill={if paper{"#f6f6f1"}else{style::line::SURFACE}}/>{grid}</g>);
         let art = if let Some(insert) = &s.insert {
             let full = portrait || insert.kind == "cutaway";
             let body = Self::insert(insert, ctx, frame, t, len, full, s.sustained, demo && s.wide);
@@ -423,7 +422,7 @@ impl Scene {
 }
 
 pub(super) fn subtitles(text: &str, light: bool) -> Svgr<'_> {
-    svgr!(<text x="540" y="1558" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.8" fill={if light{FOREST}else{PAPER}} text-anchor="middle">{text}</text>)
+    svgr!(<text x="540" y="1558" font-family={style::SANS} font-size="72" font-weight="700" letter-spacing="-2.8" fill={if light{FOREST}else{PAPER}} text-anchor="middle">{text}</text>)
 }
 
 #[cfg(test)]

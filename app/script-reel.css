@@ -38,7 +38,7 @@
   height: clamp(425px, 74vh, 940px);
 }
 .sr-copy h1 {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 29px;
   letter-spacing: -0.045em;
   margin-bottom: 19px;

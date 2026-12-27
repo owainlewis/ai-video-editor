@@ -5,23 +5,25 @@ On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `
 ## Local setup
 
 - Install Node 22+, uv, current stable Rust (tested on 1.101), command line tools and FFmpeg with x264. Install whisper-cpp for A-roll and phrase alignment. Check that `whisper-cli` is on PATH.
-- Install Inter-Regular.ttf and Inter-Bold.ttf under /Library/Fonts, JetBrainsMono-Regular.ttf under ~/Library/Fonts and the macOS supplemental Georgia Italic font. These are copied into the local cache only.
+- Use the system Helvetica collection and install the licensed Signifier-RegularItalic.otf under ~/Library/Fonts. Setup stages these fonts locally. Do not commit them.
 - Setup downloads and verifies Kokoro v1.0 int8 and the voices file. With whisper-cli available it also installs the English small Whisper model. Set STUDIO_WHISPER_MODEL to a local model path to use another one. On older x264 hosts place a compatible arm64 libx264.a (tested with ABI 165) in fframes/reel/.cache/codec before building. The renderer uses GPL-enabled Fframes with Metal.
 - Rerun setup after changing the renderer. After setup narration, alignment, mixing and rendering run locally. The model is a stock voice. Speaker cloning and automatic shot recognition are outside this workflow.
 
-## How Studio chooses an example
+## How Studio chooses a shot
 
 Open **Instagram Reel**, paste the spoken script and generate V1. Use **Add A-roll** on the same project to keep the visual choices and retime their reveals. The first draft archives the selected clips. The optional local narrator and phrase selector never write new spoken copy. Run `npm run reel:setup` after updating Fframes to enable the new illustrations.
 
-Studio looks for multiple related actions in the same script. The built-in examples cover delegation (a conversation becomes a reusable brief), delivery metrics (three projects across a working week) and project triage (priority, review and quality checks). These are labelled illustrations. The figures, messages and task names belong to the example. They never enter the transcript or captions. Use a real capture to demonstrate a particular product or your own results.
+The [shot planner](../../engine/reel-examples.ts) uses the grammar of each sentence. An English part-of-speech tagger on the Mac returns character offsets. Studio reads the exact phrases from the script. A subject, relationship and object can become a moving diagram. Alternatives and lists branch as each member is spoken. Consecutive instructions can build up a single sequence. An interval uses both ends of the stated range. When a claim depends on a qualifier, the full line can stay on screen and the spoken phrase gets a highlight. Older example views remain readable so existing projects can still add a take.
 
 Named captures, local visual cues and manual directions take precedence. If no example clearly fits, Studio keeps the regular storyboard and can still use a short spoken title over matched footage. For an action with no demonstration, automated review can suggest a pickup. Put the clip in the B-roll captures folder and prefix the relevant line with `[show: clip.mp4]` in a new draft. No renderer can supply missing proof of a result.
 
 ## Default reel style
 
-New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a muted green selection. Changes land on the spoken cue. Recordings stay at their fitted size. A still can follow the words you say. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. Most split shots use a 192px off-white caption band. Screen-heavy demos and reels that open with a title over footage put compact captions directly on the seam. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
+The [house guide](../../docs/studies/reel-house-style.md) explains when to use each component. The [design sheet](src/style.rs) sets the reel typefaces, title tracking and leading, safe caption positions, card padding, highlight colour and reveal timings. Edit these values before changing scene logic. Run `npm run reel:setup` to rebuild, then compare a short and long title, a list, a relationship and an excerpt across different scripts.
 
-To open on moving footage, match the first line to a local cue with a multiword title and a video backdrop. Queue, folder, index, flow and still print scenes can use this treatment. The title leaves on a spoken phrase between 1 and 2.4 seconds when there is time to read the example afterwards. An explicitly timed list or moving screen keeps its own timing. A new take uses the new voice timing.
+New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a blue selection frame with square handles. The frame follows selected captures and can isolate the current spoken phrase while adjacent phrases scroll past. Changes land on the spoken cue. Recordings stay at their fitted size. A still can follow the words you say. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. New titles use tightly tracked Helvetica Bold. Captions use Helvetica Bold on a fixed baseline. Signifier Italic is reserved for short editorial emphasis and relationship labels. A full-sentence excerpt carries its own words without a second subtitle. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
+
+A spoken subject can open over local footage, accompanied by a matching product mark. Supply a capture when showing a real UI. A diagram illustrates the explanation and cannot demonstrate the product working.
 
 Once per edit a short standalone reversal such as “Nothing changed.” can cut to small gold type on black. Only a middle passage with no directed visual, demonstration or diagram qualifies. The music dips and returns under the following line while the voice continues. See the [RPN study](../../docs/studies/rpn.md) for visual references.
 
@@ -39,7 +41,7 @@ The database sends a result back to the server.
 
 Follow the moving dot. Endpoints keep their positions when the direction changes. The planner only handles certain English constructions. It can miss a relationship or pick a weak subject. Inspect small labels, negations and units on a phone. A real capture usually explains a product interaction better than a generic illustration.
 
-Setup optionally builds a local phrase selector using Apple Foundation Models on supported Macs. The selector receives the transcript as text and has no tools. Studio checks suggested phrases against the original words. On an unsupported Mac, a timeout, or an ambiguous suggestion, the built-in planner uses the script directly. Studio stores accepted selections in the render plan and reuses them on the next take.
+Setup compiles the offline Natural Language helper when swiftc is available. For an SDK mismatch, set SDKROOT to a compatible macOS SDK and rerun setup. Without the parser, Studio can use the optional Apple Foundation Models phrase selector or the basic storyboard. Manual directions and screen recordings retain priority.
 
 Use **Music** on a new draft to choose a file from your library. Set **Start** in seconds to cue the part you want, for example `105.3`. **Default** keeps the existing library order. Studio checks a selected track and cue before queuing the batch. A-roll keeps the same cue, so listen again if your read changes the timing.
 
@@ -157,18 +159,10 @@ The project folder contains reel.json, workspace/ for takes, and renders/ for ve
 
 ### Reusable visual cues
 
-After running `npm run reel:setup`, a fresh editorial draft can turn a literal list such as “Three files: README.md, build.ts and index.html.” into a folder. Ordered steps can become a numbered list. These work without a media library. For other examples, save an optional JSON array at `b-roll/captures/auto/cues.json` in your Studio library.
+After running `npm run reel:setup`, a fresh editorial draft can turn a literal list such as “Three files: README.md, build.ts and index.html.” into a folder. Ordered steps can become a numbered list. These work without a media library. For matching real screen recordings, save an optional JSON array at `b-roll/captures/auto/cues.json` in your Studio library.
 
 ```json
 [
-  {
-    "on": ["review more code", "review queue"],
-    "topic": ["pull request", "code review"],
-    "layout": "queue",
-    "title": "Where work waits",
-    "lines": ["Code", "Review", "Ship"],
-    "light": true
-  },
   {
     "on": ["project status"],
     "layout": "print",
@@ -181,33 +175,4 @@ After running `npm run reel:setup`, a fresh editorial draft can turn a literal l
 
 Use whole spoken phrases in `on`. At least one must occur in the beat. Optional `topic` requires one of its phrases anywhere in the script. Set `opening` to true for an opener only. More specific matches win. Include the negative phrase for warnings. Manual directions and existing data graphics take priority. Studio uses each cue and screen at most once per draft. It saves the chosen sequence and source media, then retimes the reveals for a camera take. Rebuild the draft to change the choices.
 
-Keep titles and individual lines within 28 characters. The default background is dark. Use `light` for ivory or `backdrop` for a video path relative to b-roll. The two options are mutually exclusive.
-
-| Layout | Content |
-| --- | --- |
-| print | A screen relative to captures/auto. Optionally use a vertical focus interval from 0 to 1 or one to two verified excerpt lines. |
-| ports | Two labels on an illustrated patch panel. Match one complete phrase that rules out both labels in order. Use `light: true`. The plugs release on the spoken labels when both are recognised in sequence. |
-| sheet | Two column labels followed by two supplied cell values. Use `light: true`. This is an illustration. Check both values against the source and name it as an example. |
-| queue, flow | Three labels in order. Dots show a conceptual bottleneck or movement. |
-| folder, index | Two to four files or two to five numbered items. |
-| prompt, terminal | One to three lines of example input or up to five lines in a terminal. Studio only displays these. |
-
-The matcher uses words and phrases. Check meaning and verify excerpts against your own footage. A missing screen or invalid cue leaves the ordinary planner available. Keep the most relevant material in the approved folder. See the [screening checklist](../../docs/studies/visual-interest.md).
-
-
-To try the two illustration cues, include these entries in the local array. The first cue uses the negative phrase so a positive statement about the API cannot trigger it. Keep the field and value specific to your example.
-
-```json
-[
-  {
-    "on": ["don't have an API, they don't have an MCP server"], "opening": true,
-    "layout": "ports", "light": true, "title": "Legacy software",
-    "lines": ["API", "MCP server"]
-  },
-  {
-    "on": ["spreadsheet"], "topic": ["page audit"],
-    "layout": "sheet", "light": true, "title": "Example page audit",
-    "lines": ["Field", "Value", "Page title", "Engineering team"]
-  }
-]
-```
+New automatic scripts use print cues with a screen and no added lines. Those can include a vertical focus interval from 0 to 1. The original saved sequences still play when adding a take. For a custom composition use explicit visual directions.

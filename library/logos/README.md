@@ -9,6 +9,7 @@ The SVGs are the official files as published. The only change is the root `width
 | File | What | Source |
 | --- | --- | --- |
 | `google.svg` | Google "G" mark, colour | https://commons.wikimedia.org/wiki/File:Google_%22G%22_logo.svg (Google LLC, from google.com) |
+| `nvidia.svg` | NVIDIA horizontal logo for dark backgrounds | [NVIDIA BioNeMo](https://github.com/NVIDIA/bionemo-framework/blob/main/docs/docs/assets/images/logo-white.svg) |
 | `openai.svg` | OpenAI blossom (2025 symbol), black; use `mono: true` or a light card on dark | https://commons.wikimedia.org/wiki/File:OpenAI_logo_2025_(symbol).svg (OpenAI) |
 | `anthropic.svg` | Anthropic wordmark, near-black | https://commons.wikimedia.org/wiki/File:Anthropic_logo.svg (Anthropic) |
 | `claude.svg` | Claude mark (the orange spark) | https://commons.wikimedia.org/wiki/File:Claude_AI_symbol.svg (from anthropic.com) |

@@ -7,6 +7,8 @@ use fframes::{
 };
 use serde::Deserialize;
 use studio_motion::{Population, ease, push, ramp, split::*};
+mod style;
+mod lines;
 mod detail;
 mod editorial;
 #[path = "../../output.rs"]
@@ -310,7 +312,7 @@ impl Video for Cut {
             let size = sequences::fit(&s.text, 82., 890.);
             return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
                 <rect width="1080" height="1920" fill="#090908"/>
-                <text x="540" y={960.+0.31*size} text-anchor="middle" font-family="Georgia" font-style="italic" font-size={size} fill="#ffdb8d">{s.text.as_str()}</text>
+                <text x="540" y={960.+0.31*size} text-anchor="middle" font-family={style::SERIF} font-style="italic" font-size={size} fill="#ffdb8d">{s.text.as_str()}</text>
             </svg>);
         }
         let feature = s
@@ -419,18 +421,18 @@ impl Video for Cut {
             .rev()
             .find(|c| c.at <= t)
             .unwrap_or(&s.captions[0]);
-        let band = if full.is_some() || feature.is_some() || (self.demo && s.graphic != "cutaway") {
-            detail::subtitle(&cue.text, &s.text, if s.wide { 1128. } else { 1520. })
+        let band = if full.is_some() || feature.is_some() || self.demo {
+            detail::subtitle(&cue.text, &s.text, if s.wide { style::caption::SEAM } else { style::caption::PORTRAIT })
         } else if let Some(sequence) = s.sequence.as_ref().filter(|_| s.clip.is_none()) {
             editorial::subtitles(&cue.text, sequence.light)
         } else if s.insert.is_some() && (s.clip.is_none() || s.graphic == "cutaway") {
             editorial::subtitles(&cue.text, false)
         } else if s.wide {
-            svgr!(<g><rect x="0" y="1032" width="1080" height="192" fill="#fffefa"/><text x="540" y="1149" font-family="Inter" font-size="62" font-weight="700" letter-spacing="-2.4" text-anchor="middle" fill="#131617">{cue.text.as_str()}</text></g>)
+            svgr!(<g><rect x="0" y="1032" width="1080" height="192" fill="#fffefa"/><text x="540" y="1149" font-family={style::SANS} font-size="62" font-weight="700" letter-spacing="-2.4" text-anchor="middle" fill="#131617">{cue.text.as_str()}</text></g>)
         } else if let Some(scene) = s.scene.as_ref().filter(|_| s.clip.is_none()) {
             editorial::subtitles(&cue.text, scene.light())
         } else if s.scene.is_some() {
-            svgr!(<g><rect x="0" y="864" width="1080" height="192" fill="#fffefa"/><text x="540" y="985" font-family="Inter" font-size="72" font-weight="700" letter-spacing="-2.88" text-anchor="middle" fill="#17231f">{cue.text.as_str()}</text></g>)
+            svgr!(<g><rect x="0" y="864" width="1080" height="192" fill="#fffefa"/><text x="540" y="985" font-family={style::SANS} font-size="72" font-weight="700" letter-spacing="-2.88" text-anchor="middle" fill="#17231f">{cue.text.as_str()}</text></g>)
         } else {
             rail(&cue.text)
         };

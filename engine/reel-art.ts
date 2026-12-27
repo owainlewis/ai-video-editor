@@ -69,13 +69,14 @@ export function captionCues(text: string, spoken: { text: string; start: number 
 }
 
 const brands =
-  /\b(Claude Code|Claude|GitHub|Chrome|Anthropic|OpenAI|Google|Codex|ChatGPT|Cursor|Gemini|Antigravity|DeepSeek|OpenCode|Grok|xAI)\b/gi;
+  /\b(Claude Code|Claude|GitHub|Chrome|NVIDIA|Anthropic|OpenAI|Google|Codex|ChatGPT|Cursor|Gemini|Antigravity|DeepSeek|OpenCode|Grok|xAI)\b/gi;
 const marks: Record<string, string> = {
   "claude code": "claude-code",
   claude: "claude",
   github: "github",
   chrome: "chrome",
   anthropic: "anthropic",
+  nvidia: "nvidia",
   openai: "openai",
   google: "google",
   codex: "openai",
@@ -105,7 +106,7 @@ export function pictures(beat: Beat, cues: Cue[], index: number) {
   const subjects = items.map((name, i) => ({ name, mark: logo(name), at: i === 0 ? 0 : onWords(name, cues) }));
   const repo = beat.text.match(/\b(?:github\.com\/)?([\w.-]{1,25}\/[-\w.]{1,32})\b/i)?.[1];
   const action = beat.text.match(
-    /\b(?:click|press|hit|tap|select|open|choose|turn on) (?:the )?([\w-]+(?: [\w-]+){0,2}?)(?= (?:in|to|and|on|for|from)\b|[.,!?]|$)/i,
+    /\b(?:click|press|hit|tap|select|open(?! source\b)|choose|turn on) (?:the )?([\w-]+(?: [\w-]+){0,2}?)(?= (?:in|to|and|on|for|from)\b|[.,!?]|$)/i,
   )?.[1];
   const command = beat.text.match(/\bslash inspect in devtools\b/i)
     ? "/inspect-in-devtools"
