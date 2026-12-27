@@ -11,7 +11,7 @@ On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `
 
 ## Default reel style
 
-New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a muted green selection. Changes land on the spoken cue. Captures stay at their fitted size. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. Split shots place the illustration above the speaker with a fixed 192px off-white caption band. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
+New editorial scenes use plain ivory and charcoal stages, thin diagram connectors and a muted green selection. Changes land on the spoken cue. Recordings stay at their fitted size. A still can follow the words you say. New drafts use the [editorial planner](../../engine/reel-direction.ts) and [native Fframes scenes](src/editorial.rs). A faceless V1 has one portrait stage with a fixed lower subtitle. Combine a capture and a diff, or a number and its chart, to show two pieces of evidence together. Split shots place the illustration above the speaker with a fixed 192px off-white caption band. The original split layout remains available to existing projects. Rerun `npm run reel:setup` after updating. See the [25-reel study](../../docs/studies/twenty-five-reels.md) for the editorial choices.
 
 Separate up to ten scripts with `---` alone on a line. Generate once to queue them serially. Open individual drafts from Projects while the rest finish. The same API returns `{slugs: [...]}` for a batch. Each script can have up to 6,000 characters.
 
@@ -49,7 +49,13 @@ Open the Elements panel.
 [show: styles.png] Here is the **extra margin**.
 ```
 
-Record a close view of the action at source, ideally 2160 × 1728 or larger. Increase browser zoom before capturing small text. Studio fits the entire screen inside the panel without enlarging it and rejects fitted pictures below 480px wide or 144px tall. A screenshot cannot recover detail lost before import. The composer uses the local files you specify. It does not browse, invent product results, or put screen captures in the random B-roll pool. It saves a project copy for a later take.
+Record a close view of the action at source, ideally 2160 × 1728 or larger. Increase browser zoom before capturing small text. Studio initially fits the entire screen inside the panel without enlarging it and rejects fitted pictures below 480px wide or 144px tall. A screenshot cannot recover detail lost before import. The composer uses the local files you specify. It does not browse, invent product results, or put screen captures in the random B-roll pool. It saves a project copy for a later take.
+
+### Following a demonstration
+
+Run `npm run reel:setup` to update the renderer. With local Tesseract and its English data installed, editorial drafts can reframe a still named by `[show: …]`. Studio looks for unique words or short phrases from the narration on a single line of the image. It saves the coordinates and cue times, then moves over the original pixels, up to 1.75×. The pointer fades and the frame opens back out to show the answer. Ambiguous matches, missing OCR and clips under one second keep the fitted view. An explicit visual direction takes priority. Check the results on a phone, especially where short labels have long values.
+
+Use at least three named captures across half or more of the beats for the dark monospace caption band. A short first screen (up to 600px high after fitting) can carry a short italic title from a `capture` direction with no pointer. Put a portrait clip in `b-roll/atmosphere/` to let an interior screen with several targets take over the frame. Leave that folder empty to keep the split. An A-roll take can reuse the saved clip and realign the picture to the new voice. On the default English small model, Studio tries Whisper token timing and falls back to segment times if unavailable.
 
 ## Editing
 

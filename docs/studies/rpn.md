@@ -86,3 +86,11 @@ For a moving view of a still, set `follow` on the shot. This uses the original i
   ]
 }
 ```
+
+## Applying the study to the Chrome lesson
+
+The visual question is why the tab disappeared. Open on it closing, then show the browser connection, the request and what came back. Keep the voice ahead of the explanation. The command can take the whole frame once. Bring the split back on the domain. Let the viewer read both the title and the navigation at the end.
+
+The first Studio pass showed a canned prompt and then the actual one. The next pass removed the duplicate but arrived at the plugin at 6.84s, after the speaker had started that sentence at about 4.66s. A frame review alone missed the lag. Check the recording against the start of each clause before judging motion. On the next pass the pointer obscured the answer for too long. Let the pointer leave and pull back from the field label to its value.
+
+The reference uses the presenter's hand to guide the viewer. Our desk shots bridge cuts in the original lecture. A better source take would keep the presenter in view through the result and record a close angle of the actual click. The faceless draft is useful for testing comprehension before that shoot.

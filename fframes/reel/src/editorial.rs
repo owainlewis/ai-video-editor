@@ -191,7 +191,7 @@ impl Scene {
                     }
                     return svgr!(<g><g transform="translate(0 -349)">{screen}</g><g transform="translate(0 352)">{diff}</g></g>);
                 }
-                if portrait && !title.is_empty() && s.population.is_none() {
+                if portrait && !title.is_empty() && s.population.is_none() && s.screen.as_ref().is_none_or(|c| c.scan.is_none()) {
                     let head = label(title, -128., 148., PAPER);
                     let icon = if let Some(x) = s.subjects.first().filter(|x| {
                         matches!(
@@ -381,6 +381,11 @@ impl Scene {
                 return svgr!(<g>{bg}{art}<image href={image.href()} x="0" y="1224" width="1080" height="696"/></g>);
             }
             return svgr!(<g>{bg}{art}<image href={image.href()} x="0" y="1056" width="1080" height="864"/></g>);
+        }
+        if s.screen.as_ref().is_some_and(|c| c.scan.is_some()) {
+            // A zoomed page can extend below the picture into the subtitles.
+            return svgr!(<g>{bg}<g transform="translate(0 431)">{art}</g>
+                <rect y="1360" width="1080" height="560" fill="#111715"/></g>);
         }
         let offset = if s.population.is_some() && s.change.is_none() {
             137

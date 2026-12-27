@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, realpathSync, cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { extname, basename, join, relative } from "node:path";
 import { homedir } from "node:os";
-import { alignTake, scriptBeats, spokenScript, reelCaption, type Draft } from "../engine/reel.ts";
+import { scriptBeats, spokenScript, reelCaption, type Draft } from "../engine/reel.ts";
 import { pictures, captionCues, screenTiming, transitions } from "../engine/reel-art.ts";
 import { screenSize, capturePath, reelMusic, reelAssets, reelFolders, reelRuntime } from "./reel.ts";
 import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from "./tools.ts";
@@ -12,6 +12,8 @@ import { inspectReel } from "./reel-qa.ts";
 import { storyboard, highlights } from "../engine/reel-storyboard.ts";
 import { direct, type Insert } from "../engine/reel-director.ts";
 import { timeSequence, mountScreens, sequencePlan, type Sequence } from "../engine/reel-sequences.ts";
+import { matchTake, timedWords, type Segment } from "../engine/reel-timing.ts";
+import { scanScreen } from "./reel-detail.ts";
 import { history, library, prepareInsert, readMotifs } from "./reel-director.ts";
 import { attachDirections } from "../engine/reel-direction.ts";
 import { transcribeSetting } from "./config.ts";
@@ -41,13 +43,20 @@ function transcribe(voice: string) {
   const wav = join(scratch, "speech.wav");
   ffmpeg(["-i", voice, "-ar", "16000", wav]);
   const out = join(scratch, "spoken");
-  run("whisper-cli", ["-m", model, "-f", wav, "--prompt", transcribeSetting().vocab ?? DEFAULT_VOCAB, "-oj", "-ml", "1", "-sow", "-of", out]);
-  return readJson<{ transcription: { text: string; offsets: { from: number } }[] }>(out + ".json").transcription.map(
-    (w) => ({
-      text: w.text,
-      start: w.offsets.from / 1000,
-    }),
-  );
+  const args = ["-m", model, "-f", wav, "--prompt", transcribeSetting().vocab ?? DEFAULT_VOCAB, "-ml", "1", "-sow"];
+  const read = (path: string) => readJson<{ transcription: Segment[] }>(path + ".json").transcription;
+  // The default model supports token alignment. Older CLIs and custom
+  // installations keep their normal word segmentation.
+  if (basename(model) === "ggml-small.en.bin") {
+    try {
+      run("whisper-cli", [...args, "-ojf", "-nfa", "-dtw", "small.en", "-of", out + "-aligned"]);
+      return read(out + "-aligned");
+    } catch {
+      console.warn("Token alignment unavailable. Using word segments.");
+    }
+  }
+  run("whisper-cli", [...args, "-oj", "-of", out]);
+  return read(out);
 }
 
 // Sample the actual voice at 30 Hz. Keep the waveform independent of scene boundaries.
@@ -63,7 +72,7 @@ function levels(voice: string, frames: number) {
   });
 }
 
-function prepareScreen(root: string, name: string, i: number, length: number, previous?: number) {
+function prepareScreen(root: string, name: string, i: number, length: number, previous?: number, follow?: ReturnType<typeof captionCues>) {
   // Save the unscaled original with V1 so a later take uses exactly the same picture.
   const ext = extname(name).toLowerCase();
   const original = join(dir, "workspace", "capture-" + i + ext);
@@ -96,7 +105,10 @@ function prepareScreen(root: string, name: string, i: number, length: number, pr
         "yuv420p",
       ];
   ffmpeg(["-i", original, "-an", ...options, join(media, file)]);
-  return { file, size, timing };
+  const scan = still && follow && existsSync(join(reelRuntime, "detail-v1"))
+    ? scanScreen(original, media, i, follow, length)
+    : undefined;
+  return { file, size, timing, scan };
 }
 
 function soundPattern(graphic: string, focus: string) {
@@ -152,13 +164,13 @@ function produce() {
     if (!Number.isFinite(time) || time > 600 || time < 0.5 || !probeSize(recording)[0])
       throw new Error("Choose a video of a single take under ten minutes.");
     ffmpeg(["-i", recording, "-vn", "-ac", "1", "-ar", "48000", voice]);
-    words = transcribe(voice);
+    const segments = transcribe(voice);
     if (!draft.script) {
-      draft.script = spokenScript(words);
+      draft.script = spokenScript(segments);
       beats = scriptBeats(draft.script);
       draft.title = beats[0].text.slice(0, 90);
     }
-    starts = alignTake(beats, words, probeDuration(voice));
+    ({ starts, words } = matchTake(beats, segments, probeDuration(voice)));
     progress("Preparing A-roll");
     // Leave headroom on portrait recordings. Landscape takes stay centred.
     const framing = editorial
@@ -189,7 +201,7 @@ function produce() {
     starts = JSON.parse(result.stdout);
     starts[0] = 0;
     try {
-      words = transcribe(voice);
+      words = timedWords(transcribe(voice), probeDuration(voice));
     } catch {
       console.warn("Using line timing for captions. Install whisper-cpp for phrase alignment.");
     }
@@ -204,7 +216,7 @@ function produce() {
           music?: boolean;
           picks?: Record<number, string>;
           frames: number;
-          shots: { at: number; sequence?: Sequence; insert?: Insert & { visible?: number } }[];
+          shots: { at: number; sequence?: Sequence; background?: Insert; insert?: Insert & { visible?: number } }[];
         }>(join(dir, "renders", draft.faceless.replace(/\.mp4$/, ".json")))
       : undefined;
   const clips = reelAssets(paths.broll, true).filter((f) => !relative(paths.broll, f).startsWith("captures/"));
@@ -277,6 +289,10 @@ function produce() {
     );
   }
   const choices = decisions();
+  const reserved = new Set(choices.flatMap(c => [c.insert?.asset, c.sequence?.backdrop]));
+  const plates = clips.map(path => relative(paths.broll, path))
+    .filter(name => name.startsWith("atmosphere/") && !reserved.has(name));
+  let plateIndex = 0;
   const shots = beats.map((beat, i) => {
     const at = starts[i];
     const length = (starts[i + 1] ?? duration) - at;
@@ -284,7 +300,10 @@ function produce() {
     const art = pictures(beat, captions, i);
     const direction = panels?.[i];
     const previous = prior?.shots[i] ? (prior.shots[i + 1]?.at ?? prior.frames / 30) - prior.shots[i].at : undefined;
-    const screen = beat.capture ? prepareScreen(paths.broll, beat.capture, i, length, previous) : undefined;
+    const follow = editorial && !visuals.has(i) && !beat.change && !beat.population && length >= 1;
+    const screen = beat.capture
+      ? prepareScreen(paths.broll, beat.capture, i, length, previous, follow ? captions : undefined)
+      : undefined;
     const pick = choices[i]?.insert;
     const motif = choices[i]?.sequence;
     let sequence = motif && timeSequence(motif, captions);
@@ -320,6 +339,20 @@ function produce() {
         sequence = { ...sequence, backdrop: undefined };
       }
     }
+    // A complex middle step can use the full frame. Never cover the hook,
+    // the result or a shot with manual direction. Retakes use the archived plate.
+    if (screen?.scan && screen.scan.details.length > 1 && i > 0 && i < beats.length - 1) {
+      const asset = prior ? prior.shots[i]?.background?.asset : plates[plateIndex++];
+      if (asset) {
+        try {
+          const plate: Insert = { kind: "location", label: "", asset, match: [] };
+          background = prepareInsert(dir, media, paths.broll, plate, beats.length + i, length,
+            false, !!prior, undefined, true);
+        } catch (error) {
+          console.warn("Keeping screen in place. Background unavailable", error);
+        }
+      }
+    }
     const kind = beat.kind;
     let clip: string | undefined, source: string | undefined;
     if (recording) clip = "camera.mp4";
@@ -328,7 +361,10 @@ function produce() {
     }
     const legacy = ["chapter", "stat", "flow", "cta"].includes(kind) ? kind : art.graphic;
     // Sound follows the visible change, never a displaced storyboard panel.
-    const pattern = sequence
+    const directedCapture = direction?.kind === "capture" && visuals.has(i) &&
+      (direction.target || (i === 0 && direction.reveal > 0));
+    const pattern = screen?.scan && screen.scan.details.length > 1 ? /key/i
+      : screen?.scan || directedCapture ? /click|tap/i : sequence
       ? sequence.layout === "terminal" || sequence.layout === "prompt"
         ? /key/i
         : sequence.layout === "print"
@@ -337,7 +373,7 @@ function produce() {
       : insert
         ? null
         : soundPattern(direction?.kind ?? legacy, beat.focus);
-    const effect = i && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
+    const effect = (i || directedCapture) && pattern ? sfx.find((x) => pattern.test(basename(x))) : undefined;
     if (effect && !effects.has(effect)) {
       const name = "effect" + effects.size + ".wav";
       ffmpeg(["-i", effect, "-t", "2", "-ar", "48000", join(media, name)]);
@@ -394,7 +430,15 @@ function produce() {
   }
   const frames = Math.ceil(duration * 30);
   const changes = editorial ? shots.map(() => "cut") : transitions(shots);
+  const demo = editorial && beats.filter(b => b.capture).length >= Math.max(3, beats.length / 2);
+  const hero = visuals.get(0);
+  const opener = demo && hero?.kind === "capture" && !hero.target && !beats[0].change &&
+    !beats[0].population && shots[0].screen && shots[0].screen.size[1] <= 600 &&
+    existsSync(join(reelRuntime, "detail-v1")) ? hero.title : undefined;
+  if (opener && shots[0].scene) shots[0].scene = { ...shots[0].scene, title: "" };
   const plan = {
+    demo,
+    opener,
     style: draft.style ?? "split",
     picks,
     levels: editorial ? [] : levels(voice, frames),
@@ -534,7 +578,7 @@ function produce() {
   const file = id + ".mp4";
   const caption = reelCaption(beats);
   const captionPath = join(dir, "caption.txt");
-  if (!existsSync(captionPath) || readFileSync(captionPath, "utf8") === draft.caption)
+  if (!existsSync(captionPath) || (!recording && readFileSync(captionPath, "utf8") === draft.caption))
     writeFileSync(captionPath, caption);
   renameSync(output, join(folder, file));
   writeJson(join(folder, id + ".json"), selected);
@@ -542,7 +586,7 @@ function produce() {
     ...draft,
     ...(editorial && { edit: {
       opening: selected.shots[0].graphic,
-      assets: selected.shots.flatMap(s => s.insert ? [s.insert.asset] : []),
+      assets: selected.shots.flatMap(s => [s.insert, s.background].flatMap(item => item ? [item.asset] : [])),
     } }),
     music: plan.track,
     covers,

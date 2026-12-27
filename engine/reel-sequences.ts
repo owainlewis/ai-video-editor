@@ -53,7 +53,7 @@ export type Motif = z.infer<typeof Motif>;
 export type Sequence = Pick<Motif, "title" | "layout" | "lines" | "light" | "focus" | "backdrop"> & { anchor: string };
 export type Decision = { sequence?: Sequence; insert?: Insert };
 
-const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 function find(text: string[], phrase: string) {
   const parts = words(phrase);
   if (!parts.length) return -1;
@@ -139,6 +139,13 @@ export function sequencePlan(
       if (!eligible[i] || (m.opening && i !== 0)) return [];
       const anchor = m.on.filter((a) => find(text, a) >= 0).sort((a, b) => words(b).length - words(a).length)[0];
       if (!anchor) return [];
+      // Skip an illustrative request when the following captures demonstrate
+      // the same subject. One shared product name alone is insufficient.
+      if (m.layout === "prompt") {
+        const upcoming = new Set(beats.slice(i + 1, i + 4).filter(b => b.capture).flatMap(b => words(b.text)));
+        const overlap = new Set(m.lines.flatMap(words).filter(w => w.length >= 5 && upcoming.has(w)));
+        if (overlap.size >= 2) return [];
+      }
       // Avoid showing a positive demo over a warning. Negative anchors opt in explicitly.
       const neg = /\b(?:cannot|never|without|no|not|nothing|\w+n['’]t)\b/i;
       if (neg.test(beats[i].text) && !neg.test(anchor)) return [];

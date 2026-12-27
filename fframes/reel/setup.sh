@@ -43,3 +43,4 @@ else
   echo "Local phrase selection unavailable. Using the built-in script planner."
 fi
 touch "$cache/editorial-v5"
+touch "$cache/detail-v1"

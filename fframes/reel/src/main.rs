@@ -7,13 +7,17 @@ use fframes::{
 };
 use serde::Deserialize;
 use studio_motion::{Population, ease, push, ramp, split::*};
+mod detail;
 mod editorial;
-mod sequences;
 #[path = "../../output.rs"]
 mod output;
+mod sequences;
 
 #[derive(Deserialize)]
 struct Cut {
+    #[serde(default)]
+    demo: bool,
+    opener: Option<String>,
     frames: usize,
     shots: Vec<Shot>,
     music: bool,
@@ -32,6 +36,7 @@ struct Subject {
 }
 #[derive(Deserialize)]
 struct Capture {
+    scan: Option<detail::Scan>,
     file: String,
     size: [usize; 2],
 }
@@ -82,6 +87,14 @@ fn reveal_duration(cue: f32, len: f32, preferred: f32) -> f32 {
 
 impl Shot {
     fn cue(&self, len: f32) -> f32 {
+        if let Some(first) = self
+            .screen
+            .as_ref()
+            .and_then(|c| c.scan.as_ref())
+            .and_then(|s| s.details.first())
+        {
+            return first.at;
+        }
         if let Some(sequence) = &self.sequence {
             return sequence.cue;
         }
@@ -112,6 +125,9 @@ impl Shot {
     ) -> Svgr<'a> {
         let focus = self.detail.as_str();
         if let Some(c) = &self.screen {
+            if let Some(scan) = &c.scan {
+                return scan.render(ctx, t);
+            }
             let [w, h] = c.size;
             let x = (1080 - w) / 2;
             let y = (864 - h) / 2;
@@ -261,7 +277,14 @@ impl Video for Cut {
             .get(i + 1)
             .map_or(self.frames as f32 / 30., |x| x.at);
         let len = end - s.at;
-        let film = if let Some(sequence) = &s.sequence {
+        let feature = s
+            .screen
+            .as_ref()
+            .and_then(|c| c.scan.as_ref())
+            .zip(s.background.as_ref());
+        let film = if let Some((scan, plate)) = feature {
+            scan.feature(ctx, &frame, t, len, plate, s.wide)
+        } else if let Some(sequence) = &s.sequence {
             sequence.render(s, ctx, &frame, t, len, now)
         } else if let Some(scene) = &s.scene {
             scene.film(s, ctx, &frame, t, len, now)
@@ -347,7 +370,9 @@ impl Video for Cut {
             .rev()
             .find(|c| c.at <= t)
             .unwrap_or(&s.captions[0]);
-        let band = if let Some(sequence) = s.sequence.as_ref().filter(|_| s.clip.is_none()) {
+        let band = if feature.is_some() || (self.demo && s.graphic != "cutaway") {
+            detail::subtitle(&cue.text, if s.wide { 1128. } else { 1520. })
+        } else if let Some(sequence) = s.sequence.as_ref().filter(|_| s.clip.is_none()) {
             editorial::subtitles(&cue.text, sequence.light)
         } else if s.insert.is_some() && (s.clip.is_none() || s.graphic == "cutaway") {
             editorial::subtitles(&cue.text, false)
@@ -361,7 +386,14 @@ impl Video for Cut {
             rail(&cue.text)
         };
         if s.scene.is_some() {
-            return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}{band}</svg>);
+            let opener = if i == 0
+                && let Some(title) = &self.opener
+            {
+                detail::opening(title, t, s.wide)
+            } else {
+                svgr!(<g/>)
+            };
+            return svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">{film}{opener}{band}</svg>);
         }
         let grain = ctx.get_image("grain.png").unwrap();
         let fade = ramp(now, self.frames as f32 / 30. - 0.18, 0.18);
