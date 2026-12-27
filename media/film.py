@@ -67,6 +67,13 @@ def timeline(plan):
         layout = shot["layout"]
         if shot.get("mode") not in (None, "end", "shout", "punch", "headline"):
             raise ValueError(f"Unknown mode on {shot['on']}")
+        if "document" in shot and (
+            layout != "split"
+            or shot.get("mode") != "headline"
+            or any(not isinstance(shot.get(k), str) or not shot[k].strip()
+                   for k in ("file", "title", "subtitle", "document"))
+        ):
+            raise ValueError("A document needs a split headline with a background, title, subtitle and image path")
         if layout in ("paper", "document", "search", "pile", "queue"):
             limit = 3 if layout in ("paper", "document") else 5
             if not 1 <= len(shot.get("cards", [])) <= limit:
@@ -663,6 +670,29 @@ def lift_scan(pic, source, box, age):
     )
 
 
+def document_opening(pic, source, shot, n, span, faces):
+    """Expand the actual page into the upper panel on the next spoken cue."""
+    w, h = pic.width, pic.height // 2
+    remaining = span - 1 - n
+    if remaining == 0:
+        # Match the normal split still exactly, ready for a highlight.
+        pic.paste(ImageOps.fit(source, (w, h)))
+        return
+    t = 1 - min(1, remaining / min(6, span - 1))
+    q = t * t * (3 - 2 * t)
+    panel = pic.crop((0, 0, w, h)).point(lambda v: v * 0.55)
+    # Clear the type before the lower edge of the page reaches the subtitle.
+    if q < 0.1:
+        label(panel, (0.5, 0.633), " ".join(shot["subtitle"].upper()), faces["bold"], 0.034, shadow=True)
+        label(panel, (0.5, 0.753), shot["title"], faces["italic"], 0.14, GOLD, shadow=True)
+    hold = ease(n / span)
+    scale = 1 - (0.47 - 0.04 * hold) * (1 - q)
+    page = ImageOps.fit(source, (round(w * scale), round(h * scale)), Image.Resampling.LANCZOS)
+    centre = 0.303 + (h / (2 * w) - 0.303) * q
+    sheet(panel, page, 0.5, centre, (4 - hold * 2) * (1 - q))
+    pic.paste(panel)
+
+
 def headline(pic, shot, n, faces):
     """A two-level print title that clears the speaker and the split seam."""
     w = pic.width
@@ -760,6 +790,10 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
         ):
             raise ValueError(f"Unknown layout {kind}")
         marks = [(position(m), m["boxes"], m.get("lift")) for m in s.get("marks", [])]
+        document = None
+        if "document" in s:
+            with Image.open(asset(s["document"])) as src:
+                document = src.convert("RGB")
         if kind == "page":
             if "scan" in s:
                 with Image.open(asset(s["scan"])) as src:
@@ -846,7 +880,11 @@ def pictures(plan, asset, frames, clips, cues, shots, w, position):
                 mask = Image.new("L", band.size)
                 ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, height - 1), radius=w * 0.035, fill=255)
                 pic.paste(band, (0, (h - height) // 2), mask)
-            yield draw(pic, s, n, caption_at(cues, cue, s, style), faces, style)
+            if document is not None:
+                document_opening(pic, document, s, n, span, faces)
+                yield pic
+            else:
+                yield draw(pic, s, n, caption_at(cues, cue, s, style), faces, style)
         if kind == "triptych":
             for _, clip in feeds:
                 next(clip, None)

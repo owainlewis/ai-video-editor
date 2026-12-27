@@ -2,7 +2,7 @@
 
 ## Reference notes
 
-I surveyed RPN’s [profile](https://www.instagram.com/rpn/) and [reel grid](https://www.instagram.com/rpn/reels/). The grid survey covered 200 distinct links across both views, including 119 with caption text. Playback was a sample. The two closest references got a separate pass through their endings with sound. These are editorial observations, not retention data.
+I surveyed RPN’s [profile](https://www.instagram.com/rpn/) and [reel grid](https://www.instagram.com/rpn/reels/). The first grid survey covered 200 distinct links across both views, including 119 with caption text. Playback was a sample. The two closest references got a separate pass through their endings with sound. These are editorial observations, not retention data.
 
 * [Create to serve](https://www.instagram.com/p/C9sN8PKJ240/) opens with heavy white type across quick cuts. At about two seconds everything collapses to tiny gold italics on black. Finger, screen, reflection and chess piece lead to a conversation. Around 20 seconds an interruption takes away the music. By the last few seconds a small white title and the decay of the score carry the ending. The useful device is the interruption. Find the word that overturns the premise and take the picture and score away there.
 * [Claude Code](https://www.instagram.com/rpn/reel/DW_4P9gAEtu/) uses a different rhythm. The screen takes over when the command matters. A hand points, the presenter returns at a different scale, and the results share a grid. The white condensed words stay near the centre while the framing moves. Follow one object through the demonstration.
@@ -182,3 +182,24 @@ I compared a further run of public profile posts using Next post. Each group bel
 | First half second | Earlier [upper window](https://www.instagram.com/p/C_tSlQCyY41/) and [interview](https://www.instagram.com/p/C_dUPaBxjWV/) openings use black margins and small captions. [Suitcase](https://www.instagram.com/p/CyUhfZHN7Gc/) repeats a product colour in the caption. Compare the [heavy stacked question](https://www.instagram.com/p/Cynw6lOOdnB/) and the [serif statement](https://www.instagram.com/p/Co-mdGeNV68/). |
 
 For an automatic Studio draft, use the existing cue title, match its background to the story and put the change on a spoken phrase. Keep a clear view of the example once the headline leaves. In the first test the same headline returned above the diagram immediately after the cut. That made the typography feel like two competing templates. On the second pass, track one ticket from the left column to the right and let the remaining tickets fill the space it leaves. Watch at phone size and check that the last label is visible before the next shot.
+
+## Follow the same page
+
+The full Reels tab exposed 453 distinct links at the time of the second pass. I inspected every cover and sampled playback on selected reels. The counts overlap with the first pass. A cover shows composition. Only playback tells us when to cut.
+
+* In the [business playbook](https://www.instagram.com/reel/DWjYv8PAOsz/) the booklet appears from two angles. Around 4.7 seconds the headline leaves. At 8.3 seconds the same page turn connects both angles. The [jobs report](https://www.instagram.com/reel/DEph_iVxGr9/) goes from tablet to full page around 3.8 seconds, then returns to the speaker. The [memo](https://www.instagram.com/reel/DIKKBRdvNe9/) lowers to reveal the face.
+* The [Claude Skills demo](https://www.instagram.com/reel/DVwl2NOCZ5l/) starts with terminal and host, gives the host the frame around four seconds and returns to the example by eight. In the [Cowork demo](https://www.instagram.com/reel/DTbjMtaiUy2/) the presenter stays while the switch gives way to the terminal. Keep the presenter only when the viewer can still read the action.
+* Earlier compositions worth studying include the [three wide winter strips](https://www.instagram.com/reel/BtGxPL_BcKw/), the [desk as title space](https://www.instagram.com/reel/CyRHmAhJ_VT/) and [hands arranging paper cards](https://www.instagram.com/reel/DEU-HgJRjDq/).
+
+The automatic skills excerpt lists examples. The authored cut takes one problem from the longer recording. The first version showed a phone with unrelated text. Now the real report grows to fill the top half. The music drops on “a brain dump”. The four columns arrive in spoken order, then the view pulls back to reveal the two warnings. End with the reusable instruction for next week. A filmed page turn would give the speaker a physical role in that first transition.
+
+For an authored film, set `document` on a split headline. Use a screenshot framed for the upper panel. Repeat its path on the next centred split still and start a mark there to hold the crop. Adjust the box to the text in your own image. The last six frames of the headline are the move, so allow time to read it first.
+
+```json
+[
+  { "on": "The AI has generated", "layout": "split", "file": "desk.mp4", "mode": "headline",
+    "title": "Find the risk.", "subtitle": "Claude’s report", "document": "report.png" },
+  { "on": "this weekly report.", "layout": "split", "file": "report.png", "still": true,
+    "marks": [{ "on": "this weekly report.", "boxes": [[0.04, 0.355, 0.947, 0.548]] }] }
+]
+```

@@ -8,12 +8,13 @@ from unittest.mock import patch
 
 import numpy as np
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from media.film import (
     FPS,
     HZ,
     caption_at,
+    document_opening,
     follow_view,
     lift_scan,
     mark_image,
@@ -173,6 +174,32 @@ class Film(unittest.TestCase):
         self.assertEqual(cues, [(0, "Costs"), (12, "rise"), (24, ""), (30, "Why?")])
         self.assertEqual(shots[-1][0], 28)
         self.assertEqual(locate({"on": "Why?"}), 30)
+
+    def test_document_requires_a_complete_split_headline(self):
+        shot = self.plan["shots"][0]
+        shot.update(layout="split", mode="headline", file="desk", title="Find", subtitle="Risk", document="report")
+        timeline(self.plan)
+        for change in (dict(layout="full"), dict(mode=None), dict(title=" "), dict(document=123), dict(file="")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "split headline"):
+                timeline(dict(self.plan, shots=[dict(shot, **change)]))
+
+    @patch("media.film.label")
+    def test_document_lands_on_the_same_crop_without_covering_speaker(self, label):
+        shot = dict(title="Find", subtitle="Risk")
+        source = Image.linear_gradient("L").convert("RGB")
+        end = ImageOps.fit(source, (180, 160))
+        for frame, span in [(0, 25), (19, 25), (20, 25), (21, 25), (24, 25), (0, 1)]:
+            pic = Image.new("RGB", (180, 320), "blue")
+            label.reset_mock()
+            document_opening(pic, source, shot, frame, span, {"bold": "", "italic": ""})
+            self.assertEqual(label.call_count, 2 if frame <= 19 and span == 25 else 0)
+            self.assertEqual(pic.crop((0, 160, 180, 320)), Image.new("RGB", (180, 160), "blue"))
+            top = pic.crop((0, 0, 180, 160))
+            if frame == span - 1:
+                self.assertEqual(top, end)
+            else:
+                self.assertNotEqual(top, end)
+                self.assertGreater(top.getpixel((90, 70))[0], 0)
 
     def test_headline_holds_last_phrase_during_pause(self):
         _, _, cues, _, _ = timeline(self.plan)
