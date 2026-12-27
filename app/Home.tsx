@@ -41,7 +41,7 @@ export const Home: React.FC = () => {
                 <path d="M15 30h30M23 39h14M23 44h9" />
                 <path d="M27 12l8 5-8 5z" fill="currentColor" />
               </svg>
-              <span><strong>Instagram Reel</strong>Make a full reel from a script or recording.</span>
+              <span><strong>New reel</strong>Write a script, record and edit.</span>
             </a>
             <button onClick={() => setCreating(true)}>
               <svg viewBox="0 0 60 60" aria-hidden="true">

@@ -3,7 +3,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from "nod
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { IncomingMessage } from "node:http";
-import { scriptBeats } from "../engine/reel.ts";
+import { Readable } from "node:stream";
+import { recordingScript, type Draft, scriptBeats } from "../engine/reel.ts";
 import { type Source, sourcePlan } from "../engine/reel-sources.ts";
 import { examples } from "../engine/reel-examples.ts";
 import { openingCheck, talkingPoints } from "../engine/reel-brief.ts";
@@ -154,6 +155,61 @@ describe("Library decisions", () => {
   });
 });
 describe("Voice drafts", () => {
+  it("keeps explicit shot cues on scripted reads and transcribes free takes", () => {
+    const draft: Draft = {
+      slug: "test",
+      title: "Demo",
+      speed: 1,
+      script: "",
+      brief: { prompt: "[show: test.mp4] Start here.", article: "", notes: "", url: "" },
+      stagedTake: { kind: "camera", file: "a.mp4", name: "Footage" },
+    };
+    expect(recordingScript(draft)).toBe(draft.brief!.prompt);
+    expect(recordingScript({ ...draft, brief: { ...draft.brief!, reading: "notes" } })).toBe("");
+    expect(recordingScript({ ...draft, brief: { ...draft.brief!, prompt: "Start here." } })).toBe("");
+  });
+  it("saves steps and a reviewable take without starting an edit, rejects stale edits", async () => {
+    const root = mkdtempSync(join(tmpdir(), "studio-flow-"));
+    const brief = { prompt: "Testing the cart", notes: "", url: "", article: "" };
+    const post = { method: "POST" } as IncomingMessage;
+    const url = (query = "") => new URL("http://localhost/" + query);
+    try {
+      const { slug } = (await reelRequest(root, ["reels"], post, url("?input=voice"), async () => ({
+        brief,
+        step: "record",
+      }))) as { slug: string };
+      const get = () =>
+        reelRequest(root, ["reels", slug], { method: "GET" } as IncomingMessage, url(), async () => ({}));
+      expect(await get()).toMatchObject({ step: "record" });
+      await reelRequest(root, ["reels", slug, "prepare"], post, url(), async () => ({ brief, step: "upload" }));
+      expect(await get()).toMatchObject({ step: "upload" });
+      for (const [kind, name] of [
+        ["voice", "talk.webm"],
+        ["camera", "clip.mov"],
+      ]) {
+        const upload = Object.assign(Readable.from(["media"]), { method: "POST" }) as unknown as IncomingMessage;
+        const { path } = (await reelRequest(
+          root,
+          ["reels", slug, kind],
+          upload,
+          url("?stage=1&name=" + name),
+          async () => ({}),
+        )) as { path: string };
+        expect(readFileSync(join(root, slug, "workspace", path), "utf8")).toBe("media");
+        expect(await get()).toMatchObject({
+          stagedTake: { file: path, name, kind },
+          status: { done: true, stage: "Ready to edit" },
+        });
+        await reelRequest(root, ["reels", slug, "prepare"], post, url(), async () => ({ brief, step: "script" }));
+        expect(await get()).toMatchObject({ step: "script", stagedTake: { file: path } });
+      }
+      await expect(
+        reelRequest(root, ["reels", slug, "edit"], post, url("?file=wrong"), async () => ({})),
+      ).rejects.toMatchObject({ code: 409 });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it("can reopen a prepared article without treating notes as spoken lines", async () => {
     const root = mkdtempSync(join(tmpdir(), "studio-voice-"));
     const brief = {

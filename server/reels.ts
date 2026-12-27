@@ -12,7 +12,11 @@ import { reelMusic, reelAssets, reelFolders, capturePath, screenSize } from "../
 import { liveStatus, setStatus, slugFor } from "../media/ingest.ts";
 import { probeDuration, readJson, ROOT, writeJson } from "../media/tools.ts";
 
-const VoiceInput = ReelInput.pick({ music: true, musicStart: true, speed: true }).extend({ brief: Brief });
+const VoiceInput = ReelInput.pick({ music: true, musicStart: true, speed: true }).extend({
+  brief: Brief,
+  step: z.enum(["script", "record", "upload"]).optional(),
+  visuals: ReelInput.shape.visuals,
+});
 const RecordingInput = ReelInput.extend({ script: ReelInput.shape.script.or(z.literal("")) });
 
 const fail = (message: string, code = 400): never => {
@@ -72,10 +76,12 @@ export async function reelRequest(
     const dir = join(projects, target),
       file = join(dir, "reel.json");
     let voiceFile: string | undefined;
+    let stagedTake: Draft["stagedTake"];
     if (slug) {
       if (!existsSync(file)) return fail("Unknown reel", 404);
       const existing = readJson<Draft>(file);
       voiceFile = existing.voiceFile;
+      stagedTake = existing.stagedTake;
       if (!existing.voiceFirst || existing.faceless || existing.camera || !liveStatus(dir)?.done)
         return fail("Start a new take to preserve this edit.", 409);
     } else mkdirSync(dir);
@@ -87,8 +93,16 @@ export async function reelRequest(
       style: "editorial",
       voiceFirst: true,
       voiceFile,
+      stagedTake,
     });
-    setStatus(dir, "Ready to record", { done: true });
+    const stage = stagedTake
+      ? "Ready to edit"
+      : input.data.step === "upload"
+        ? "Upload footage"
+        : input.data.step === "script"
+          ? "Script"
+          : "Ready to record";
+    setStatus(dir, stage, { done: true });
     return { slug: target };
   }
   if (!slug && req.method === "POST") {
@@ -193,10 +207,29 @@ export async function reelRequest(
     start(dir, source, [], true);
     return { slug };
   }
+  // Uploading a take and starting a cut are separate actions in the UI.
+  // Match the reviewed filename so a stale tab cannot edit a newer upload.
+  if (action === "edit" && req.method === "POST") {
+    const take = draft.stagedTake;
+    if (
+      !status?.done ||
+      !take ||
+      !/^[a-f0-9-]+\.(mov|mp4|m4v|webm|mkv|m4a|wav|mp3|ogg)$/.test(take.file) ||
+      take.file !== url.searchParams.get("file")
+    )
+      return fail("This take has changed. Reopen the reel before editing.", 409);
+    const source = join(dir, "workspace", take.file);
+    if (!existsSync(source)) return fail("Upload your take again. The file is missing.", 404);
+    start(dir, source, [], take.kind === "voice");
+    return { slug };
+  }
+  const stage = url.searchParams.get("stage") === "1";
   const voice = action === "voice";
   if (req.method !== "POST" || (!voice && action !== "camera")) return fail("Unknown action", 404);
   if (
-    (voice ? !draft.voiceFirst || draft.faceless || draft.camera : !draft.faceless && !draft.recordingFirst) ||
+    (voice
+      ? !draft.voiceFirst || draft.faceless || draft.camera
+      : !draft.faceless && !draft.recordingFirst && !draft.camera && !(stage && draft.voiceFirst)) ||
     (status && !status.done)
   )
     return fail("Wait for the current cut to finish.", 409);
@@ -209,6 +242,16 @@ export async function reelRequest(
   setStatus(dir, voice ? "Importing voice" : "Importing A-roll");
   try {
     await pipeline(req, createWriteStream(path, { flags: "wx" }));
+    if (stage) {
+      const stagedTake = {
+        kind: voice ? "voice" : "camera",
+        file: basename(path),
+        name: basename(url.searchParams.get("name")!).slice(0, 255),
+      };
+      writeJson(file, { ...draft, step: "upload", stagedTake });
+      setStatus(dir, "Ready to edit", { done: true });
+      return { slug, path: stagedTake.file };
+    }
     if (voice) writeJson(file, { ...draft, voiceFile: basename(path) });
   } catch (e) {
     setStatus(dir, "Failed", { done: true, error: "The upload did not finish." });

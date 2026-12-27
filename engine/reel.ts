@@ -6,6 +6,7 @@ export const Brief = z.object({
   notes: z.string().max(6000),
   url: z.union([z.literal(""), z.string().url().max(2048).regex(/^https?:\/\//i)]),
   prompt: z.string().max(6000),
+  reading: z.enum(["prompt", "notes"]).optional(),
 }).strict();
 export type Brief = z.infer<typeof Brief>;
 
@@ -30,6 +31,8 @@ export type Draft = z.infer<typeof ReelInput> & {
   title: string;
   recordingFirst?: boolean;
   voiceFirst?: boolean;
+  step?: "script" | "record" | "upload";
+  stagedTake?: { kind: "voice" | "camera"; file: string; name: string };
   brief?: Brief;
   voiceFile?: string;
   edit?: import("./reel-director.ts").History;
@@ -41,6 +44,13 @@ export type Draft = z.infer<typeof ReelInput> & {
   takeReview?: import("./reel-qa.ts").Review;
   duration?: number;
 };
+// Free takes follow speech. Explicit shot cues need the original words to align.
+export function recordingScript(draft: Draft) {
+  if(draft.script || !draft.stagedTake || draft.brief?.reading === "notes") return draft.script;
+  const prompt = draft.brief?.prompt ?? "";
+  return draft.visuals?.length || /\[(?:show|change):|\*\*|`/i.test(prompt) ? prompt : "";
+}
+
 export type Beat = {
   emphasized?: boolean;
   continuation?: boolean;

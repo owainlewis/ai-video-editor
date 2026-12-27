@@ -1,12 +1,13 @@
 # Script to reel
 
-On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `npm run dev`. Choose **Instagram Reel** or visit `/#/reel`. Paste a short English script and select **Generate faceless V1**. The faster local British voice defaults to 1.12×. Use **Edit as new** to try another wording or speed without changing a finished cut.
+On an Apple Silicon Mac, run `npm ci` in Studio, then `npm run reel:setup` and `npm run dev`. Choose **New reel** or visit `/#/reel`.
 
-## Record from notes
+1. **Script**. Paste your script or use **Talking points**. **+ Source** opens article notes. **Pull key lines** quotes up to three sentences locally. **Add selection** copies the highlighted passage. Links open separately.
+2. **Record**. Read [the opening aloud](../../docs/HOOKS.md) once. Read to your camera or choose **Record voice**. Stopping a microphone recording saves it locally and opens the take for review. **I have footage** skips this step.
+3. **Upload footage**. Drop in one camera take with sound or a voice recording. Check the playback. Replacing a take uses the new file for both picture and sound. Studio saves the selected step and uploaded take in Projects.
+4. **Edit reel** starts the cut. Free takes use the actual transcript. Scripted reads with explicit shot directions use the original script for alignment. Review the video, download it or choose **Edit as new** to start another version.
 
-Choose **Record voice**. Paste a source excerpt and optionally its link, or bring a script from a reel. **Pull key lines** quotes up to three sentences locally. **Add selection** copies a passage you highlight. Edit the notes and choose **Save for later** to leave a reel ready in Projects. Links open separately.
-
-Read [the opening aloud](../../docs/HOOKS.md) once. Switch to **Talking points** and explain the same thing to someone who missed the announcement. Listen back before choosing **Create reel**. Studio uses the recording and its transcript. The notes and script stay separate. You can also import an audio file. **Save audio** downloads the take before you leave.
+For synthetic narration choose **Faceless draft** on the script screen. Separate up to ten scripts with `---` on its own line. **Options** holds voice speed, music and the local media folders.
 
 ## Library
 

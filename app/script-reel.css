@@ -24,7 +24,7 @@
   display: grid;
   max-width: 776px;
   padding: 0 32px;
-  margin: clamp(24px, 6vh, 80px) auto;
+  margin: 0 auto 18px;
   gap: clamp(32px, 6vw, 84px);
 }
 .sr-body.with-film {
@@ -35,7 +35,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: clamp(425px, 74vh, 940px);
+  height: clamp(425px, 100vh - 180px, 940px);
 }
 .sr-copy h1 {
   font-weight: 700;
@@ -185,33 +185,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-.sr-actions select[aria-label="Music track"] {
-  max-width: 132px;
-  text-overflow: ellipsis;
-}
-.sr-actions input[type="number"] {
-  width: 72px;
-  padding: 4px;
-  color: var(--ink);
-  background: transparent;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-
-.sr-take {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  color: var(--muted);
-  margin-bottom: 16px;
-}
-.sr-take strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sr-take button { flex: none; }
 @media (max-width: 560px) {
   .script-reel header { padding: 8px; gap: 4px; height: auto; flex-wrap: wrap; }
   .script-reel header .btn { font-size: 12px; padding: 6px; }

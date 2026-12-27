@@ -45,7 +45,7 @@ import type { Resolved } from "../engine/schema.ts";
 import { lastKept } from "../engine/resolve.ts";
 
 const TYPES: Record<string, string> = {
-  ".mov": "video/quicktime", ".webm": "video/webm",
+  ".mov": "video/quicktime", ".webm": "video/webm", ".ogg": "audio/ogg", ".m4v": "video/mp4",
   ".mp4": "video/mp4", ".m4a": "audio/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".png": "image/png",
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json",
   ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
@@ -533,7 +533,12 @@ export async function startServer(port = 4747, opts: { projects?: string } = {})
             return [{
               slug: d.name,
               title: draft?.title ?? plan?.title ?? d.name,
-              ...(draft ? { scriptReel: true, reelVersion: draft.camera ? "A-roll" : draft.voiceFirst ? (draft.faceless ? "Voice" : "Ready to record") : draft.faceless ? "Faceless" : undefined } : {}),
+              ...(draft ? { scriptReel: true, reelVersion:
+                draft.stagedTake ? "Ready to edit" : draft.camera ? "A-roll" :
+                draft.faceless ? (draft.voiceFile ? "Voice" : "Faceless") :
+                draft.step === "script" ? "Script" :
+                draft.step === "upload" || draft.recordingFirst ? "Upload footage" :
+                draft.voiceFirst ? "Ready to record" : undefined } : {}),
               canvas: plan?.canvas ?? "reel",
               duration: draft?.duration ?? meta?.duration,
               status: effectiveStatus,

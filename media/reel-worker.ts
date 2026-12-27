@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, realpathSync, cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { extname, basename, join, relative } from "node:path";
 import { homedir } from "node:os";
-import { narrationText, scriptBeats, spokenScript, reelCaption, type Draft } from "../engine/reel.ts";
+import { recordingScript, narrationText, scriptBeats, spokenScript, reelCaption, type Draft } from "../engine/reel.ts";
 import { pictures, captionCues, screenTiming, transitions } from "../engine/reel-art.ts";
 import { screenSize, capturePath, reelMusic, reelAssets, reelFolders, reelRuntime } from "./reel.ts";
 import { ffmpeg, probeDuration, probeSize, readJson, ROOT, run, writeJson } from "./tools.ts";
@@ -162,6 +162,8 @@ function syntaxFor(beats: ReturnType<typeof scriptBeats>) {
 
 function produce() {
   const draft = readJson<Draft>(join(dir, "reel.json"));
+  draft.script = recordingScript(draft);
+  if (!draft.script && draft.stagedTake) draft.visuals = undefined;
   let beats = draft.script ? scriptBeats(draft.script) : [];
   const editorial = draft.style === "editorial";
   const paths = reelFolders();
@@ -698,6 +700,8 @@ function produce() {
       opening: selected.shots[0].graphic,
       assets: selected.shots.flatMap(s => [s.insert, s.background].flatMap(item => item ? [item.asset] : [])),
     } }),
+    stagedTake: undefined,
+    step: undefined,
     ...(mode === "voice" && { voiceFile: basename(input) }),
     music: plan.track,
     covers,
