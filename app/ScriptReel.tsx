@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ReelSteps, VoiceTake } from "./VoiceTake";
+import { VoiceTake } from "./VoiceTake";
+import { ReelSteps, ReelMenu, Icon } from "./ReelChrome";
 import { spokenCopy } from "../engine/reel-brief";
 import type { Draft } from "../engine/reel";
 import { json, type Status } from "./api";
@@ -79,52 +80,61 @@ export function ScriptReel({ slug }: { slug?: string }) {
     );
   }
   return (
-    <main className="script-reel">
-      <header>
-        <a href="#/">‹ &nbsp; Projects</a>
-        <span className="spacer" />
-        {src && draft?.voiceFile && (
-          <a
-            className="button btn"
-            href={"/" + slug + "/workspace/" + encodeURIComponent(draft.voiceFile)}
-            download
-          >
-            Voice take
-          </a>
-        )}
-        {src && draft?.caption && (
-          <a
-            className="button btn"
-            href={"data:text/plain;charset=utf-8," + encodeURIComponent(draft.caption)}
-            download="caption.txt"
-          >
-            Caption
-          </a>
-        )}
-        {src && cover && (
-          <a className="button btn" href={"/" + slug + "/renders/" + cover} download="cover.jpg">
-            Cover
-          </a>
-        )}
-        {src && (
-          <a
-            className="button btn"
-            href={src}
-            download={
-              version === "camera"
-                ? "a-roll.mp4"
-                : version === "first"
-                  ? "first-cut.mp4"
-                  : draft?.voiceFile
-                    ? "voice-reel.mp4"
-                    : "faceless-v1.mp4"
-            }
-          >
-            Save MP4
-          </a>
-        )}
+    <main className="script-reel reel-page">
+      <header className="reel-bar">
+        <a href="#/">
+          <Icon name="back" />
+          Projects
+        </a>
+        <ReelSteps current="edit" />
+        <div className="sr-downloads">
+          {src && (draft?.voiceFile || draft?.caption || cover) && (
+            <ReelMenu label="Files">
+              {src && draft?.voiceFile && (
+                <a
+                  className="button btn"
+                  href={"/" + slug + "/workspace/" + encodeURIComponent(draft.voiceFile)}
+                  download
+                >
+                  Voice take
+                </a>
+              )}
+              {src && draft?.caption && (
+                <a
+                  className="button btn"
+                  href={"data:text/plain;charset=utf-8," + encodeURIComponent(draft.caption)}
+                  download="caption.txt"
+                >
+                  Caption
+                </a>
+              )}
+              {src && cover && (
+                <a className="button btn" href={"/" + slug + "/renders/" + cover} download="cover.jpg">
+                  Cover
+                </a>
+              )}
+            </ReelMenu>
+          )}
+          {src && (
+            <a
+              className="button flow-primary"
+              href={src}
+              download={
+                version === "camera"
+                  ? "a-roll.mp4"
+                  : version === "first"
+                    ? "first-cut.mp4"
+                    : draft?.voiceFile
+                      ? "voice-reel.mp4"
+                      : "faceless-v1.mp4"
+              }
+            >
+              <Icon name="download" /> Save MP4
+            </a>
+          )}
+        </div>
       </header>
-      <ReelSteps current="edit" />
+
       {offline ? (
         <p role="alert" className="reel-status">
           Could not refresh this reel. <button onClick={() => refresh((n) => n + 1)}>Retry</button>
@@ -138,7 +148,7 @@ export function ScriptReel({ slug }: { slug?: string }) {
         draft && (
           <div className="sr-body with-film">
             <section className="sr-copy">
-              <h1>Your edit</h1>
+              <h1>Transcript</h1>
               <textarea aria-label="Transcript" readOnly value={spokenCopy(draft.script)} />
               <div className="sr-actions">
                 <button
@@ -150,7 +160,8 @@ export function ScriptReel({ slug }: { slug?: string }) {
                   Edit as new
                 </button>
                 <span className="spacer" />
-                <button className="primary" onClick={() => setReplace(true)}>
+                <button onClick={() => setReplace(true)}>
+                  <Icon name="upload" />
                   {draft.camera ? "Replace footage" : "Upload footage"}
                 </button>
               </div>

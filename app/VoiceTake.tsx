@@ -6,32 +6,8 @@ import { api, json, type Status } from "./api";
 import { confirmIt } from "./dialog";
 import "./voice-take.css";
 
-const steps = { script: "Script", record: "Record", upload: "Upload footage", edit: "Edit" };
+import { Icon, ReelSteps, ReelMenu, ReadingTime, timecode } from "./ReelChrome";
 type Step = NonNullable<Draft["step"]>;
-export function ReelSteps({ current, go }: { current: keyof typeof steps; go?: (step: Step) => void }) {
-  return (
-    <nav aria-label="Reel progress" className="reel-steps">
-      {(Object.keys(steps) as (keyof typeof steps)[]).map((key, i) => {
-        const past = i < Object.keys(steps).indexOf(current);
-        const label = (
-          <>
-            <span aria-hidden>{past ? "✓" : i + 1}</span>
-            {steps[key]}
-          </>
-        );
-        return past && go && key !== "edit" ? (
-          <button key={key} onClick={() => go(key)}>
-            {label}
-          </button>
-        ) : (
-          <span key={key} aria-current={key === current ? "step" : undefined}>
-            {label}
-          </span>
-        );
-      })}
-    </nav>
-  );
-}
 
 type Props = {
   draft?: Draft & { status: Status };
@@ -88,6 +64,7 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
   const lines = splitScripts(brief.prompt);
   const multiple = lines.length > 1;
   const words = spokenCopy(brief[mode]).match(/\S+/g)?.length ?? 0;
+  const readingSeconds = Math.ceil(words / 2.6);
   const points = React.useMemo(() => talkingPoints(brief.article || brief.prompt), [brief.article, brief.prompt]);
   const feedback = step === "script" && !multiple && mode === "prompt" && openingCheck(brief.prompt);
   const settings = {
@@ -261,8 +238,7 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
   const hasSource = step !== "upload" && sourceOpen && (step === "script" || !!(brief.article || brief.url));
   const guidance = step === "record";
   const options = (
-    <details className="flow-options">
-      <summary>Options</summary>
+    <ReelMenu label="Options">
       <div>
         <label>
           Music
@@ -317,11 +293,11 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
           </button>
         ))}
       </div>
-    </details>
+    </ReelMenu>
   );
   return (
     <main
-      className={"voice-room flow-" + step + (recording ? " live" : "")}
+      className={"reel-page voice-room flow-" + step + (recording ? " live" : "")}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -329,7 +305,7 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
     >
-      <header>
+      <header className="reel-bar">
         <button
           disabled={!ready}
           onClick={async () => {
@@ -339,21 +315,21 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
             else location.hash = "#/";
           }}
         >
-          ‹ {fixed && (draft?.camera || draft?.faceless) ? "Back to edit" : "Projects"}
+          <Icon name="back" /> {fixed && (draft?.camera || draft?.faceless) ? "Back to edit" : "Projects"}
         </button>
-        <strong>{slug ? "Reel" : "New reel"}</strong>
+        <ReelSteps current={step} go={ready && !fixed && !fallback ? go : undefined} />
         {step === "script" && !multiple ? (
           <button
             disabled={!ready || !Object.values(brief).some((t) => t.trim())}
             onClick={() => go("script", true)}
           >
-            Save for later
+            <Icon name="bookmark" /> Save draft
           </button>
         ) : (
           <span />
         )}
       </header>
-      <ReelSteps current={step} go={ready && !fixed && !fallback ? go : undefined} />
+
       <div className={"flow-work" + (hasSource ? " has-source" : "")}>
         {step !== "upload" ? (
           <>
@@ -361,7 +337,9 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
               <aside className="flow-source">
                 <div>
                   <h2>Source</h2>
-                  <button onClick={() => showSource(false)}>Hide</button>
+                  <button onClick={() => showSource(false)} aria-label="Hide source">
+                    <Icon name="close" />
+                  </button>
                 </div>
                 <div>
                   {!guidance && (
@@ -421,18 +399,21 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
             )}
             <section className="flow-text">
               <div className="flow-heading">
-                <h1>{guidance ? "Record" : mode === "prompt" ? "Script" : "Talking points"}</h1>
+                <h1>{mode === "notes" ? "Talking points" : guidance || slug ? "Script" : "New reel"}</h1>
                 <span className="spacer" />
                 {!hasSource && (!guidance || brief.url || brief.article) && (
                   <button onClick={() => showSource(true)}>
-                    {brief.url || brief.article ? "Show source" : "+ Source"}
+                    <Icon name="source" />
+                    Source
                   </button>
                 )}
                 {(!guidance || (brief.notes && brief.prompt)) && (
                   <button onClick={() => setMode(mode === "notes" ? "prompt" : "notes")}>
+                    <Icon name={mode === "notes" ? "text" : "list"} />
                     {mode === "notes" ? "Script" : "Talking points"}
                   </button>
                 )}
+                {!guidance && options}
               </div>
               {guidance ? (
                 <div className="prompter" tabIndex={0} key={mode}>
@@ -458,16 +439,7 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
                   {feedback.candidate && <div>Could you lead with “{feedback.candidate}”?</div>}
                 </aside>
               )}
-              {step === "script" && (
-                <div className="flow-meta">
-                  <span>
-                    {words} {words === 1 ? "word" : "words"}
-                    {words > 0 && !multiple ? " · ~" + Math.ceil(words / 2.6) + " sec" : ""}
-                  </span>
-                  <span className="spacer" />
-                  {options}
-                </div>
-              )}
+              {!guidance && !multiple && <ReadingTime seconds={readingSeconds} />}
             </section>
           </>
         ) : (
@@ -482,7 +454,7 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
               stage(files[0]);
             }}
           >
-            <h1>Upload footage</h1>
+            <h1>{url ? "Review take" : "Upload footage"}</h1>
             <input
               hidden
               ref={input}
@@ -529,11 +501,9 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
               </div>
             ) : (
               <button className="flow-drop" onClick={() => input.current?.click()}>
-                <svg viewBox="0 0 32 32" aria-hidden>
-                  <path d="M16 21V4m-7 7 7-7 7 7M5 20v5q0 3 3 3h16q3 0 3-3v-5" />
-                </svg>
+                <Icon name="upload" />
                 <strong>Drop your recording here</strong>
-                <span>{fixed ? "One video with sound" : "One video with sound or an audio take"}</span>
+                <span>{fixed ? "One video with sound" : "Video with sound or an audio file"}</span>
                 <span className="flow-primary">Choose file</span>
               </button>
             )}
@@ -548,15 +518,20 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
       <footer>
         {step === "script" ? (
           <>
-            {!multiple && (
-              <button disabled={!ready} onClick={() => go("upload")}>
-                I have footage
-              </button>
-            )}
+            <span className="word-count">
+              {!multiple && words > 0 && (
+                <>
+                  <Icon name="clock" />
+                  <span title="Estimated read time">{timecode(readingSeconds)}</span>
+                  <i />
+                </>
+              )}
+              {words} {words === 1 ? "word" : "words"}
+            </span>
             <span className="spacer" />
             {lines.length > 0 && (mode === "prompt" || multiple) && (
               <button
-                className={multiple ? "flow-primary" : ""}
+                className={multiple ? "flow-primary" : "faceless-action"}
                 disabled={!ready || lines.length > 10}
                 onClick={generate}
               >
@@ -566,17 +541,25 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
             {multiple ? (
               lines.length > 10 && <span>Up to 10 scripts at once</span>
             ) : (
-              <button className="flow-primary" disabled={!ready} onClick={() => go("record")}>
-                {busy || "Record →"}
-              </button>
+              <>
+                <button disabled={!ready} onClick={() => go("upload")}>
+                  <Icon name="upload" />
+                  Upload footage
+                </button>
+                <button className="flow-primary" disabled={!ready} onClick={() => go("record")}>
+                  {busy || (
+                    <>
+                      Record <Icon name="next" />
+                    </>
+                  )}
+                </button>
+              </>
             )}
           </>
         ) : guidance ? (
           recording ? (
             <>
-              <strong role="timer">
-                {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
-              </strong>
+              <strong role="timer">{timecode(seconds)}</strong>
               <button
                 className="flow-primary record"
                 onClick={() => {
@@ -588,13 +571,13 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
             </>
           ) : (
             <>
-              <span>Read to camera or record audio here.</span>
+              <span>Read to camera or record your voice.</span>
               <span className="spacer" />
               <button disabled={!ready} className="btn record" onClick={start}>
                 {busy || "Record voice"}
               </button>
               <button disabled={!ready} className="flow-primary" onClick={() => go("upload")}>
-                {saved ? "Review take →" : "Upload footage →"}
+                {saved ? "Review take" : "Upload footage"} <Icon name="next" />
               </button>
             </>
           )
@@ -602,13 +585,13 @@ export function VoiceTake({ draft, copy, submitted, back, problem }: Props) {
           <>
             {!fixed && (
               <button disabled={!ready || !!fallback} onClick={() => go("record")}>
-                ‹ Record
+                <Icon name="back" /> Record
               </button>
             )}
             <span className="spacer" />
             {url && !fallback && (
               <button className="flow-primary" disabled={!ready} onClick={edit}>
-                Edit reel →
+                Edit reel <Icon name="next" />
               </button>
             )}
           </>
